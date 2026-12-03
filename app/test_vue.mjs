@@ -4,7 +4,7 @@ import './shim.mjs';
 import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
-import { poseFreq } from './sound.js';
+import { poseFreq, ruNumber } from './sound.js';
 import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
 
 const results = [];
@@ -193,7 +193,17 @@ check('камера выключена — силуэт скрыт', exercise.si
 exercise.running = true;
 exercise.parts = {};
 
-// 14. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
+// 14. счёт повторов голосом — по-русски, как и подсказки
+check('1 → один', ruNumber(1) === 'один', ruNumber(1));
+check('2 → два', ruNumber(2) === 'два', ruNumber(2));
+check('11 → одиннадцать', ruNumber(11) === 'одиннадцать', ruNumber(11));
+check('21 → двадцать один', ruNumber(21) === 'двадцать один', ruNumber(21));
+check('40 → сорок', ruNumber(40) === 'сорок', ruNumber(40));
+check('99 → девяносто девять', ruNumber(99) === 'девяносто девять', ruNumber(99));
+check('105 → сто пять', ruNumber(105) === 'сто пять', ruNumber(105));
+check('0 → ноль', ruNumber(0) === 'ноль', ruNumber(0));
+
+// 15. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));
 check('тон позы растёт: 2 выше 1, 3 выше 2 и так далее',
       freqs.every((f, i) => i === 0 || f > freqs[i - 1]),

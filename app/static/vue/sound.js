@@ -51,9 +51,51 @@ export function chime(partials = [[880, 1], [1320, 0.5]], dur = 0.45, gain = 0.1
   }
 }
 
-const NUM_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
-  'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen',
-  'seventeen', 'eighteen', 'nineteen', 'twenty'];
+/* Числа словами по-русски: считаем «один, два, три», а не «one, two, three» —
+   тем же голосом, что и подсказки. */
+const RU_UNITS = ['', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять'];
+const RU_TEENS = ['десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать',
+  'пятнадцать', 'шестнадцать', 'семнадцать', 'восемнадцать', 'девятнадцать'];
+const RU_TENS = ['', '', 'двадцать', 'тридцать', 'сорок', 'пятьдесят', 'шестьдесят',
+  'семьдесят', 'восемьдесят', 'девяносто'];
+const RU_HUNDREDS = ['', 'сто', 'двести', 'триста', 'четыреста', 'пятьсот', 'шестьсот',
+  'семьсот', 'восемьсот', 'девятьсот'];
+
+/** Число словами по-русски: 1 → «один», 21 → «двадцать один», 105 → «сто пять». */
+export function ruNumber(value) {
+  const n = Math.abs(Math.round(Number(value) || 0));
+  if (n === 0) return 'ноль';
+  if (n >= 1000) return String(value);          // такие числа голосом не считаем
+  const parts = [];
+  const hundreds = Math.floor(n / 100);
+  const rest = n % 100;
+  if (hundreds) parts.push(RU_HUNDREDS[hundreds]);
+  if (rest >= 10 && rest < 20) {
+    parts.push(RU_TEENS[rest - 10]);
+  } else {
+    const tens = Math.floor(rest / 10);
+    const units = rest % 10;
+    if (tens) parts.push(RU_TENS[tens]);
+    if (units) parts.push(RU_UNITS[units]);
+  }
+  return parts.join(' ');
+}
+
+/* Один и тот же голос для подсказок и счёта: берём русский голос из списка браузера
+   и подставляем его в каждую фразу. Список может быть ещё пустым (голоса грузятся
+   асинхронно), поэтому неудачный поиск не запоминаем. */
+let russianVoice = null;
+
+function pickVoice(lang) {
+  const synth = window.speechSynthesis;
+  if (!synth || typeof synth.getVoices !== 'function') return null;
+  if (!lang.startsWith('ru')) return null;
+  if (russianVoice) return russianVoice;
+  const voices = synth.getVoices() || [];
+  const found = voices.find((v) => /^ru([-_]|$)/i.test(v.lang));
+  if (found) russianVoice = found;
+  return found || null;
+}
 
 function say(text, lang) {
   if (!enabled || !text) return;
@@ -62,6 +104,8 @@ function say(text, lang) {
   try {
     const utter = new window.SpeechSynthesisUtterance(text);
     utter.lang = lang;
+    const voice = pickVoice(lang);
+    if (voice) utter.voice = voice;              // тот же голос, что у подсказок
     utter.rate = lang.startsWith('ru') ? 1.0 : 1.05;
     utter.pitch = 1.02;
     utter.volume = 0.92;
@@ -81,7 +125,7 @@ export const soundPose = (step = 0) => {
 };
 export const soundRep = () => chime([[880, 1], [1320, 0.4]], 0.18, 0.06);
 export const soundWarn = () => chime([[196, 1]], 0.14, 0.05);
-export const sayNumber = (n) => say(NUM_WORDS[n] || String(n), 'en-US');
+export const sayNumber = (n) => say(ruNumber(n), 'ru-RU');
 export const sayHint = (text) => say(text, 'ru-RU');
 
 /* ---------- тон удержания позы ----------
