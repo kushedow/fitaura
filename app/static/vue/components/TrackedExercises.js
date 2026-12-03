@@ -109,12 +109,17 @@ export default defineComponent({
       exercise.select(row.exerciseId);
     }
 
-    /** Клик по сегменту: показываем повтор упражнения вместо окна камеры. */
-    function openRep(row, index) {
-      if (index >= row.reps) return;                              // повтор ещё не сделан
+    /** Есть ли запись этого повтора (в шаблоне нельзя лезть в стор напрямую). */
+    function hasReplay(row, index) {
+      if (index >= row.reps) return false;                        // повтор ещё не сделан
       const record = exercise.replays[row.exerciseId];
       const frames = record && record.reps ? record.reps[index] : null;
-      if (!frames || !frames.length) return;                      // записи не сохранилось
+      return Boolean(frames && frames.length);
+    }
+
+    /** Клик по сегменту: показываем повтор упражнения вместо окна камеры. */
+    function openRep(row, index) {
+      if (!hasReplay(row, index)) return;
       ui.openReplay(row.exerciseId, index);
     }
 
@@ -135,7 +140,7 @@ export default defineComponent({
     );
 
     return {
-      rows, all, total, restCount, startedCount, plan, open, openRep,
+      rows, all, total, restCount, startedCount, plan, open, openRep, hasReplay,
       accuracyClass, barClass, segmentCount, segmentClass, countLabel,
     };
   },
@@ -183,7 +188,7 @@ export default defineComponent({
             <button v-for="s in segmentCount(row)" :key="s"
                     type="button"
                     @click.stop="openRep(row, s - 1)"
-                    :disabled="s - 1 >= row.reps || !exercise.replays[row.exerciseId]?.reps[s - 1]"
+                    :disabled="!hasReplay(row, s - 1)"
                     :title="s - 1 < row.reps ? 'посмотреть повтор ' + s : 'повтор ещё не сделан'"
                     class="flex-1 rounded-[1px] transition-colors duration-300
                            disabled:cursor-default cursor-pointer"

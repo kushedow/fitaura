@@ -1118,6 +1118,42 @@ def test_mirror():
     return fails
 
 
+def test_template_bindings():
+    """Шаблон не должен обращаться к стору, которого нет в setup().
+
+    Такой промах не виден ни компилятору, ни смоуку без взаимодействия: выражение
+    падает только когда до него дойдёт очередь, и компонент молча перестаёт
+    рисоваться. Именно так пропадал список упражнений, как только появлялся
+    хотя бы один засчитанный повтор (в `:disabled` лезли в `exercise.replays`,
+    а `exercise` из setup не возвращался).
+    """
+    import re as _re
+    fails = []
+    names = ("exercise", "training", "ui", "profile", "router", "route")
+    files = sorted((server.STATIC_DIR / "vue" / "components").glob("*.js")) + \
+        sorted((server.STATIC_DIR / "vue" / "views").glob("*.js")) + \
+        [server.STATIC_DIR / "vue" / "App.js"]
+
+    for path in files:
+        src = path.read_text("utf-8")
+        m = _re.search(r"template:\s*`(.*?)`,\s*\n\}\)", src, _re.S)
+        if not m:
+            continue
+        template = m.group(1)
+        # блок возврата из setup: последний return { ... } до шаблона
+        setup_part = src[:m.start()]
+        returns = _re.findall(r"return \{([^}]*)\}", setup_part, _re.S)
+        returned = returns[-1] if returns else ""
+        for name in names:
+            if not _re.search(r"(?<![\w.$])" + name + r"\.", template):
+                continue
+            if not _re.search(r"(?<![\w$])" + name + r"(?![\w$])", returned):
+                fails.append(
+                    f"{path.name}: шаблон использует {name}, но из setup он не возвращён"
+                )
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1428,6 +1464,7 @@ def main():
         ("экраны собраны из компонентов", test_components_split),
         ("без скелета нет точности и подсказок", test_hidden_without_skeleton),
         ("зеркало видео", test_mirror),
+        ("привязки шаблонов", test_template_bindings),
     ]
     total_fails = []
     for name, fn in tests:
