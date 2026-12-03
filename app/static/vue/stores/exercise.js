@@ -157,13 +157,17 @@ export const useExerciseStore = defineStore('exercise', {
     },
 
     /**
-     * Номер позы, для которой сейчас должен звучать тон удержания, или null.
+     * Номер позы, которую человек держит прямо сейчас, или null.
      *
      * Поза «взята» — это когда условия выполнены и плитка начала закрашиваться:
      * фаза `pose:N`, прогресс текущей позы больше нуля. Поймана (прогресс 1,
-     * шаг ушёл вперёд), сорвалась (0) или асану уже приняли (`done`) — тишина.
+     * шаг ушёл вперёд), сорвалась (0) или асану уже приняли (`done`) — не держит.
+     *
+     * Один признак нужен в трёх местах: тон удержания звучит, пока поза
+     * закрашивается; точность копится только по таким кадрам; журнал поз пишет
+     * интервалы удержания.
      */
-    holdToneStep() {
+    holdingStep() {
       const seq = this.sequence || {};
       const step = seq.step ?? 0;
       const progress = (seq.progress || [])[step] ?? 0;
@@ -172,6 +176,18 @@ export const useExerciseStore = defineStore('exercise', {
         && String(this.phase || '').startsWith('pose:')
         && progress > 0;
       return filling ? step : null;
+    },
+
+    /**
+     * Точность для кольца на видео: пока поза не взята, показывать нечего.
+     *
+     * Сервер присылает `alignment` каждый кадр, и вне позы он честно 0 — но
+     * человек в этот момент просто идёт к следующей позе, а не делает упражнение
+     * плохо. Поэтому кольцо показывает число только при удержании, иначе «—».
+     */
+    liveAccuracy() {
+      if (this.holdingStep == null) return null;
+      return typeof this.alignment === 'number' ? this.alignment : null;
     },
     // точки видны не дольше HOLD_LAST_MS после последнего кадра
     freshLandmarks() {
@@ -281,7 +297,7 @@ export const useExerciseStore = defineStore('exercise', {
 
     /** Тон удержания: включаем, пока плитка текущей позы закрашивается. */
     _holdTone() {
-      const step = this.holdToneStep;
+      const step = this.holdingStep;
       if (step == null) stopHoldTone();
       else holdTone(step);
     },
@@ -391,14 +407,7 @@ export const useExerciseStore = defineStore('exercise', {
      */
     /** Человек сейчас в целевой позе: условия выполнены и плитка закрашивается. */
     _isHoldingPose() {
-      const step = this.sequence && typeof this.sequence.step === 'number' ? this.sequence.step : 0;
-      const progress = (this.sequence && this.sequence.progress && this.sequence.progress[step]) || 0;
-      return Boolean(
-        this.running
-        && this.recognized
-        && String(this.phase || '').startsWith('pose:')
-        && progress > 0,
-      );
+      return this.holdingStep != null;
     },
 
     _logPoseInterval() {
@@ -551,7 +560,9 @@ export const useExerciseStore = defineStore('exercise', {
       const nowMs = performance.now();
       const dt = this.lastFrameAt ? nowMs - this.lastFrameAt : 0;
       this.lastFrameAt = nowMs;
-      if (this.recognized) training.track(this.alignment, dt);
+      // номер позы, которую человек держит: точность вне позы не считается —
+      // это не техника, а переход (см. training.track)
+      if (this.recognized) training.track(this.alignment, dt, this.holdingStep);
       if (data.landmarks) this._recordFrame(data.landmarks, data.frame);
       this._logPoseInterval();
 

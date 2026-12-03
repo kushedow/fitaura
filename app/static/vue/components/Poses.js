@@ -1,13 +1,22 @@
-/* Плитки поз: схема человечка из figures.json, имя и полоса прогресса удержания. */
+/* Плитки поз: схема человечка из figures.json, имя, полоса прогресса удержания
+   и точность, с которой поза взята.
+
+   Плитка и точность отвечают на разные вопросы: зелёная плитка — «поза поймана»
+   (условия выполнялись hold_ms), а число рядом — с какой техникой её держали
+   (средняя точность кадров удержания). Без числа зелёные плитки и низкая
+   точность упражнения выглядели противоречием. */
 import { computed, defineComponent, onMounted, ref } from 'vue';
 import { api } from '../api.js';
+import { accuracyLabel, accuracyStyle } from '../accuracy.js';
 import { figureToSvg } from '../draw.js';
 import { useExerciseStore } from '../stores/exercise.js';
+import { useTrainingStore } from '../stores/training.js';
 
 export default defineComponent({
   name: 'PoseSteps',
   setup() {
     const exercise = useExerciseStore();
+    const training = useTrainingStore();
     const figures = ref(null);
 
     onMounted(async () => {
@@ -20,12 +29,17 @@ export default defineComponent({
 
     const poses = computed(() => {
       const spec = exercise.exercise;
+      const scores = training.poseAccuracy || [];
       return (exercise.poses || []).map((pose, i) => {
         const figure = spec?.poses?.[i]?.figure;
+        const accuracy = typeof scores[i] === 'number' ? scores[i] : null;
         return {
           ...pose,
           svg: figureToSvg(figures.value?.[figure]),
           fill: Math.min(1, pose.done ? 1 : pose.progress || 0) * 100,
+          accuracy,
+          accuracyLabel: accuracy == null ? '' : accuracyLabel(accuracy),
+          accuracyClass: accuracy == null ? '' : accuracyStyle(accuracy, 'text'),
         };
       });
     });
@@ -51,6 +65,10 @@ export default defineComponent({
            :class="pose.done ? 'text-emerald-800' : pose.active ? 'text-sky-800' : 'text-amber-900/70'">
         {{ pose.name }}
       </div>
+
+      <span v-if="pose.accuracyLabel"
+            class="poses__accuracy relative text-[10px] leading-none tabular-nums font-bold"
+            :class="pose.accuracyClass">{{ pose.accuracyLabel }}</span>
 
       <span v-if="pose.done"
             class="poses__check absolute top-0.5 right-1.5 text-emerald-600 text-xs font-black">✓</span>

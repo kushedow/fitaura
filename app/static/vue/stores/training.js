@@ -2,7 +2,7 @@
    план, подходы, повторы, история. Каталог берётся из папки trainings/. */
 import { defineStore } from 'pinia';
 import { TRAININGS, exerciseNumber, getTraining, itemsOf, trainingStats } from '../trainings/index.js';
-import { meanAccuracy } from '../accuracy.js';
+import { meanAccuracy, meanScores } from '../accuracy.js';
 
 const STORAGE_KEY = 'fitaura.training';
 
@@ -15,16 +15,38 @@ export function timeLabel(ms) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-/** Пустая запись трекинга упражнения: время под телом и сумма точности по кадрам. */
+/**
+ * Пустая запись трекинга упражнения.
+ *
+ * Точность копится **по позам** и только по тем кадрам, где человек эту позу
+ * держал. Раньше копили все кадры подряд — и подход к позе, и возврат, и переход
+ * между позами попадали в среднее, а их точность всегда 0. Из-за этого правильно
+ * сделанное упражнение выходило на ~30%: 2/3 кадров — это «дорога», а не поза.
+ */
 function emptyTracked() {
   return {
     timeMs: 0,           // сколько времени человек был в упражнении под камерой
-    alignSum: 0,         // сумма точности по кадрам
-    alignCount: 0,       // сколько кадров с точностью
-    repScores: [],       // качество каждого повтора: средняя точность за повтор
-    repSum: 0,           // накопитель точности текущего (ещё не засчитанного) повтора
-    repCount: 0,
+    poses: {},           // номер позы → {sum, count}: точность её удержания за всю тренировку
+    repPoses: {},        // то же для текущего (ещё не засчитанного) повтора
+    repScores: [],       // качество каждого повтора: среднее по его позам
   };
+}
+
+/** Записи из localStorage могли остаться от старой версии — дозаполняем поля. */
+function normalizeTracked(tracked) {
+  const base = tracked || {};
+  if (!base.poses || typeof base.poses !== 'object') base.poses = {};
+  if (!base.repPoses || typeof base.repPoses !== 'object') base.repPoses = {};
+  if (!Array.isArray(base.repScores)) base.repScores = [];
+  if (typeof base.timeMs !== 'number') base.timeMs = 0;
+  return base;
+}
+
+/** Средняя точность по позам: каждая поза весит одинаково. */
+function poseAccuracy(poses) {
+  return meanScores(Object.keys(poses || {})
+    .sort((a, b) => Number(a) - Number(b))
+    .map((key) => meanAccuracy(poses[key].sum, poses[key].count)));
 }
 
 const MAX_REP_SCORES = 200;   // больше повторов в списке не показываем
@@ -120,9 +142,10 @@ export const useTrainingStore = defineStore('training', {
      */
     trackedExercises: (s) => s.entries
       .map((entry) => {
-        const tracked = entry.tracked || emptyTracked();
+        const tracked = normalizeTracked(entry.tracked);
         const reps = entry.sets.reduce((sum, set) => sum + (set.reps || 0), 0)
           + (entry.active ? s.currentReps : 0);
+        const poses = poseAccuracy(tracked.poses);
         return {
           exerciseId: entry.exerciseId,
           name: entry.name,
@@ -130,8 +153,10 @@ export const useTrainingStore = defineStore('training', {
           active: Boolean(entry.active),
           timeMs: tracked.timeMs,
           timeLabel: timeLabel(tracked.timeMs),
-          accuracy: meanAccuracy(tracked.alignSum, tracked.alignCount),
-          frames: tracked.alignCount,
+          // точность упражнения — среднее по его позам (не по кадрам: иначе
+          // дольше удерживаемая лёгкая поза перевешивает короткую трудную)
+          accuracy: poses,
+          held: Object.keys(tracked.poses || {}).length,
           reps,
           repScores: tracked.repScores || [],
           sets: entry.sets.length,
@@ -144,22 +169,32 @@ export const useTrainingStore = defineStore('training', {
     trackedTotal: (s) => {
       const rows = s.trackedExercises;
       const timeMs = rows.reduce((sum, row) => sum + row.timeMs, 0);
-      const weighted = s.entries.reduce(
-        (acc, entry) => {
-          const tracked = entry.tracked || emptyTracked();
-          return {
-            sum: acc.sum + tracked.alignSum,
-            count: acc.count + tracked.alignCount,
-          };
-        },
-        { sum: 0, count: 0 },
-      );
       return {
         rows: rows.length,
         timeMs,
         timeLabel: timeLabel(timeMs),
-        accuracy: meanAccuracy(weighted.sum, weighted.count),
+        // упражнения весят одинаково: иначе минутная стойка перевесила бы весь план
+        accuracy: meanScores(rows.map((row) => row.accuracy)),
       };
+    },
+
+    /**
+     * Точность по позам текущего упражнения: `[92, null, 88]`.
+     *
+     * Нужна плиткам поз — чтобы рядом с зелёной плиткой («поза поймана») было
+     * видно, с какой техникой она взята. Плитка и оценка отвечают на разные
+     * вопросы: первая — «поймал ли», вторая — «насколько точно».
+     */
+    poseAccuracy: (s) => {
+      const entry = s.currentEntry;
+      const tracked = normalizeTracked(entry && entry.tracked);
+      const keys = Object.keys(tracked.poses).map(Number).filter((n) => Number.isFinite(n));
+      if (!keys.length) return [];
+      const size = Math.max(...keys) + 1;
+      return Array.from({ length: size }, (_, i) => {
+        const acc = tracked.poses[String(i)];
+        return acc ? meanAccuracy(acc.sum, acc.count) : null;
+      });
     },
 
     /** Сколько упражнений уже отмечено сделанными. */
@@ -237,44 +272,50 @@ export const useTrainingStore = defineStore('training', {
       for (const entry of this.entries) entry.active = false;
     },
 
-    /** Сервер засчитал повтор — пишем в текущий подход. */
     /**
-     * Кадр обработан: копим время под телом и точность позы.
+     * Кадр обработан: копим время под телом и точность удержания позы.
      *
      * `dtMs` — сколько прошло с предыдущего кадра, поэтому в «время выполнения»
      * попадает только то время, когда приложение действительно видело человека
-     * (камера выключена или тело потеряно — счётчик стоит). Точность — средняя
-     * по кадрам, в которых она вообще считалась.
+     * (камера выключена или тело потеряно — счётчик стоит).
+     *
+     * `poseStep` — номер позы, которую человек держит в этом кадре, либо null,
+     * если он между позами (идёт к следующей, возвращается, стоит). Кадры без
+     * позы время копят, а точность — нет: это не техника, а «дорога».
+     * Сервер в таких кадрах честно отдаёт 0 (человек не в этой позе), и если
+     * такие нули усреднять, правильно сделанное упражнение выходит на ~30%.
      */
-    track(alignment, dtMs) {
+    track(alignment, dtMs, poseStep = null) {
       const entry = this.currentEntry;
       if (!entry) return;
       if (!entry.tracked) entry.tracked = emptyTracked();
+      const tracked = normalizeTracked(entry.tracked);
       const dt = Math.max(0, Math.min(Number(dtMs) || 0, 1000));
-      entry.tracked.timeMs += dt;
-      if (typeof alignment === 'number' && Number.isFinite(alignment)) {
-        entry.tracked.alignSum += alignment;
-        entry.tracked.alignCount += 1;
-        // то же копим для текущего повтора: когда он засчитается, станет оценкой
-        entry.tracked.repSum += alignment;
-        entry.tracked.repCount += 1;
+      tracked.timeMs += dt;
+      if (poseStep == null) return;
+      if (typeof alignment !== 'number' || !Number.isFinite(alignment)) return;
+      for (const store of [tracked.poses, tracked.repPoses]) {
+        const key = String(poseStep);
+        if (!store[key]) store[key] = { sum: 0, count: 0 };
+        store[key].sum += alignment;
+        store[key].count += 1;
       }
     },
 
     recordRep(n) {
       if (this.currentReps >= n) return false;
       this.currentReps = n;
-      // повтор засчитан: средняя точность за него становится оценкой этого повтора
+      // повтор засчитан: его оценка — среднее по позам этого повтора.
+      // Поз нет (человек ни разу не вошёл в позу) — оценки нет, а не ложный ноль.
       const entry = this.currentEntry;
       if (entry) {
         if (!entry.tracked) entry.tracked = emptyTracked();
-        const tracked = entry.tracked;
-        tracked.repScores.push(meanAccuracy(tracked.repSum, tracked.repCount));
+        const tracked = normalizeTracked(entry.tracked);
+        tracked.repScores.push(poseAccuracy(tracked.repPoses));
         if (tracked.repScores.length > MAX_REP_SCORES) {
           tracked.repScores.splice(0, tracked.repScores.length - MAX_REP_SCORES);
         }
-        tracked.repSum = 0;
-        tracked.repCount = 0;
+        tracked.repPoses = {};
       }
       this.persist();
       return true;

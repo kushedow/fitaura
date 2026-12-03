@@ -1163,6 +1163,61 @@ def test_template_bindings():
     return fails
 
 
+def test_accuracy_accounting():
+    """Точность копится только по кадрам удержания позы, и позы весят одинаково.
+
+    Разбор бага: считали среднее по *всем* кадрам под телом. Сервер в каждом
+    кадре отдаёт `alignment` для текущей целевой позы, и пока человек идёт к ней
+    (или возвращается), это честный 0. Таких кадров ~2/3, поэтому правильно
+    сделанное упражнение выходило на ~30%, хотя все плитки поз зелёные.
+    Теперь: кадр без удержания время копит, а точность — нет; оценка повтора —
+    среднее по его позам; кольцо на видео показывает число только при удержании.
+    """
+    import re as _re
+    vue = server.STATIC_DIR / "vue"
+    fails = []
+    training = (vue / "stores" / "training.js").read_text("utf-8")
+    exercise = (vue / "stores" / "exercise.js").read_text("utf-8")
+    stage = (vue / "components" / "Stage.js").read_text("utf-8")
+    poses = (vue / "components" / "Poses.js").read_text("utf-8")
+    accuracy = (vue / "accuracy.js").read_text("utf-8")
+
+    # трекинг принимает номер позы и без него точность не копит
+    sig = _re.search(r"track\(alignment, dtMs([^)]*)\)", training)
+    if not sig or "poseStep" not in sig.group(1):
+        fails.append("track() не принимает номер позы")
+    if _re.search(r"track(\(alignment, dtMs[^)]*\)\s*\{\s*[^}]*)", training) is None:
+        fails.append("не нашёл тело track()")
+    body = training.split("track(alignment, dtMs", 1)[-1].split("recordRep", 1)[0]
+    if "poseStep == null" not in body:
+        fails.append("кадры без позы всё ещё попадают в точность")
+    if "alignSum" in training or "repSum" in training:
+        fails.append("остался старый счёт «сумма и число кадров»")
+    if "poseAccuracy(" not in training:
+        fails.append("нет средней по позам (poseAccuracy)")
+
+    # client передаёт номер позы из одного признака «держит позу»
+    if "training.track(this.alignment, dt, this.holdingStep)" not in exercise:
+        fails.append("exercise store не передаёт позу в трекинг")
+    if "holdingStep()" not in exercise:
+        fails.append("нет геттера holdingStep")
+
+    # кольцо на видео молчит вне позы
+    if "exercise.liveAccuracy" not in stage:
+        fails.append("кольцо точности не использует liveAccuracy")
+    if "liveAccuracy()" not in exercise:
+        fails.append("нет геттера liveAccuracy")
+
+    # плитки поз показывают точность рядом с зелёной галочкой
+    if "poses__accuracy" not in poses:
+        fails.append("на плитке позы нет точности")
+
+    # среднее по оценкам — отдельная функция
+    if "export function meanScores" not in accuracy:
+        fails.append("в accuracy.js нет meanScores")
+    return fails
+
+
 def test_clickable_cursor():
     """Каждый кликабельный элемент показывает курсор-указатель.
 
@@ -1659,6 +1714,7 @@ def main():
         ("без скелета нет точности и подсказок", test_hidden_without_skeleton),
         ("зеркало видео", test_mirror),
         ("привязки шаблонов", test_template_bindings),
+        ("точность: только кадры удержания", test_accuracy_accounting),
         ("курсор у кликабельных", test_clickable_cursor),
         ("БЭМ-разметка", test_bem_markup),
         ("адрес повтора", test_replay_url),

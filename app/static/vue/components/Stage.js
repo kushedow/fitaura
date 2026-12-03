@@ -66,9 +66,11 @@ export default defineComponent({
       }
     });
 
-    // кольцо точности: доля и цвет — из accuracy.js, здесь только геометрия дуги
-    const ringOffset = () => RING * (1 - accuracyFill(exercise.alignment) / 100);
-    const ringColor = () => accuracyStyle(exercise.alignment, 'ring');
+    // кольцо точности: доля и цвет — из accuracy.js, здесь только геометрия дуги.
+    // Значение берём из liveAccuracy: пока поза не взята, оценивать нечего
+    // (вне позы сервер отдаёт 0, но это «дорога», а не плохая техника).
+    const ringOffset = () => RING * (1 - accuracyFill(exercise.liveAccuracy) / 100);
+    const ringColor = () => accuracyStyle(exercise.liveAccuracy, 'ring');
 
     return {
       exercise, ui, video, canvas, circle, ringOffset, ringColor, FRAME_COLORS, RING,
@@ -133,7 +135,7 @@ export default defineComponent({
       </svg>
       <div class="absolute inset-0 grid place-content-center justify-items-center leading-none">
         <b class="stage__ring-value text-2xl font-extrabold" :style="{ color: ringColor() }">
-          {{ typeof exercise.alignment === 'number' ? exercise.alignment : '—' }}
+          {{ exercise.liveAccuracy == null ? '—' : exercise.liveAccuracy }}
         </b>
         <span class="text-[9px] uppercase tracking-widest text-slate-400 mt-0.5">точность</span>
       </div>

@@ -33,6 +33,19 @@ export function meanAccuracy(sum, count) {
   return Math.round(Number(sum) / frames);
 }
 
+/**
+ * Среднее по готовым оценкам (поза, повтор): null-ы пропускаем.
+ *
+ * Нужно там, где складывать «сумму и количество» нельзя: оценка повтора — это
+ * среднее по позам, а не по кадрам, иначе долгая лёгкая поза перевесила бы
+ * короткую трудную.
+ */
+export function meanScores(values) {
+  const list = (values || []).filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (!list.length) return null;
+  return Math.round(list.reduce((sum, v) => sum + v, 0) / list.length);
+}
+
 /** Уровень точности: high / mid / low, либо none когда значения нет. */
 export function accuracyLevel(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'none';

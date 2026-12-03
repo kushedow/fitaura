@@ -377,67 +377,76 @@ exercise.running = true;
 exercise.recognized = true;
 exercise.phase = 'pose:1';
 exercise.sequence = { step: 1, progress: [1, 0.4, 0], total: 3, caught: [true, false, false] };
-check('поза закрашивается — тон звучит на её ноте', exercise.holdToneStep === 1,
-      `holdToneStep=${exercise.holdToneStep}`);
+check('поза закрашивается — тон звучит на её ноте', exercise.holdingStep === 1,
+      `поза=${exercise.holdingStep}`);
 
 exercise.sequence = { step: 1, progress: [1, 0, 0], total: 3, caught: [true, false, false] };
-check('поза не взята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+check('поза не взята — тишина', exercise.holdingStep === null, `поза=${exercise.holdingStep}`);
 
 exercise.sequence = { step: 2, progress: [1, 1, 1], total: 3, caught: [true, true, true] };
 exercise.phase = 'done:2';
-check('окно после повтора — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+check('окно после повтора — тишина', exercise.holdingStep === null, `поза=${exercise.holdingStep}`);
 
 exercise.phase = 'pose:2';
 exercise.sequence = { step: 2, progress: [1, 1, 0.7], total: 3, caught: [true, true, false] };
-check('дошли до третьей позы — тон её ноты', exercise.holdToneStep === 2,
-      `holdToneStep=${exercise.holdToneStep}`);
+check('дошли до третьей позы — тон её ноты', exercise.holdingStep === 2,
+      `поза=${exercise.holdingStep}`);
 
 exercise.recognized = false;
-check('тело не распознано — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+check('тело не распознано — тишина', exercise.holdingStep === null, `поза=${exercise.holdingStep}`);
 exercise.recognized = true;
 exercise.running = false;
-check('камера выключена — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+check('камера выключена — тишина', exercise.holdingStep === null, `поза=${exercise.holdingStep}`);
 exercise.running = true;
 
 // асана принята: все позы закрашены, статус done — тон гаснет
 exercise.phase = 'done';
 exercise.sequence = { step: 0, progress: [1, 1, 1], total: 3, caught: [true, true, true], status: 'done' };
-check('асана принята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+check('асана принята — тишина', exercise.holdingStep === null, `поза=${exercise.holdingStep}`);
 
-// 21. трекинг: время выполнения и доля точности по упражнениям
+// 21. трекинг: время выполнения и точность по упражнениям.
+// Точность считается только по кадрам, где человек держит позу (третий аргумент —
+// номер позы). Кадры перехода в среднее не попадают: там сервер честно отдаёт 0,
+// и раньше эти нули разбавляли оценку до ~30% у правильно сделанного упражнения.
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
-training.track(90, 500);
-training.track(70, 500);
+training.track(90, 500, 0);
+training.track(70, 500, 0);
 let rows = training.trackedExercises;
 check('время выполнения копится по кадрам', rows[0].timeMs === 1000, `timeMs=${rows[0].timeMs}`);
-check('доля точности — среднее по кадрам', rows[0].accuracy === 80, `accuracy=${rows[0].accuracy}`);
+check('точность позы — среднее по кадрам удержания', rows[0].accuracy === 80, `accuracy=${rows[0].accuracy}`);
 check('время подписано как м:сс', rows[0].timeLabel === '0:01', rows[0].timeLabel);
+
+// кадры между позами (poseStep = null) время копят, а точность — нет
+training.track(0, 500, null);
+const noPose = training.trackedExercises[0];
+check('переход между позами не портит точность', noPose.accuracy === 80, `accuracy=${noPose.accuracy}`);
+check('переход между позами добавляет время', noPose.timeMs === 1500, `timeMs=${noPose.timeMs}`);
 
 // переключились на другое упражнение — у него своя строка
 exercise.selectByUuid(catalog.find((e) => e.id === 'pushup').uuid, true);
-training.track(50, 1000);
+training.track(50, 1000, 1);
 rows = training.trackedExercises;
 check('два упражнения — две строки', rows.length === 2, `строк ${rows.length}`);
 check('активное упражнение сверху', rows[0].exerciseId === 'pushup' && rows[0].active,
       `${rows[0].exerciseId}/${rows[0].active}`);
-check('у прошлого упражнения свои цифры', rows[1].exerciseId === 'squat' && rows[1].timeMs === 1000,
+check('у прошлого упражнения свои цифры', rows[1].exerciseId === 'squat' && rows[1].timeMs === 1500,
       `${rows[1].exerciseId}/${rows[1].timeMs}`);
 check('точность второго упражнения', rows[0].accuracy === 50, `accuracy=${rows[0].accuracy}`);
 
 // мусорные dt не ломают счётчики: отрицательное не уменьшает, огромное режется секундой
 const beforeMs = rows[0].timeMs;
-training.track(null, -5000);
+training.track(null, -5000, null);
 check('отрицательный dt не уменьшает время', training.trackedExercises[0].timeMs === beforeMs,
       `${training.trackedExercises[0].timeMs}`);
-training.track(null, 60000);
+training.track(null, 60000, null);
 check('слишком большой dt режется секундой', training.trackedExercises[0].timeMs === beforeMs + 1000,
       `${training.trackedExercises[0].timeMs}`);
 
 const total = training.trackedTotal;
-check('итог: общее время', total.timeMs === 3000 && total.timeLabel === '0:03',
+check('итог: общее время', total.timeMs === 3500 && total.timeLabel === '0:04',
       `${total.timeMs}/${total.timeLabel}`);
-check('итог: средняя точность по всем кадрам', total.accuracy === 70, `accuracy=${total.accuracy}`);
+check('итог: средняя по упражнениям', total.accuracy === 65, `accuracy=${total.accuracy}`);
 check('итог: число строк', total.rows === 2, `rows=${total.rows}`);
 
 // сброс тренировки очищает и трекинг
@@ -445,34 +454,107 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 22. качество каждого повтора считается отдельно (полоска по повторам)
+// 22. качество каждого повтора: среднее по позам этого повтора
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
-training.track(90, 100);
-training.track(90, 100);
+training.track(90, 100, 0);
+training.track(90, 100, 0);
 training.recordRep(1);
-training.track(60, 100);
+training.track(60, 100, 1);
 training.recordRep(2);
 let squatRow = training.trackedExercises.find((r) => r.exerciseId === 'squat');
-check('оценка повтора — средняя точность за него',
+check('оценка повтора — средняя по его позам',
       JSON.stringify(squatRow.repScores) === JSON.stringify([90, 60]),
       JSON.stringify(squatRow.repScores));
 check('счётчик повторов не меняется от трекинга', squatRow.reps === 2, `reps=${squatRow.reps}`);
 
-// повтор без кадров точности — оценка null, а не ложный ноль
-training.track(null, 100);
+// позы в повторе весят одинаково: 3 кадра в лёгкой позе не перебивают 1 кадр в трудной
+training.track(100, 100, 0);
+training.track(100, 100, 0);
+training.track(100, 100, 0);
+training.track(40, 100, 1);
+training.track(40, 100, 1);
+training.track(40, 100, 1);
+training.track(0, 100, null);       // переход — не в счёт
 training.recordRep(3);
 squatRow = training.trackedExercises.find((r) => r.exerciseId === 'squat');
-check('повтор без оценки даёт null', squatRow.repScores[2] === null, JSON.stringify(squatRow.repScores));
+check('позы в повторе весят одинаково (100 и 40 → 70)', squatRow.repScores[2] === 70,
+      `оценка=${squatRow.repScores[2]}`);
+
+// точность упражнения — тоже среднее по позам, а не по кадрам:
+// поза 0 = (90+90+100+100+100)/5 = 96, поза 1 = (60+40+40+40)/4 = 45 → 71
+check('точность упражнения — среднее по позам', squatRow.accuracy === 71,
+      `accuracy=${squatRow.accuracy}`);
+
+// точность по позам для плиток: [поза 0, поза 1]
+const perPose = training.poseAccuracy;
+check('точность по позам отдаётся плиткам', JSON.stringify(perPose) === JSON.stringify([96, 45]),
+      JSON.stringify(perPose));
+
+// повтор без кадров удержания — оценка null, а не ложный ноль
+training.track(0, 100, null);
+training.recordRep(4);
+squatRow = training.trackedExercises.find((r) => r.exerciseId === 'squat');
+check('повтор без оценки даёт null', squatRow.repScores[3] === null, JSON.stringify(squatRow.repScores));
 
 // оценки живут в записи упражнения и переживают переключение
 exercise.selectByUuid(catalog.find((e) => e.id === 'pushup').uuid, true);
-training.track(70, 100);
-training.recordRep(4);
+training.track(70, 100, 0);
+training.recordRep(5);
 const squatAgain = training.trackedExercises.find((r) => r.exerciseId === 'squat');
 check('оценки прошлого упражнения сохранились',
-      JSON.stringify(squatAgain.repScores) === JSON.stringify([90, 60, null]),
+      JSON.stringify(squatAgain.repScores) === JSON.stringify([90, 60, 70, null]),
       JSON.stringify(squatAgain.repScores));
+
+// 22b. кадры перехода не портят точность: _apply передаёт в трекинг номер позы,
+// которую человек держит (или null, если он между позами)
+training.reset();          // чистая запись: оценки предыдущего блока не мешают
+training.leaveRun();
+exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
+exercise.running = true;
+exercise.recognized = true;
+const frameReply = (alignment, step, progress, phase) => ({
+  detected: true,
+  recognized: true,
+  parts: { head: true, knees: true, arms: true },
+  body: { head: 0.9, legs: 0.9, arm_l: 0.9, arm_r: 0.9 },
+  metrics: {},
+  state: {
+    alignment,
+    phase: phase || `pose:${step}`,
+    reps: 0,
+    sequence: {
+      step,
+      total: 3,
+      caught: [false, false, false],
+      progress: [0, 0, 0].map((_, i) => (i === step ? progress : 0)),
+      names: ['Стойка', 'Присед', 'Возврат'],
+      hints: ['', '', ''],
+      holds: [400, 2500, 400],
+      status: 'running',
+    },
+  },
+});
+exercise._apply(frameReply(93, 0, 0.7));
+check('кадр в позе — точность в кольце есть', exercise.liveAccuracy === 93, `live=${exercise.liveAccuracy}`);
+check('кадр в позе — точность легла в позу 0',
+      JSON.stringify(training.poseAccuracy) === JSON.stringify([93]),
+      JSON.stringify(training.poseAccuracy));
+// в списке строки появляются после первого кадра с ненулевым dt — здесь его нет
+training.currentEntry.tracked.timeMs = 300;
+exercise._apply(frameReply(93, 0, 0.8));
+const heldRow = () => training.trackedExercises.find((r) => r.exerciseId === 'squat');
+check('кадр в позе — точность попала в упражнение', heldRow().accuracy === 93,
+      `accuracy=${heldRow().accuracy}`);
+exercise._apply(frameReply(0, 1, 0));
+check('кадр между позами — кольцо молчит', exercise.liveAccuracy === null, `live=${exercise.liveAccuracy}`);
+check('кадр между позами не портит точность', heldRow().accuracy === 93,
+      `accuracy=${heldRow().accuracy}`);
+exercise._apply(frameReply(0, 1, 0, 'done:0'));
+check('окно после повтора не считается удержанием', exercise.liveAccuracy === null,
+      `live=${exercise.liveAccuracy}`);
+
+const failing = results.filter((r) => !r.ok);
 
 // 23. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
