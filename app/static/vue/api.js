@@ -1,0 +1,25 @@
+/* Тонкая обёртка над REST-API сервера fitaura. Никаких зависимостей. */
+
+async function call(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+export const api = {
+  health: () => call('/api/health'),
+  exercises: () => call('/api/exercises'),
+  reset: (sessionId, exerciseId) =>
+    call('/api/reset', { method: 'POST', body: JSON.stringify({ session_id: sessionId, exercise_id: exerciseId }) }),
+  shots: (limit = 10) => call(`/api/shots?limit=${limit}`),
+
+  frame: (payload) => call('/api/frame', { method: 'POST', body: JSON.stringify(payload) }),
+
+  /** Спрайт-лист поз: скелеты человечков для плиток и эталона. */
+  figures: () => call('/figures.json'),
+};
