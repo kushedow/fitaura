@@ -318,6 +318,34 @@ check('без кадров удержания оценки нет',
 check('кадры без поля holding считаются удержанием', repScoreFromFrames(repFrames) === 63,
       `${repScoreFromFrames(repFrames)} (90/80 → 85, 40/30 → 35, 70 → 70)`);
 
+// 15c. поза, пройденная между кадрами записи, всё равно видна в повторе.
+// Реальный случай (повтор 3 «подъёма рук»): из 11 кадров фазы «руки в стороны»
+// ни один не помечен удержанием, хотя счётчик позу поймал — запись идёт 10 раз
+// в секунду, а поза держится 200 мс.
+exercise.sequence = { step: 2, total: 3, holds: [400, 200, 700], names: ['Руки внизу', 'Руки в стороны', 'Руки вверх'] };
+exercise.replayBuffer = [
+  { t: 0, step: 1, holding: false, alignment: 48 },
+  { t: 100, step: 1, holding: false, alignment: 52 },
+  { t: 500, step: 1, holding: false, alignment: 73 },
+  { t: 600, step: 1, holding: false, alignment: 84 },
+];
+const markedCount = exercise._markCaughtPose(1);
+check('пойманная поза отмечается в записи', markedCount === 2, `кадров ${markedCount}`);
+check('отмечены кадры последнего окна удержания',
+      exercise.replayBuffer.map((f) => f.holding).join(',') === 'false,false,true,true',
+      exercise.replayBuffer.map((f) => f.holding).join(','));
+check('поза попала в оценку повтора по записи',
+      repScoreFromFrames(exercise.replayBuffer) === 79,
+      `${repScoreFromFrames(exercise.replayBuffer)} (без отметки было бы null)`);
+const markedSegments = buildSegments(exercise.replayBuffer, ['Руки внизу', 'Руки в стороны', 'Руки вверх']);
+check('поза попала в таймлайн повтора',
+      markedSegments.some((s) => s.step === 1), JSON.stringify(markedSegments.map((s) => s.step)));
+// без кадра с той же позой ничего не помечаем
+exercise.replayBuffer = [{ t: 0, step: 2, holding: false, alignment: 10 }];
+check('чужая поза не помечается', exercise._markCaughtPose(1) === 0);
+exercise.replayBuffer = [];
+check('пустая запись — нечего помечать', exercise._markCaughtPose(0) === 0);
+
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);
 exercise.replayBuffer = [];

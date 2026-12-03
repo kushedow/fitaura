@@ -410,6 +410,37 @@ export const useExerciseStore = defineStore('exercise', {
       return this.holdingStep != null;
     },
 
+    /**
+     * Отметить засчитанную позу в записи повтора.
+     *
+     * Запись идёт ~10 раз в секунду, а короткую позу можно пройти между кадрами:
+     * «руки в стороны» в подъёме рук держится 200 мс, и в реальных записях не было
+     * **ни одного** кадра с `holding: true` для неё — поза пропадала и из таймлайна,
+     * и из оценки, хотя счётчик её поймал. Сервер присылает событие «поза поймана»,
+     * поэтому отмечаем кадры последнего окна удержания (`sequence.holds[index]`):
+     * видно и отрезок на таймлайне, и с какой техникой поза взята.
+     *
+     * Больше двух кадров не помечаем: если поза держалась долго, они и так уже
+     * помечены, а лишние подходы к позе в удержание записывать нельзя.
+     */
+    _markCaughtPose(index) {
+      const buffer = this.replayBuffer;
+      if (!buffer.length || typeof index !== 'number') return 0;
+      const holds = (this.sequence && this.sequence.holds) || [];
+      const holdMs = Number(holds[index]) || RECORD_INTERVAL_MS;
+      const last = buffer[buffer.length - 1].t;
+      let marked = 0;
+      for (let i = buffer.length - 1; i >= 0 && marked < 2; i -= 1) {
+        const frame = buffer[i];
+        if (frame.step !== index) break;
+        if (frame.t < last - holdMs) break;
+        if (frame.holding === true) continue;
+        frame.holding = true;
+        marked += 1;
+      }
+      return marked;
+    },
+
     _logPoseInterval() {
       const names = (this.sequence && this.sequence.names) || [];
       const step = this.sequence && typeof this.sequence.step === 'number' ? this.sequence.step : 0;
@@ -580,6 +611,9 @@ export const useExerciseStore = defineStore('exercise', {
           training.log(`повтор №${ev.n}`, 'rep');
         } else if (ev.type === 'pose') {
           if (this.recognized) soundPose(ev.index);
+          // поза засчитана — отмечаем её в записи повтора, даже если ни один
+          // записанный кадр не попал в момент совпадения (короткие позы)
+          this._markCaughtPose(ev.index);
           training.log(`поза ${ev.index + 1}/${ev.of}: ${ev.name}`, 'pose');
         } else if (ev.type === 'hint') {
           this.hint = ev.msg;
