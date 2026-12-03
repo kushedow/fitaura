@@ -997,6 +997,15 @@ def test_target_silhouette():
     for part in ("TARGET.head", "TARGET.upperArm", "TARGET.thigh"):
         if part not in vue:
             fails.append(f"draw.js: не рисуется {part}")
+
+    # одна и та же отрисовка используется и на живом видео, и в окне повтора
+    if "export function drawReferenceSilhouette" not in vue:
+        fails.append("draw.js: силуэт не вынесен в экспортируемую функцию")
+    replay = (server.STATIC_DIR / "vue" / "components" / "Replay.js").read_text("utf-8")
+    if "drawReferenceSilhouette(" not in replay:
+        fails.append("Replay.js: белый силуэт эталона не рисуется в повторе")
+    if "pointsToLandmarks" not in replay:
+        fails.append("Replay.js: кадры записи не превращаются в точки для силуэта")
     return fails
 
 

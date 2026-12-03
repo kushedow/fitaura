@@ -266,6 +266,7 @@ export const useExerciseStore = defineStore('exercise', {
       this.running = true;
       this.frames = 0;
       this.lastFrameAt = 0;
+      this.replayBuffer = [];
       this.missStreak = 0;
       this.t0 = performance.now();
       ui.toast('камера включена', 'ok');
@@ -297,6 +298,12 @@ export const useExerciseStore = defineStore('exercise', {
       const now = performance.now();
       if (now - recordAt < RECORD_INTERVAL_MS) return;
       recordAt = now;
+      // повтор начинается с момента, когда человек появился в кадре: до этого
+      // кадры не пишем, иначе таймлайн начинался бы «из пустоты»
+      if (!this.recognized) {
+        this.replayBuffer = [];
+        return;
+      }
       if (!this.replayBuffer.length) repStartedAt = now;   // начало текущего повтора
 
       const points = new Array(66);
@@ -305,10 +312,14 @@ export const useExerciseStore = defineStore('exercise', {
         points[i * 2 + 1] = Math.round(landmarks[i][1] * 1000) / 1000;
       }
       const step = this.sequence && typeof this.sequence.step === 'number' ? this.sequence.step : null;
+      // эталон для текущей позы — чтобы в повторе рисовать такой же белый силуэт
+      const target = this.target && Array.isArray(this.target.joints) ? this.target.joints : null;
       this.replayBuffer.push({
         t: Math.round(now - repStartedAt),              // мс от начала повтора
         step,                                            // какую позу целил счётчик
+        holding: this._isHoldingPose(),                  // человек реально в позе, а не между
         alignment: typeof this.alignment === 'number' ? Math.round(this.alignment) : null,
+        target,
         points,
       });
       if (this.replayBuffer.length > MAX_REP_FRAMES) this.replayBuffer.shift();
@@ -345,14 +356,22 @@ export const useExerciseStore = defineStore('exercise', {
      * когда плитка начала закрашиваться, до момента, когда сорвался или поза
      * засчиталась. Короткие дёрганья (меньше MIN_POSE_MS) в журнал не попадают.
      */
+    /** Человек сейчас в целевой позе: условия выполнены и плитка закрашивается. */
+    _isHoldingPose() {
+      const step = this.sequence && typeof this.sequence.step === 'number' ? this.sequence.step : 0;
+      const progress = (this.sequence && this.sequence.progress && this.sequence.progress[step]) || 0;
+      return Boolean(
+        this.running
+        && this.recognized
+        && String(this.phase || '').startsWith('pose:')
+        && progress > 0,
+      );
+    },
+
     _logPoseInterval() {
       const names = (this.sequence && this.sequence.names) || [];
       const step = this.sequence && typeof this.sequence.step === 'number' ? this.sequence.step : 0;
-      const progress = (this.sequence && this.sequence.progress && this.sequence.progress[step]) || 0;
-      const holding = this.running
-        && this.recognized
-        && String(this.phase || '').startsWith('pose:')
-        && progress > 0;
+      const holding = this._isHoldingPose();
       const now = performance.now();
 
       if (holding && (!poseRun || poseRun.step !== step)) {
@@ -464,8 +483,14 @@ export const useExerciseStore = defineStore('exercise', {
       const ui = useUiStore();
       const training = useTrainingStore();
 
+      const wasRecognized = this.recognized;
       this.detected = Boolean(data.detected);
       this.recognized = Boolean(data.recognized);
+      // человек появился в кадре — начинаем запись повтора заново
+      if (this.recognized && !wasRecognized) {
+        this.replayBuffer = [];
+        recordAt = 0;
+      }
       this.missStreak = this.recognized ? 0 : this.missStreak + 1;
       this.parts = data.parts || {};
       this.required = data.required || this.required;

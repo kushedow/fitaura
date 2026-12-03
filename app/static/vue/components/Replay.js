@@ -11,7 +11,7 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api.js';
-import { figureToSvg } from '../draw.js';
+import { drawReferenceSilhouette, figureToSvg, pointsToLandmarks } from '../draw.js';
 import { accuracyFill, accuracyStyle, meanAccuracy } from '../accuracy.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
@@ -43,7 +43,10 @@ export function buildSegments(frames, poseNames = []) {
   const out = [];
   let current = null;
   for (const frame of list) {
-    const step = typeof frame.step === 'number' ? frame.step : null;
+    // сегмент — только время, когда человек реально держал позу; всё остальное
+    // (стоит между позами, переходит, ещё не вошёл) остаётся серым
+    const holding = frame.holding !== false;
+    const step = holding && typeof frame.step === 'number' ? frame.step : null;
     if (!current || current.step !== step) {
       current = {
         key: out.length,
@@ -124,7 +127,7 @@ export default defineComponent({
     const frame = computed(() => frames.value[frameIndex.value] || frames.value[0] || null);
     const framePose = computed(() => {
       const step = frame.value?.step;
-      if (typeof step !== 'number') return null;
+      if (!frame.value?.holding || typeof step !== 'number') return null;
       return { index: step, name: poseNames.value[step] || `поза ${step + 1}` };
     });
     const frameAccuracy = computed(() => (
@@ -203,7 +206,8 @@ export default defineComponent({
       const list = frames.value;
       if (!list.length) return;
 
-      const points = (list[frameIndex.value] || list[0]).points || [];
+      const current = list[frameIndex.value] || list[0];
+      const points = current.points || [];
       // кадр писался в пропорциях камеры — вписываем его в холст с полями
       const aspect = record.value?.aspect || 4 / 3;
       let dw = w;
@@ -228,6 +232,14 @@ export default defineComponent({
         ctx.lineTo(bx, by);
         ctx.stroke();
       }
+      // белый силуэт эталона — та же отрисовка, что и на живом видео
+      if (current.target && current.holding !== false) {
+        ctx.save();
+        ctx.translate(ox, oy);
+        drawReferenceSilhouette(ctx, current.target, pointsToLandmarks(points), dw, dh);
+        ctx.restore();
+      }
+
       for (let i = 0; i < 33; i += 1) {
         const [x, y] = P(i);
         const r = BIG_JOINTS.has(i) ? Math.max(3.5, w / 110) : Math.max(2, w / 220);
@@ -285,6 +297,7 @@ export default defineComponent({
           <span class="replay__rep text-[12px] text-slate-300">{{ repLabel }}</span>
           <span v-if="durationLabel" class="replay__duration text-[11px] text-slate-500">· {{ durationLabel }}</span>
         </div>
+        <!-- v-if идёт первым, v-else — сразу за ним, иначе компилятор ругается -->
         <div v-if="framePose" class="replay__pose-line flex items-center gap-2 text-[11px] text-slate-400">
           <span class="replay__pose px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700">
             поза {{ framePose.index + 1 }}: {{ framePose.name }}
@@ -292,6 +305,9 @@ export default defineComponent({
           <span v-if="frameAccuracy != null" class="replay__accuracy tabular-nums" :class="scoreClass(frameAccuracy)">
             точность {{ frameAccuracy }}
           </span>
+        </div>
+        <div v-else class="replay__pose-line replay__pose-line--idle text-[11px] text-slate-500">
+          вне позы
         </div>
       </div>
 
