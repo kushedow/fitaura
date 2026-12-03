@@ -175,6 +175,11 @@ button.big {
   display: none;
 }
 
+/* тело не распознано — число повторов не показываем: считать нечего */
+.stage[data-recognized="0"] .counter-wrap {
+  display: none;
+}
+
 /* ---------- круговой индикатор точности позы ---------- */
 .align {
   position: absolute;

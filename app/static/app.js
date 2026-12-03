@@ -434,6 +434,7 @@ function stopCamera() {
   $('stopBtn').disabled = true;
   $('stopOverlayBtn').hidden = true;
   delete $('stage').dataset.live;      // прячем счётчик и кольцо точности
+  delete $('stage').dataset.recognized;
   setBadge('камера выключена');
   $('frame').hidden = true;
   setAlignment(null);
@@ -772,8 +773,9 @@ function render(data) {
   // точность соответствия эталонной позе
   setAlignment(st.alignment);
 
-  // тело не распознано — молчим: не пугаем звуками, когда приложение не видит человека
+  // тело не распознано — молчим и не показываем число повторов
   state.recognized = !!data.recognized;
+  $('stage').dataset.recognized = state.recognized ? '1' : '0';
   state.missStreak = state.recognized ? 0 : state.missStreak + 1;
 
   updateSoundStatus();
