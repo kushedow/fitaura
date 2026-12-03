@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fitaura web · модель в браузере</title>
+<style>
+  body { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 24px; color: #1d1a16; }
+  h1 { font-size: 16px; }
+  pre { white-space: pre-wrap; }
+  img, canvas { max-width: 360px; border-radius: 8px; display: block; margin: 8px 0; }
+  .ok { color: #14785a; }
+  .bad { color: #a3342a; }
+</style>
+</head>
+<body>
+<h1>Модель, инференс и журнал в реальном браузере</h1>
+<p>Ничего не отправляется по сети: модель считается здесь же, журнал — в IndexedDB.</p>
+<pre id="out">запускаю…</pre>
+<canvas id="preview"></canvas>
+
+<script type="module">
+  import { PoseEngine } from '../js/pose.js';
+  import { FrameProcessor } from '../js/pipeline.js';
+  import { FigureBook } from '../js/figures.js';
+  import { ShotDB } from '../js/db.js';
+
+  const out = document.getElementById('out');
+  const lines = [];
+  const log = (s) => { lines.push(s); out.textContent = lines.join('\n'); };
+  let failed = 0;
+  const check = (ok, msg) => {
+    log(`${ok ? '✓' : '✗'} ${msg}`);
+    if (!ok) failed += 1;
+    return ok;
+  };
+
+  async function loadJson(url) {
+    const r = await fetch(url, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    return r.json();
+  }
+
+  async function main() {
+    // --- 1. модель ------------------------------------------------------
+    const t0 = performance.now();
+    const engine = new PoseEngine({ delegate: 'GPU' });
+    await engine.init({ onProgress: log });
+    log(`загрузка движка: ${((performance.now() - t0) / 1000).toFixed(1)} с`);
+    if (!engine.ready) throw new Error(`движок не поднялся: ${engine.error}`);
+    log(`модель: ${engine.assets.modelPath}`);
+    log(`wasm:   ${engine.assets.wasmBase}`);
+    check(true, `delegate: ${engine.delegate}`);
+
+    // --- 2. кадр с фотографии (как из камеры) ---------------------------
+    const img = new Image();
+    img.src = 'assets/person-tree-pose.jpg';
+    await img.decode();
+    const maxDim = 640;      // тот же даунскейл, что в app.js
+    const k = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.getElementById('preview');
+    cv.width = Math.round(img.naturalWidth * k);
+    cv.height = Math.round(img.naturalHeight * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+
+    const frame = engine.detect(cv, performance.now());
+    log(`кадр ${frame.w}×${frame.h}, инференс ${frame.ms.toFixed(1)} мс`);
+    check(!!frame.lms, 'скелет найден на тестовой фотографии');
+    if (!frame.lms) throw new Error('без скелета дальше проверять нечего');
+    check(frame.lms.length === 33, `точек в скелете: ${frame.lms.length} (ожидается 33)`);
+    const visOk = frame.lms.every((p) => p.length === 4 && p[3] >= 0 && p[3] <= 1);
+    check(visOk, 'у каждой точки есть видимость 0…1');
+    log(`world-landmarks: ${frame.world ? frame.world.length : 0}`);
+
+    // --- 3. кадровый конвейер -------------------------------------------
+    const [catalog, figures] = await Promise.all([
+      loadJson('../exercises.json'),
+      loadJson('../figures.json'),
+    ]);
+    const exercises = Object.fromEntries(catalog.exercises.map((e) => [e.id, e]));
+    const proc = new FrameProcessor({ exercises, book: new FigureBook(figures), db: null });
+    proc.setExercise('tree', { exerciseUuid: exercises.tree.uuid });
+
+    // ракурс по умолчанию: на фото человек стоит под углом, а «поза дерева» требует
+    // фронтальной съёмки — приложение обязано отказаться считать, а не гадать
+    const auto = await proc.processFrame({
+      lms: frame.lms, world: frame.world, w: frame.w, h: frame.h, t: 0, inferMs: frame.ms,
+    });
+    check(auto.state.phase === 'wrong_view',
+      `не тот ракурс распознан как «${auto.state.phase}» (ожидалось wrong_view)`);
+
+    // та же поза 9 секунд подряд, ракурс выставлен вручную: позы должны ловиться
+    let last = null;
+    for (let i = 0; i < 90; i++) {
+      last = await proc.processFrame({
+        lms: frame.lms, world: frame.world, w: frame.w, h: frame.h,
+        t: (i + 1) * 100, inferMs: frame.ms, viewOverride: 'front',
+      });
+    }
+    const m = last.metrics;
+    log('');
+    log(`поза дерева: recognized=${last.recognized}, фаза=${last.state.phase}`);
+    log(`  knee=${m.knee}°  trunk=${m.trunk}°  foot_lift=${m.foot_lift}  `
+      + `hands_overhead=${m.hands_overhead}  wrist_span=${m.wrist_span}`);
+    log(`  точность=${last.state.alignment}  позы=${last.state.sequence.caught.filter(Boolean).length}`
+      + `/${last.state.sequence.total}`);
+    check(last.detected === true, 'конвейер вернул кадр (detected)');
+    check(typeof m.knee === 'number' && m.knee > 20 && m.knee < 180,
+      `угол колена правдоподобен: ${m.knee}°`);
+    check(last.state.sequence.progress[0] > 0, 'первая поза начала закрашиваться');
+
+    // --- 4. журнал кадров в IndexedDB -----------------------------------
+    log('');
+    const db = await ShotDB.open({ name: 'fitaura-selftest', cap: 50 });
+    await db.clear();
+    for (let i = 0; i < 3; i++) {
+      await db.addShot({
+        exerciseId: exercises.tree.uuid, trainingId: 'test-training',
+        hasFullbody: true, orientation: 'frontal', dots: { keypoints: 'mp33', points: [] },
+      });
+    }
+    const stats = await db.stats();
+    check(stats.enabled && stats.shots === 3, `IndexedDB: записано ${stats.shots} кадра`);
+    check(stats.trainings === 1, `тренировок в журнале: ${stats.trainings}`);
+    const recent = await db.recent(2);
+    check(recent.length === 2, `чтение свежих кадров: ${recent.length}`);
+    const cleared = await db.clear();
+    check(cleared === 3, `очистка журнала: удалено ${cleared}`);
+    db.close();
+
+    log('');
+    log(failed ? `провалено проверок: ${failed}` : 'все проверки пройдены');
+    document.title = failed ? 'FAIL' : 'PASS';
+    out.className = failed ? 'bad' : 'ok';
+  }
+
+  main().catch((e) => {
+    log(`\nисключение: ${e.message}`);
+    document.title = 'FAIL';
+    out.className = 'bad';
+  });
+</script>
+</body>
+</html>

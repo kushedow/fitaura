@@ -1,0 +1,568 @@
+{
+  "schema": "fitaura.exercises/v2",
+  "note": "Упражнение = последовательность поз. Поза поймана, когда все условия блока when выполняются одновременно и держатся hold_ms. Условия: <метрика>_min / <метрика>_max. Метрики — из fitaura.skeleton/v1 (knee, trunk, elbow, foot_lift, hands_overhead, wrist_span и т.д.). У каждого упражнения есть стабильный uuid (uuid5 от id) — он пишется в базу кадров.",
+  "exercises": [
+    {
+      "id": "squat",
+      "name": "Приседания",
+      "kind": "dynamic",
+      "counter": "poses",
+      "sequence_mode": "repeat",
+      "step_hold_ms": 130,
+      "max_step_ms": 6000,
+      "view": "side",
+      "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+      "requires_basis": "image",
+      "angles_3d": "off",
+      "sound": "blip",
+      "poses": [
+        {
+          "id": "stand",
+          "name": "Стойка",
+          "hint": "Встаньте прямо, руки свободно",
+          "when": {
+            "knee_min": 160,
+            "trunk_max": 25
+          },
+          "figure": "stand",
+          "hold_ms": 400
+        },
+        {
+          "id": "deep",
+          "name": "Присед",
+          "hint": "Сядьте до прямого угла в колене",
+          "when": {
+            "knee_max": 100
+          },
+          "figure": "crouch",
+          "hold_ms": 2500
+        },
+        {
+          "id": "stand2",
+          "name": "Возврат",
+          "hint": "Встаньте обратно, не наклоняясь вперёд",
+          "when": {
+            "knee_min": 160,
+            "trunk_max": 25
+          },
+          "figure": "stand",
+          "hold_ms": 400
+        }
+      ],
+      "checkpoints": [
+        {
+          "metric": "depth",
+          "msg": "Глубже: колено до прямого угла"
+        },
+        {
+          "metric": "trunk",
+          "msg": "Корпус заваливается — держите грудь выше"
+        }
+      ],
+      "note": "hold_ms у позы — сколько держать позу, чтобы она закрасилась",
+      "uuid": "38e233f3-b32c-5fc1-8ac0-87b2ef9165bb",
+      "match_grace_ms": 300,
+      "recognition": [
+        "head",
+        "knee"
+      ]
+    },
+    {
+      "id": "burpee",
+      "name": "Берпи",
+      "kind": "dynamic",
+      "counter": "poses",
+      "sequence_mode": "repeat",
+      "step_hold_ms": 130,
+      "max_step_ms": 9000,
+      "view": "side",
+      "view_hint": "Встаньте боком и отойдите так, чтобы в кадр влезали и стопы, и руки над головой",
+      "requires_basis": "image",
+      "angles_3d": "off",
+      "sound": "blip",
+      "poses": [
+        {
+          "id": "stand",
+          "name": "Стойка",
+          "hint": "Исходное положение",
+          "when": {
+            "knee_min": 160,
+            "trunk_max": 25
+          },
+          "figure": "stand",
+          "hold_ms": 300
+        },
+        {
+          "id": "squat",
+          "name": "Присед",
+          "hint": "Присядьте и поставьте руки на пол",
+          "when": {
+            "knee_max": 120,
+            "trunk_max": 60
+          },
+          "figure": "crouch",
+          "hold_ms": 700
+        },
+        {
+          "id": "plank",
+          "name": "Планка",
+          "hint": "Выпрыгните в планку: корпус в линию, ноги прямые",
+          "when": {
+            "trunk_min": 65,
+            "knee_min": 150
+          },
+          "figure": "plank",
+          "hold_ms": 2000
+        },
+        {
+          "id": "squat2",
+          "name": "Присед",
+          "hint": "Подтяните ноги обратно под себя",
+          "when": {
+            "knee_max": 120,
+            "trunk_max": 60
+          },
+          "figure": "crouch",
+          "hold_ms": 700
+        },
+        {
+          "id": "stand2",
+          "name": "Прыжок",
+          "hint": "Встаньте и выпрямитесь — это повтор",
+          "when": {
+            "knee_min": 160,
+            "trunk_max": 25
+          },
+          "figure": "jump",
+          "hold_ms": 300
+        }
+      ],
+      "checkpoints": [
+        {
+          "metric": "plank",
+          "msg": "В планке выпрямите ноги — корпус в линию"
+        }
+      ],
+      "note": "hold_ms у позы — сколько держать позу, чтобы она закрасилась",
+      "uuid": "33c7ebbe-4085-563e-a9bc-761dd47fe58d",
+      "match_grace_ms": 300,
+      "recognition": [
+        "head",
+        "knee"
+      ]
+    },
+    {
+      "id": "arm_raise",
+      "uuid": "31298eaf-3e52-53a4-af70-c695b2f87f87",
+      "name": "Подъём рук через стороны",
+      "kind": "dynamic",
+      "counter": "poses",
+      "sequence_mode": "repeat",
+      "step_hold_ms": 130,
+      "match_grace_ms": 300,
+      "max_step_ms": 6000,
+      "view": "front",
+      "view_hint": "Встаньте фронтально и отойдите так, чтобы разведённые в стороны руки влезали в кадр",
+      "requires_basis": "hip_line",
+      "angles_3d": "off",
+      "sound": "blip",
+      "recognition": [
+        "head",
+        "knees"
+      ],
+      "poses": [
+        {
+          "id": "down",
+          "name": "Руки внизу",
+          "figure": "stand",
+          "hold_ms": 400,
+          "hint": "Опустите руки вниз, можно не прижимая к телу",
+          "when": {
+            "hands_overhead_max": -0.85
+          }
+        },
+        {
+          "id": "side",
+          "name": "Руки в стороны",
+          "figure": "arms_side",
+          "hold_ms": 200,
+          "hint": "Разведите прямые руки в стороны до уровня плеч",
+          "when": {
+            "hands_overhead_min": -1.1,
+            "hands_overhead_max": 0.15,
+            "wrist_span_min": 1.5
+          }
+        },
+        {
+          "id": "up",
+          "name": "Руки вверх",
+          "figure": "arms_up",
+          "hold_ms": 700,
+          "hint": "Поднимите руки над головой",
+          "when": {
+            "hands_overhead_min": 0.2
+          }
+        }
+      ],
+      "checkpoints": []
+    },
+    {
+      "id": "tree",
+      "name": "Поза дерева",
+      "kind": "static_hold",
+      "counter": "poses",
+      "sequence_mode": "hold",
+      "step_hold_ms": 400,
+      "release_ms": 400,
+      "max_step_ms": 30000,
+      "view": "front",
+      "view_hint": "Встаньте фронтально к камере, руки над головой",
+      "requires_basis": "hip_line",
+      "angles_3d": "off",
+      "sound": "chime",
+      "poses": [
+        {
+          "id": "one_leg",
+          "name": "Опорная нога",
+          "hint": "Стоим на одной ноге, вторую отрываем от пола",
+          "when": {
+            "foot_lift_min": 0.35
+          },
+          "figure": "leg",
+          "hold_ms": 2000
+        },
+        {
+          "id": "foot_thigh",
+          "name": "Стопа к бедру",
+          "hint": "Прижмите стопу поднятой ноги к внутренней стороне бедра",
+          "when": {
+            "foot_lift_min": 0.6,
+            "foot_reach_max": 0.55
+          },
+          "figure": "foot",
+          "hold_ms": 2000
+        },
+        {
+          "id": "hands_up",
+          "name": "Руки над головой",
+          "hint": "Сведите ладони над головой и держите",
+          "when": {
+            "foot_lift_min": 0.6,
+            "foot_reach_max": 0.55,
+            "hands_overhead_min": 0.05,
+            "wrist_span_max": 0.45
+          },
+          "figure": "arms",
+          "hold_ms": 3000
+        }
+      ],
+      "checkpoints": [
+        {
+          "metric": "foot",
+          "msg": "Стопу выше: прижмите её к бедру опорной ноги"
+        },
+        {
+          "metric": "hands",
+          "msg": "Сведите ладони над головой"
+        }
+      ],
+      "note": "hold_ms у позы — сколько держать позу, чтобы она закрасилась",
+      "uuid": "613eda02-3df7-5f35-bc5b-20fa7ece1127",
+      "match_grace_ms": 300
+    },
+    {
+      "id": "sukhasana",
+      "uuid": "9c696b7f-8081-55f9-bfe6-d87a84370a57",
+      "name": "Сукхасана",
+      "kind": "static_hold",
+      "counter": "poses",
+      "sequence_mode": "hold",
+      "step_hold_ms": 400,
+      "release_ms": 400,
+      "max_step_ms": 30000,
+      "view": "front",
+      "view_hint": "Сядьте по-турецки лицом к камере, целиком в кадр",
+      "requires_basis": "hip_line",
+      "angles_3d": "off",
+      "sound": "chime",
+      "recognition": [
+        "head",
+        "knees"
+      ],
+      "poses": [
+        {
+          "id": "sit",
+          "name": "Сел на коврик",
+          "figure": "seated_knees",
+          "hold_ms": 700,
+          "hint": "Сядьте на коврик, ноги скрестно",
+          "when": {
+            "hip_height_max": 1.1
+          }
+        },
+        {
+          "id": "upright",
+          "name": "Спина ровно",
+          "figure": "seated_knees",
+          "hold_ms": 900,
+          "hint": "Выпрямите спину, плечи опустите",
+          "when": {
+            "hip_height_max": 1.1,
+            "trunk_max": 12
+          }
+        },
+        {
+          "id": "hands",
+          "name": "Ладони на коленях",
+          "figure": "seated_knees",
+          "hold_ms": 2500,
+          "hint": "Положите прямые руки ладонями на колени",
+          "when": {
+            "hip_height_max": 1.1,
+            "trunk_max": 12,
+            "elbow_min": 130,
+            "wrist_span_min": 0.8
+          }
+        }
+      ],
+      "checkpoints": [],
+      "match_grace_ms": 300
+    },
+    {
+      "id": "meditation",
+      "uuid": "841dc9e7-e639-5e5b-9bae-aa11c0d2287e",
+      "name": "Медитация",
+      "kind": "static_hold",
+      "counter": "poses",
+      "sequence_mode": "hold",
+      "step_hold_ms": 400,
+      "release_ms": 400,
+      "max_step_ms": 30000,
+      "view": "front",
+      "view_hint": "Сядьте по-турецки лицом к камере, ладони вместе у груди",
+      "requires_basis": "hip_line",
+      "angles_3d": "off",
+      "sound": "chime",
+      "recognition": [
+        "head",
+        "knees"
+      ],
+      "poses": [
+        {
+          "id": "sit",
+          "name": "Сел по-турецки",
+          "figure": "seated_knees",
+          "hold_ms": 700,
+          "hint": "Сядьте на коврик, ноги скрестно",
+          "when": {
+            "hip_height_max": 1.1
+          }
+        },
+        {
+          "id": "upright",
+          "name": "Спина ровно",
+          "figure": "seated_prayer",
+          "hold_ms": 900,
+          "hint": "Выпрямите спину",
+          "when": {
+            "hip_height_max": 1.1,
+            "trunk_max": 12
+          }
+        },
+        {
+          "id": "prayer",
+          "name": "Ладони вместе",
+          "figure": "seated_prayer",
+          "hold_ms": 2500,
+          "hint": "Сложите ладони вместе на уровне груди",
+          "when": {
+            "hip_height_max": 1.1,
+            "trunk_max": 12,
+            "wrist_span_max": 0.45,
+            "elbow_max": 140
+          }
+        }
+      ],
+      "checkpoints": [],
+      "match_grace_ms": 300
+    },
+    {
+      "id": "side_bend",
+      "uuid": "5c20a865-56f7-5ba5-b714-5ed429f39095",
+      "name": "Наклон в сторону сидя",
+      "kind": "static_hold",
+      "counter": "poses",
+      "sequence_mode": "hold",
+      "step_hold_ms": 400,
+      "release_ms": 400,
+      "max_step_ms": 30000,
+      "view": "front",
+      "view_hint": "Сядьте по-турецки лицом к камере, тянитесь рукой в сторону",
+      "requires_basis": "hip_line",
+      "angles_3d": "off",
+      "sound": "chime",
+      "recognition": [
+        "head",
+        "knees"
+      ],
+      "poses": [
+        {
+          "id": "sit",
+          "name": "Сел по-турецки",
+          "figure": "seated_knees",
+          "hold_ms": 700,
+          "hint": "Сядьте на коврик, ноги скрестно",
+          "when": {
+            "hip_height_max": 1.1
+          }
+        },
+        {
+          "id": "arm_up",
+          "name": "Рука над головой",
+          "figure": "seated_bend",
+          "hold_ms": 1000,
+          "hint": "Поднимите руку над головой",
+          "when": {
+            "hip_height_max": 1.1,
+            "trunk_max": 15,
+            "hands_overhead_min": 0.05
+          }
+        },
+        {
+          "id": "bend",
+          "name": "Наклон в сторону",
+          "figure": "seated_bend",
+          "hold_ms": 2000,
+          "hint": "Наклонитесь в сторону за рукой",
+          "when": {
+            "hip_height_max": 1.1,
+            "hands_overhead_min": 0.05,
+            "trunk_min": 20
+          }
+        }
+      ],
+      "checkpoints": [],
+      "match_grace_ms": 300
+    },
+    {
+      "id": "paschimottanasana",
+      "uuid": "5988a0cf-1328-5135-9447-b8ac157d9b11",
+      "name": "Пашчимоттанасана",
+      "kind": "static_hold",
+      "counter": "poses",
+      "sequence_mode": "hold",
+      "step_hold_ms": 400,
+      "release_ms": 400,
+      "max_step_ms": 30000,
+      "view": "side",
+      "view_hint": "Сядьте боком к камере, ноги вытянуты вперёд",
+      "requires_basis": "image",
+      "angles_3d": "off",
+      "sound": "chime",
+      "recognition": [
+        "head",
+        "hips"
+      ],
+      "poses": [
+        {
+          "id": "sit",
+          "name": "Сел, ноги вперёд",
+          "figure": "seated_knees",
+          "hold_ms": 800,
+          "hint": "Сядьте, ноги вытяните вперёд",
+          "when": {
+            "hip_height_max": 1.1,
+            "knee_min": 150
+          }
+        },
+        {
+          "id": "reach",
+          "name": "Тянусь к стопам",
+          "figure": "forward_bend",
+          "hold_ms": 1200,
+          "hint": "Наклонитесь корпусом к ногам",
+          "when": {
+            "hip_height_max": 1.1,
+            "knee_min": 150,
+            "hip_l_max": 60,
+            "hip_r_max": 60
+          }
+        },
+        {
+          "id": "deep",
+          "name": "Лоб к коленям",
+          "figure": "forward_bend",
+          "hold_ms": 2500,
+          "hint": "Сложитесь глубже, живот к бёдрам",
+          "when": {
+            "hip_height_max": 1.1,
+            "knee_min": 150,
+            "hip_l_max": 35,
+            "hip_r_max": 35
+          }
+        }
+      ],
+      "checkpoints": [],
+      "match_grace_ms": 300
+    },
+    {
+      "id": "balasana",
+      "uuid": "aca3972f-91f6-5177-a711-11baa0f5ac7b",
+      "name": "Поза ребёнка",
+      "kind": "static_hold",
+      "counter": "poses",
+      "sequence_mode": "hold",
+      "step_hold_ms": 400,
+      "release_ms": 400,
+      "max_step_ms": 30000,
+      "view": "side",
+      "view_hint": "Встаньте боком к камере и опуститесь на колени",
+      "requires_basis": "image",
+      "angles_3d": "off",
+      "sound": "chime",
+      "recognition": [
+        "head",
+        "hips"
+      ],
+      "poses": [
+        {
+          "id": "kneel",
+          "name": "Опустился на колени",
+          "figure": "seated_knees",
+          "hold_ms": 700,
+          "hint": "Опуститесь на колени, таз на пятки",
+          "when": {
+            "hip_height_max": 1.25
+          }
+        },
+        {
+          "id": "fold",
+          "name": "Наклон вперёд",
+          "figure": "child",
+          "hold_ms": 1200,
+          "hint": "Наклоните корпус к полу между коленями",
+          "when": {
+            "hip_height_max": 1.25,
+            "hip_l_max": 55,
+            "hip_r_max": 55
+          }
+        },
+        {
+          "id": "rest",
+          "name": "Лоб к полу",
+          "figure": "child",
+          "hold_ms": 2500,
+          "hint": "Опустите лоб на пол, руки вытяните вперёд",
+          "when": {
+            "hip_height_max": 1.25,
+            "hip_l_max": 55,
+            "hip_r_max": 55,
+            "trunk_min": 70
+          }
+        }
+      ],
+      "checkpoints": [],
+      "match_grace_ms": 300
+    }
+  ]
+}

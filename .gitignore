@@ -12,10 +12,13 @@ app/data/
 *.db-shm
 *.sqlite
 
-# Модели позы скачиваются отдельно, см. app/models/README.md
+# Модели позы скачиваются отдельно, см. app/models/README.md и web/tools/fetch-assets.sh
 app/models/*.task
 web/models/*.task
 **/models/*.task
+
+# WASM-ассеты MediaPipe для браузерной версии: web/tools/fetch-assets.sh (или CDN)
+web/vendor/tasks-vision/wasm/
 
 # macOS
 .DS_Store
