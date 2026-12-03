@@ -2,7 +2,6 @@
    кольцо точности и счётчик повторов. */
 import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useExerciseStore } from '../stores/exercise.js';
-import { useProfileStore } from '../stores/profile.js';
 import { useUiStore } from '../stores/ui.js';
 import { createOverlayRenderer } from '../draw.js';
 
@@ -19,7 +18,6 @@ export default defineComponent({
   setup() {
     const exercise = useExerciseStore();
     const ui = useUiStore();
-    const profile = useProfileStore();
 
     const video = ref(null);
     const canvas = ref(null);
@@ -75,7 +73,7 @@ export default defineComponent({
     };
 
     return {
-      exercise, ui, profile, video, canvas, circle, ringOffset, ringColor, FRAME_COLORS, RING,
+      exercise, ui, video, canvas, circle, ringOffset, ringColor, FRAME_COLORS, RING,
     };
   },
 

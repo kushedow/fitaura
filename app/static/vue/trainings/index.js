@@ -57,6 +57,17 @@ export function exerciseNumber(training, index) {
   return n;
 }
 
+/**
+ * Пункт тренировки выполнен? Повторы набраны или асана удержана нужное время.
+ * По этому правилу экран упражнения сам открывает следующий пункт.
+ */
+export function isItemComplete(item, { currentReps = 0, sequenceStatus = '' } = {}) {
+  if (!item || item.kind !== 'exercise') return false;
+  if (item.reps) return currentReps >= item.reps;
+  if (item.seconds) return sequenceStatus === 'done';
+  return false;
+}
+
 export function firstExerciseIndex(training) {
   const items = itemsOf(training);
   for (let i = 0; i < items.length; i += 1) if (items[i].kind === 'exercise') return i;

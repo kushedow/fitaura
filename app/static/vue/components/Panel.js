@@ -1,16 +1,31 @@
-/* Панель справа: список упражнений с прогрессом и сводка сессии.
-   Проверка распознавания и метрики убраны — они были нужны для отладки, а на экране
-   упражнения важнее видеть, что уже сделано и насколько точно. */
+/* Панель справа: список упражнений с прогрессом (он же переключатель), строка сводки
+   и кнопка сброса тренировки. Диагностика распознавания и метрики убраны — они были
+   нужны для отладки, а на экране упражнения важнее видеть, что уже сделано. */
 import { defineComponent } from 'vue';
+import { useRouter } from 'vue-router';
 import { useTrainingStore } from '../stores/training.js';
+import { useExerciseStore } from '../stores/exercise.js';
+import { useUiStore } from '../stores/ui.js';
 import TrackedExercises from './TrackedExercises.js';
 
 export default defineComponent({
   name: 'SidePanel',
   components: { TrackedExercises },
   setup() {
+    const router = useRouter();
     const training = useTrainingStore();
-    return { training };
+    const exercise = useExerciseStore();
+    const ui = useUiStore();
+
+    /** Сброс: чистим тренировку, прогресс упражнений и счёт — и на экран тренировок. */
+    function resetTraining() {
+      training.reset();
+      exercise.resetCounter();
+      ui.toast('тренировка сброшена', 'ok');
+      router.push({ name: 'trainings' });
+    }
+
+    return { training, resetTraining };
   },
   template: `
   <div class="grid gap-3">
@@ -22,5 +37,12 @@ export default defineComponent({
       <span>повторов <b class="text-slate-200 tabular-nums">{{ training.totalReps }}</b></span>
       <span class="tabular-nums">{{ training.durationLabel }}</span>
     </div>
+
+    <button @click="resetTraining"
+            class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-red-400/40
+                   text-red-200 text-[13px] font-semibold hover:bg-red-950/60
+                   hover:border-red-400/70 transition">
+      Сбросить тренировку
+    </button>
   </div>`,
 });

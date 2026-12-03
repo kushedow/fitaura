@@ -1,11 +1,11 @@
-/* Список упражнений с прогрессом: сколько времени человек провёл в каждом, какая
-   доля точности и сколько сделано из плана. Данные копит training store на каждом
-   кадре, поэтому строки растут прямо на глазах.
+/* Список упражнений с прогрессом — он же переключатель: клик по строке открывает
+   упражнение. Показывает, сколько времени человек провёл в каждом, какая доля точности
+   и сколько сделано из плана; данные копит training store на каждом кадре.
 
-   Если открыта тренировка, в списке видны все её упражнения — включая те, к которым
-   ещё не приступали (цель из файла тренировки). В свободном режиме список состоит
-   из того, что успели поделать. */
+   В тренировке список — это её план (включая пункты, к которым ещё не приступали,
+   с целями из файла тренировки). В свободном режиме — весь каталог упражнений. */
 import { computed, defineComponent } from 'vue';
+import { useRouter } from 'vue-router';
 import { timeLabel, useTrainingStore } from '../stores/training.js';
 import { useExerciseStore } from '../stores/exercise.js';
 
@@ -31,6 +31,7 @@ export default defineComponent({
     limit: { type: Number, default: 0 },
   },
   setup(props) {
+    const router = useRouter();
     const training = useTrainingStore();
     const exercise = useExerciseStore();
 
@@ -38,50 +39,49 @@ export default defineComponent({
     const plan = computed(() => training.runItems);
 
     const all = computed(() => {
-      const tracked = training.trackedExercises;
-      if (!plan.value.length) return tracked;      // свободный режим
+      const done = new Map(training.trackedExercises.map((row) => [row.exerciseId, row]));
 
-      // сначала упражнения из плана с их целями, потом всё, что делали сверх плана
+      const makeRow = (spec) => {
+        const tracked = done.get(spec.id);
+        return {
+          exerciseId: spec.id,
+          name: spec.name,
+          unit: spec.kind === 'static_hold' ? 'hold' : 'reps',
+          targetReps: 0,
+          targetHold: 0,
+          timeMs: tracked ? tracked.timeMs : 0,
+          timeLabel: tracked ? tracked.timeLabel : timeLabel(0),
+          accuracy: tracked ? tracked.accuracy : null,
+          reps: tracked ? tracked.reps : 0,
+          sets: tracked ? tracked.sets : 0,
+          active: spec.id === exercise.exerciseId,
+          started: Boolean(tracked && (tracked.timeMs > 0 || tracked.sets > 0)),
+        };
+      };
+
+      // свободный режим: каталог целиком — по нему же и переключаемся
+      if (!plan.value.length) return exercise.exercises.map(makeRow);
+
       const rows = new Map();
       for (const item of plan.value) {
         if (item.kind !== 'exercise') continue;
         const spec = exercise.byUuid(item.uuid);
         if (!spec) continue;
-        const row = rows.get(spec.id) || {
-          exerciseId: spec.id,
-          name: spec.name,
-          unit: spec.kind === 'static_hold' ? 'hold' : 'reps',
-          times: 0,
-          targetReps: 0,
-          targetHold: 0,
-          timeMs: 0,
-          timeLabel: timeLabel(0),
-          accuracy: null,
-          reps: 0,
-          sets: 0,
-          active: false,
-          started: false,
-        };
-        row.times += 1;
+        const row = rows.get(spec.id) || makeRow(spec);
         row.targetReps += item.reps || 0;
         row.targetHold += item.seconds || 0;
         rows.set(spec.id, row);
       }
-      for (const done of tracked) {
-        const row = rows.get(done.exerciseId);
-        if (!row) {
-          rows.set(done.exerciseId, done);
-          continue;
+      // упражнения, сделанные сверх плана, тоже показываем
+      for (const tracked of done.values()) {
+        if (!rows.has(tracked.exerciseId)) {
+          rows.set(tracked.exerciseId, {
+            ...tracked,
+            targetReps: 0,
+            targetHold: 0,
+            active: tracked.exerciseId === exercise.exerciseId,
+          });
         }
-        Object.assign(row, {
-          timeMs: done.timeMs,
-          timeLabel: done.timeLabel,
-          accuracy: done.accuracy,
-          reps: done.reps,
-          sets: done.sets,
-          active: done.active,
-          started: done.timeMs > 0 || done.sets > 0,
-        });
       }
       // активное — наверх, остальные остаются в порядке плана
       return [...rows.values()].sort((a, b) => Number(b.active) - Number(a.active));
@@ -91,6 +91,20 @@ export default defineComponent({
     const total = computed(() => training.trackedTotal);
     const restCount = computed(() => Math.max(0, all.value.length - rows.value.length));
     const startedCount = computed(() => all.value.filter((row) => row.started).length);
+
+    /** Клик по строке: в тренировке — переход к пункту плана, свободно — выбор упражнения. */
+    function open(row) {
+      const items = training.runItems;
+      if (training.run && items.length) {
+        const index = items.findIndex((item) => item.kind === 'exercise'
+          && exercise.byUuid(item.uuid)?.id === row.exerciseId);
+        if (index >= 0) {
+          router.push({ name: 'exercise', query: { training: training.run.id, item: String(index) } });
+          return;
+        }
+      }
+      exercise.select(row.exerciseId);
+    }
 
     const unitLabel = (row) => (row.unit === 'hold' ? 'удержаний' : 'повторов');
 
@@ -102,7 +116,7 @@ export default defineComponent({
     };
 
     return {
-      rows, all, total, restCount, startedCount, plan,
+      rows, all, total, restCount, startedCount, plan, open,
       accuracyClass, barClass, unitLabel, targetLabel,
     };
   },
@@ -111,20 +125,24 @@ export default defineComponent({
     <div class="flex items-baseline justify-between">
       <h3 class="text-[11px] uppercase tracking-widest text-slate-500 font-bold">Упражнения</h3>
       <span class="text-[11px] text-slate-500 tabular-nums">
-        <template v-if="plan.length">{{ startedCount }} / {{ all.length }}</template>
-        <template v-else>{{ rows.length }}</template>
+        {{ startedCount }} / {{ all.length }}
       </span>
     </div>
 
     <p v-if="!rows.length" class="text-[12px] text-slate-500 leading-snug">
-      пока пусто — включите камеру и начните упражнение, время и точность
-      будут копиться сами
+      список пуст — каталог упражнений ещё не загрузился
     </p>
 
     <div v-else class="grid gap-1">
-      <div v-for="row in rows" :key="row.exerciseId"
-           class="rounded-lg px-2 py-1.5 grid gap-1"
-           :class="row.active ? 'bg-emerald-500/10' : 'bg-slate-900/60'">
+      <button v-for="row in rows" :key="row.exerciseId"
+              type="button"
+              @click="open(row)"
+              :title="row.name"
+              class="text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
+                     hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
+              :class="row.active
+                ? 'bg-emerald-500/10 border-emerald-400/60'
+                : 'bg-slate-900/60 border-transparent hover:bg-slate-900'">
 
         <div class="flex items-baseline gap-2">
           <span class="w-1.5 h-1.5 rounded-full shrink-0"
@@ -153,7 +171,7 @@ export default defineComponent({
             <template v-else>{{ row.reps }} {{ unitLabel(row) }}</template>
           </span>
         </div>
-      </div>
+      </button>
 
       <div v-if="restCount" class="text-[11px] text-slate-500 pl-2">и ещё {{ restCount }}…</div>
 

@@ -6,16 +6,15 @@ import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import CameraStage from '../components/Stage.js';
 import PoseSteps from '../components/Poses.js';
-import ControlPanel from '../components/Controls.js';
 import SidePanel from '../components/Panel.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
-import { itemTarget } from '../trainings/index.js';
+import { isItemComplete, itemTarget } from '../trainings/index.js';
 
 export default defineComponent({
   name: 'ExerciseView',
-  components: { CameraStage, PoseSteps, ControlPanel, SidePanel },
+  components: { CameraStage, PoseSteps, SidePanel },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -40,6 +39,36 @@ export default defineComponent({
       if (n.kind === 'rest') return `перерыв ${n.seconds || 0} с`;
       const ex = exercise.byUuid(n.uuid);
       return ex ? `${ex.name} · ${itemTarget(n)}` : 'упражнение';
+    });
+
+    // --- автопереход: набрали нужное — идём дальше без кнопок ---
+    const itemComplete = computed(() => isItemComplete(item.value, {
+      currentReps: training.currentReps,
+      sequenceStatus: exercise.sequence?.status || '',
+    }));
+    let advanceTimer = 0;
+
+    function clearAdvance() {
+      if (advanceTimer) {
+        clearTimeout(advanceTimer);
+        advanceTimer = 0;
+      }
+    }
+
+    /** Небольшая пауза, чтобы человек увидел счётчик и услышал звук. */
+    function scheduleAdvance() {
+      const idx = run.value?.index;
+      if (idx == null || advanceTimer) return;
+      advanceTimer = setTimeout(() => {
+        advanceTimer = 0;
+        if (run.value?.index !== idx) return;          // уже ушли на другой пункт
+        next();
+      }, 800);
+    }
+
+    watch(itemComplete, (done) => {
+      if (done) scheduleAdvance();
+      else clearAdvance();
     });
 
     // --- перерыв ---
@@ -123,7 +152,10 @@ export default defineComponent({
     }
 
     watch(() => route.fullPath, () => applyRoute(route.query), { immediate: true });
-    onBeforeUnmount(() => stopRest());
+    onBeforeUnmount(() => {
+      stopRest();
+      clearAdvance();
+    });
 
     return {
       exercise, training, run, isRest, restLeft, nextLabel, next, leaveToTraining,
@@ -162,14 +194,10 @@ export default defineComponent({
 
         <camera-stage />
         <pose-steps />
-        <control-panel />
       </section>
 
       <aside class="rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">
-        <div class="flex items-baseline justify-between">
-          <h1 class="text-sm font-bold tracking-wide">fitaura</h1>
-          <span class="text-[11px] text-slate-500">vue 3 · pinia 3 · tailwind 4</span>
-        </div>
+        <h1 class="text-sm font-bold tracking-wide">fitaura</h1>
         <side-panel />
       </aside>
     </div>

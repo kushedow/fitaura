@@ -5,6 +5,7 @@ import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
 import { poseFreq } from './sound.js';
+import { isItemComplete } from './trainings/index.js';
 
 const results = [];
 const check = (name, cond, extra = '') => {
@@ -90,7 +91,25 @@ check('упражнение выбрано по uuid напрямую', exercise
 check('неизвестный uuid не ломает выбор',
       exercise.selectByUuid('нет-такого') === null && exercise.exerciseId === 'tree');
 
-// 10. силуэт эталона: только когда видно голову, колени и руки
+// 10. автопереход: пункт тренировки выполнен, когда набраны повторы или удержана асана
+const repItem = { kind: 'exercise', reps: 12 };
+const holdItem = { kind: 'exercise', seconds: 20 };
+const restItem = { kind: 'rest', seconds: 45 };
+
+check('повторы не набраны — рано переходить',
+      isItemComplete(repItem, { currentReps: 11 }) === false);
+check('повторы набраны — переходим',
+      isItemComplete(repItem, { currentReps: 12 }) === true);
+check('повторов больше цели — тоже переходим',
+      isItemComplete(repItem, { currentReps: 15 }) === true);
+check('асана не принята — рано',
+      isItemComplete(holdItem, { sequenceStatus: 'running' }) === false);
+check('асана принята — переходим',
+      isItemComplete(holdItem, { sequenceStatus: 'done' }) === true);
+check('перерыв автопереходом не закрывается', isItemComplete(restItem) === false);
+check('пустой пункт не закрывается', isItemComplete(null) === false);
+
+// 11. силуэт эталона: только когда видно голову, колени и руки
 exercise.running = true;
 exercise.parts = { head: true, knees: true, arms: true, arm: true };
 check('голова, колени и руки видны — силуэт показываем', exercise.silhouetteVisible === true);
@@ -114,7 +133,7 @@ check('камера выключена — силуэт скрыт', exercise.si
 exercise.running = true;
 exercise.parts = {};
 
-// 11. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
+// 12. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));
 check('тон позы растёт: 2 выше 1, 3 выше 2 и так далее',
       freqs.every((f, i) => i === 0 || f > freqs[i - 1]),
@@ -195,7 +214,7 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 13. каждый файл тренировки проходится по шагам целиком
+// 14. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;
