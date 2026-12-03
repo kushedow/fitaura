@@ -197,7 +197,6 @@ export default defineComponent({
       </section>
 
       <aside class="rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">
-        <h1 class="text-sm font-bold tracking-wide">fitaura</h1>
         <side-panel />
       </aside>
     </div>

@@ -16,8 +16,17 @@ export function timeLabel(ms) {
 
 /** Пустая запись трекинга упражнения: время под телом и сумма точности по кадрам. */
 function emptyTracked() {
-  return { timeMs: 0, alignSum: 0, alignCount: 0 };
+  return {
+    timeMs: 0,           // сколько времени человек был в упражнении под камерой
+    alignSum: 0,         // сумма точности по кадрам
+    alignCount: 0,       // сколько кадров с точностью
+    repScores: [],       // качество каждого повтора: средняя точность за повтор
+    repSum: 0,           // накопитель точности текущего (ещё не засчитанного) повтора
+    repCount: 0,
+  };
 }
+
+const MAX_REP_SCORES = 200;   // больше повторов в списке не показываем
 
 function load() {
   try {
@@ -125,6 +134,7 @@ export const useTrainingStore = defineStore('training', {
             : null,
           frames: tracked.alignCount,
           reps,
+          repScores: tracked.repScores || [],
           sets: entry.sets.length,
         };
       })
@@ -246,12 +256,29 @@ export const useTrainingStore = defineStore('training', {
       if (typeof alignment === 'number' && Number.isFinite(alignment)) {
         entry.tracked.alignSum += alignment;
         entry.tracked.alignCount += 1;
+        // то же копим для текущего повтора: когда он засчитается, станет оценкой
+        entry.tracked.repSum += alignment;
+        entry.tracked.repCount += 1;
       }
     },
 
     recordRep(n) {
       if (this.currentReps >= n) return false;
       this.currentReps = n;
+      // повтор засчитан: средняя точность за него становится оценкой этого повтора
+      const entry = this.currentEntry;
+      if (entry) {
+        if (!entry.tracked) entry.tracked = emptyTracked();
+        const tracked = entry.tracked;
+        tracked.repScores.push(
+          tracked.repCount ? Math.round(tracked.repSum / tracked.repCount) : null,
+        );
+        if (tracked.repScores.length > MAX_REP_SCORES) {
+          tracked.repScores.splice(0, tracked.repScores.length - MAX_REP_SCORES);
+        }
+        tracked.repSum = 0;
+        tracked.repCount = 0;
+      }
       this.persist();
       return true;
     },

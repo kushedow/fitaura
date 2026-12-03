@@ -53,6 +53,7 @@ export default defineComponent({
           timeLabel: tracked ? tracked.timeLabel : timeLabel(0),
           accuracy: tracked ? tracked.accuracy : null,
           reps: tracked ? tracked.reps : 0,
+          repScores: tracked ? tracked.repScores : [],
           sets: tracked ? tracked.sets : 0,
           active: spec.id === exercise.exerciseId,
           started: Boolean(tracked && (tracked.timeMs > 0 || tracked.sets > 0)),
@@ -83,8 +84,8 @@ export default defineComponent({
           });
         }
       }
-      // активное — наверх, остальные остаются в порядке плана
-      return [...rows.values()].sort((a, b) => Number(b.active) - Number(a.active));
+      // порядок плана: строки пронумерованы, поэтому список не перескакивает
+      return [...rows.values()];
     });
 
     const rows = computed(() => (props.limit > 0 ? all.value.slice(0, props.limit) : all.value));
@@ -106,18 +107,25 @@ export default defineComponent({
       exercise.select(row.exerciseId);
     }
 
-    const unitLabel = (row) => (row.unit === 'hold' ? 'удержаний' : 'повторов');
+    /** Сколько сегментов в полоске: по числу повторов цели (у статики — один). */
+    const segmentCount = (row) => Math.max(1, Math.min(row.targetReps || row.reps || 1, 40));
 
-    /** Цель пункта: «12 повторов» или «20 с» (у статики). */
-    const targetLabel = (row) => {
-      if (row.targetHold) return `${row.targetHold} с`;
-      if (row.targetReps) return `${row.targetReps} ${row.unit === 'hold' ? 'удерж.' : 'повторов'}`;
-      return '';
-    };
+    /** Цвет сегмента: качество конкретного повтора. Не сделано — тёмный. */
+    function segmentClass(row, index) {
+      if (index >= row.reps) return 'bg-slate-800';
+      const score = (row.repScores || [])[index];
+      if (typeof score !== 'number') return 'bg-emerald-400/45';   // повтор был, оценки нет
+      return barClass(score);
+    }
+
+    /** Счётчик: «12/12» когда есть цель, иначе просто число повторов. */
+    const countLabel = (row) => (
+      row.targetReps ? `${row.reps}/${row.targetReps}` : `${row.reps}`
+    );
 
     return {
       rows, all, total, restCount, startedCount, plan, open,
-      accuracyClass, barClass, unitLabel, targetLabel,
+      accuracyClass, barClass, segmentCount, segmentClass, countLabel,
     };
   },
   template: `
@@ -134,19 +142,19 @@ export default defineComponent({
     </p>
 
     <div v-else class="grid gap-1">
-      <button v-for="row in rows" :key="row.exerciseId"
+      <button v-for="(row, index) in rows" :key="row.exerciseId"
               type="button"
               @click="open(row)"
               :title="row.name"
-              class="text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
+              class="cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
                      hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
               :class="row.active
                 ? 'bg-emerald-500/10 border-emerald-400/60'
                 : 'bg-slate-900/60 border-transparent hover:bg-slate-900'">
 
         <div class="flex items-baseline gap-2">
-          <span class="w-1.5 h-1.5 rounded-full shrink-0"
-                :class="row.active ? 'bg-emerald-400' : row.started ? 'bg-slate-500' : 'bg-slate-700'"></span>
+          <span class="shrink-0 w-4 text-right text-[11px] tabular-nums font-semibold"
+                :class="row.active ? 'text-emerald-300' : 'text-slate-600'">{{ index + 1 }}</span>
           <span class="truncate text-[13px] font-semibold"
                 :class="row.active ? 'text-emerald-200'
                         : row.started ? 'text-slate-300' : 'text-slate-500'">{{ row.name }}</span>
@@ -156,19 +164,15 @@ export default defineComponent({
           </span>
         </div>
 
-        <div class="flex items-center gap-2 pl-3.5">
-          <div class="h-1 flex-1 rounded-full bg-slate-800 overflow-hidden">
-            <div class="h-full rounded-full transition-all duration-300"
-                 :class="barClass(row.accuracy)"
-                 :style="{ width: (row.accuracy ?? 0) + '%' }"></div>
+        <div class="flex items-center gap-2 pl-6">
+          <!-- полоска по числу повторов: каждый сегмент — свой повтор и своё качество -->
+          <div class="flex-1 flex gap-[2px] h-2">
+            <span v-for="s in segmentCount(row)" :key="s"
+                  class="flex-1 rounded-[1px] transition-colors duration-300"
+                  :class="segmentClass(row, s - 1)"></span>
           </div>
-          <span class="shrink-0 text-[11px] tabular-nums font-semibold"
-                :class="accuracyClass(row.accuracy)">
-            {{ row.accuracy == null ? '—' : row.accuracy + '%' }}
-          </span>
-          <span class="shrink-0 text-[11px] text-slate-500 tabular-nums">
-            <template v-if="targetLabel(row)">{{ row.reps }} / {{ targetLabel(row) }}</template>
-            <template v-else>{{ row.reps }} {{ unitLabel(row) }}</template>
+          <span class="shrink-0 text-[11px] text-slate-400 tabular-nums font-semibold">
+            {{ countLabel(row) }}
           </span>
         </div>
       </button>

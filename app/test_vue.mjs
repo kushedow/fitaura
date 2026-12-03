@@ -173,7 +173,7 @@ exercise.phase = 'done';
 exercise.sequence = { step: 0, progress: [1, 1, 1], total: 3, caught: [true, true, true], status: 'done' };
 check('асана принята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
 
-// 11. трекинг: время выполнения и доля точности по упражнениям
+// 13. трекинг: время выполнения и доля точности по упражнениям
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 500);
@@ -214,7 +214,36 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 14. каждый файл тренировки проходится по шагам целиком
+// 14. качество каждого повтора считается отдельно (полоска по повторам)
+training.leaveRun();
+exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
+training.track(90, 100);
+training.track(90, 100);
+training.recordRep(1);
+training.track(60, 100);
+training.recordRep(2);
+let squatRow = training.trackedExercises.find((r) => r.exerciseId === 'squat');
+check('оценка повтора — средняя точность за него',
+      JSON.stringify(squatRow.repScores) === JSON.stringify([90, 60]),
+      JSON.stringify(squatRow.repScores));
+check('счётчик повторов не меняется от трекинга', squatRow.reps === 2, `reps=${squatRow.reps}`);
+
+// повтор без кадров точности — оценка null, а не ложный ноль
+training.track(null, 100);
+training.recordRep(3);
+squatRow = training.trackedExercises.find((r) => r.exerciseId === 'squat');
+check('повтор без оценки даёт null', squatRow.repScores[2] === null, JSON.stringify(squatRow.repScores));
+
+// оценки живут в записи упражнения и переживают переключение
+exercise.selectByUuid(catalog.find((e) => e.id === 'pushup').uuid, true);
+training.track(70, 100);
+training.recordRep(4);
+const squatAgain = training.trackedExercises.find((r) => r.exerciseId === 'squat');
+check('оценки прошлого упражнения сохранились',
+      JSON.stringify(squatAgain.repScores) === JSON.stringify([90, 60, null]),
+      JSON.stringify(squatAgain.repScores));
+
+// 15. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;
