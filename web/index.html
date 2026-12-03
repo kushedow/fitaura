@@ -21,13 +21,16 @@
         <span class="so-note">браузер спросит разрешение на доступ к камере</span>
       </div>
 
-      <div class="plate" id="plate" data-state="no">
-        <span class="plate-label">тело распознано</span>
-        <b class="plate-value" id="plateValue">НЕТ</b>
-        <span class="plate-sub" id="plateSub">голова — · колени —</span>
-      </div>
+      <button id="stopOverlayBtn" class="stage-stop" hidden>
+        <i></i>Стоп
+      </button>
 
-      <div class="badge" id="badge">—</div>
+      <div class="frame" id="frame" hidden>
+        <i class="frame-side top" id="frameTop" data-level="off"></i>
+        <i class="frame-side bottom" id="frameBottom" data-level="off"></i>
+        <i class="frame-side left" id="frameLeft" data-level="off"></i>
+        <i class="frame-side right" id="frameRight" data-level="off"></i>
+      </div>
 
       <div class="counter-wrap">
         <div class="counter" id="counter">0</div>
@@ -62,11 +65,11 @@
         <button data-view="front">фронтально</button>
       </div>
 
-      <label class="switch"><input type="checkbox" id="mirror"> зеркало</label>
+      <label class="switch"><input type="checkbox" id="mirror" checked> зеркало</label>
       <label class="switch"><input type="checkbox" id="sound" checked> звук</label>
       <button id="soundTestBtn" class="ghost">тест звука</button>
       <label class="switch" title="писать кадры в IndexedDB"><input type="checkbox" id="journal" checked> журнал</label>
-      <button id="clearDbBtn" class="ghost" title="удалить все кадры из IndexedDB">очистить журнал</button>
+      <button id="clearDbBtn" class="ghost" title="удалить кадры из IndexedDB">очистить журнал</button>
     </div>
 
   </section>
@@ -74,7 +77,6 @@
   <aside class="right">
     <h2>Упражнение</h2>
     <select id="exerciseSelect" class="select"></select>
-    <p class="viewhint" id="viewhint">выберите упражнение</p>
 
     <h2>Проверка распознавания</h2>
     <dl class="grid" id="check">

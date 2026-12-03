@@ -3,7 +3,7 @@
 /* fitaura web — клиент без сервера. Чистый JS: камера, инференс в браузере (WASM),
    счёт повторов, журнал кадров в IndexedDB, оверлей, звук, лента фигур.
    Логика счёта — порт app/server.py в js/ (метрики, сглаживание, автомат повторов),
-   поэтому нет ни HTTP-раундтрипов, ни картинок, уходящих с устройства. */
+   поэтому нет ни HTTP-раундтрипов, ни кадров, уходящих с устройства. */
 
 import { PoseEngine } from './js/pose.js';
 import { FrameProcessor } from './js/pipeline.js';
@@ -118,7 +118,15 @@ let warnUntil = 0;         // до какого момента показыва�
 let stageHintUntil = 0;    // до какого момента держим голосовую подсказку на экране
 let poseHintText = '';     // инструкция текущей позы
 
+// частота обработки кадров: обычная и экономная (когда тело не распознано).
+// Инференс локальный, поэтому обычную частоту можно держать выше серверных 15/с:
+// HTTP-раундтрипа больше нет, остаётся только время самого детектора.
+const FPS_ACTIVE = 24;
+const FPS_IDLE = 1;
+const IDLE_AFTER_MISSES = 3;
+
 const state = {
+  missStreak: 0,
   exerciseId: null,
   exercises: [],
   running: false,
@@ -143,11 +151,8 @@ const state = {
   book: null,               // эталонные скелеты из figures.json
   db: null,                 // журнал кадров в IndexedDB
   journalEnabled: true,
+  lastBody: null,
 };
-
-// Сколько кадров в секунду считаем. Инференс локальный и синхронный, поэтому держим
-// запас: страница должна оставаться отзывчивой, а трекинг и так сглаживает скачки.
-const TARGET_FPS = 24;
 
 const video = $('video');
 const overlay = $('overlay');
@@ -271,9 +276,10 @@ function log(msg, kind = '') {
 
 /* ---------- статус / проверка распознавания ---------- */
 function setBadge(text, kind = '') {
-  const b = $('badge');
-  b.textContent = text;
-  b.dataset.state = kind;
+  // отдельной плашки в интерфейсе больше нет: статус идёт в консоль,
+  // а важные предупреждения — в подсказку поверх видео
+  console.debug(`[fitaura:status] ${text}`);
+  if (kind === 'warn' && state.running) showStageWarn(text);
 }
 
 function setCell(id, text, kind = '') {
@@ -285,14 +291,33 @@ function setCell(id, text, kind = '') {
 // какие группы точек требуется видеть — задаётся упражнением (по умолчанию голова+колени)
 const PART_LABELS = { head: 'голова', knees: 'колени', knee: 'колено', hips: 'таз', ankles: 'стопы' };
 
-function setPlate(recognized, parts, required) {
-  const plate = $('plate');
-  plate.dataset.state = recognized ? 'yes' : 'no';
-  $('plateValue').textContent = recognized ? 'ДА' : 'НЕТ';
-  const need = (required && required.length) ? required : ['head', 'knees'];
-  $('plateSub').textContent = need
-    .map((part) => `${PART_LABELS[part] || part} ${parts && parts[part] ? 'да' : 'нет'}`)
-    .join(' · ');
+// ---------- рамка по краям видео ----------
+// Цвет каждой стороны показывает состояние своей части тела: верх — голова,
+// низ — ноги, бока — руки. Порог зелёного/жёлтого/оранжевого/красного — по видимости.
+function frameLevel(value) {
+  if (typeof value !== 'number' || !isFinite(value)) return 'off';
+  if (value >= 0.7) return 'high';
+  if (value >= 0.5) return 'mid';
+  if (value >= 0.3) return 'low';
+  return 'bad';
+}
+
+function setFrame(body) {
+  const frame = $('frame');
+  if (!state.running) {
+    frame.hidden = true;
+    return;
+  }
+  frame.hidden = false;
+  // с зеркалом человек видит себя как в отражении: его левая рука слева на экране.
+  // Без зеркала картинка «как у наблюдателя» — стороны меняются местами.
+  const mirrored = $('mirror').checked;
+  const leftArm = mirrored ? body && body.arm_l : body && body.arm_r;
+  const rightArm = mirrored ? body && body.arm_r : body && body.arm_l;
+  $('frameTop').dataset.level = body ? frameLevel(body.head) : 'bad';
+  $('frameBottom').dataset.level = body ? frameLevel(body.legs) : 'bad';
+  $('frameLeft').dataset.level = body ? frameLevel(leftArm) : 'bad';
+  $('frameRight').dataset.level = body ? frameLevel(rightArm) : 'bad';
 }
 
 // Раньше это был GET /api/health; теперь состояние движка и журнала известно локально.
@@ -357,7 +382,6 @@ async function selectExercise(id) {
   const ex = state.exercises.find((e) => e.id === id);
   if (state.pipeline) state.pipeline.setExercise(id, { exerciseUuid: ex && ex.uuid });
   if (ex && $('exerciseSelect').value !== id) $('exerciseSelect').value = id;
-  $('viewhint').textContent = ex ? ex.view_hint : '';
   $('unit').textContent = ex && ex.kind === 'static_hold' ? 'удержаний' : 'повторов';
   renderPoses(ex);
   poseHintText = (ex && ex.poses && ex.poses[0] && ex.poses[0].hint) || '';
@@ -378,11 +402,9 @@ function resetCounters() {
 async function startCamera() {
   if (state.running) return;
   if (!state.engine || !state.engine.ready) {
-    setBadge('модель не загружена', 'warn');
-    $('startCaption').textContent = state.engine && state.engine.error
+    setBadge(state.engine && state.engine.error
       ? `модель не загрузилась: ${state.engine.error}`
-      : 'модель ещё загружается — подождите пару секунд';
-    $('startOverlay').hidden = false;
+      : 'модель ещё загружается — подождите пару секунд', 'warn');
     return;
   }
   if (!state.pipeline || !state.pipeline.counter) {
@@ -414,13 +436,16 @@ async function startCamera() {
   setCell('c-camera', `${video.videoWidth}×${video.videoHeight}`, 'ok');
   setBadge('камера включена');
   log('камера включена');
+  $('frame').hidden = false;
 
   state.running = true;
   state.t0 = performance.now();
   state.frames = 0;
+  state.missStreak = 0;
   state.sentTimes = [];
   $('startBtn').disabled = true;
   $('stopBtn').disabled = false;
+  $('stopOverlayBtn').hidden = false;
   $('resetBtn').disabled = false;
   const ac = audioCtx();
   if (ac && ac.state === 'suspended') {
@@ -444,8 +469,9 @@ function stopCamera() {
   $('startOverlay').hidden = false;
   $('startBtn').disabled = false;
   $('stopBtn').disabled = true;
+  $('stopOverlayBtn').hidden = true;
   setBadge('камера выключена');
-  setPlate(false, {}, state.required);
+  $('frame').hidden = true;
   setAlignment(null);
   state.recognized = false;
   if (window.speechSynthesis) {
@@ -462,11 +488,8 @@ function stopCamera() {
 }
 
 /* ---------- кадр ---------- */
-// Кадр по-прежнему уменьшаем до 640 px по большей стороне: мелкий кадр считается
-// быстрее, а нормализация всё равно идёт в долях кадра. Но в отличие от серверной
-// версии он не кодируется в JPEG и не уходит по сети — canvas отдаётся детектору как есть.
 function captureFrame() {
-  const maxDim = 640;
+  const maxDim = 640;          // больше пикселей на сустав: с поднятыми руками силуэт вытягивается
   const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
   const w = Math.round(video.videoWidth * scale);
   const h = Math.round(video.videoHeight * scale);
@@ -475,6 +498,8 @@ function captureFrame() {
     captureCanvas.height = h;
   }
   captureCtx.drawImage(video, 0, 0, w, h);
+  // в отличие от серверной версии кадр не кодируется в JPEG и не уходит по сети:
+  // canvas отдаётся детектору как есть
   return captureCanvas;
 }
 
@@ -502,8 +527,11 @@ async function loop() {
     stopCamera();
   }
   if (keepGoing) {
+    // Экономим, когда человека не видно: после нескольких промахов подряд считаем
+    // 1 кадр в секунду вместо обычной частоты. Как только скелет вернулся — сразу она.
+    const fps = state.missStreak >= IDLE_AFTER_MISSES ? FPS_IDLE : FPS_ACTIVE;
     const elapsed = performance.now() - started;
-    setTimeout(loop, Math.max(0, 1000 / TARGET_FPS - elapsed));
+    setTimeout(loop, Math.max(0, 1000 / fps - elapsed));
   }
 }
 
@@ -777,6 +805,7 @@ function render(data) {
 
   // тело не распознано — молчим: не пугаем звуками, когда приложение не видит человека
   state.recognized = !!data.recognized;
+  state.missStreak = state.recognized ? 0 : state.missStreak + 1;
 
   updateSoundStatus();
 
@@ -811,10 +840,11 @@ function render(data) {
   if (warn && warn.msg) showStageWarn(warn.msg);
   else refreshStageHint();
 
-  // плашка «тело распознано» — показываем только те группы, что нужны упражнению
+  // рамка по краям: видно ли голову, ноги, левую и правую руку
   const parts = data.parts || {};
   if (data.required) state.required = data.required;
-  setPlate(!!data.recognized, parts, state.required);
+  state.lastBody = data.body || null;
+  setFrame(state.lastBody);
 
   // проверка распознавания
   if (data.detected && m) {
@@ -842,7 +872,9 @@ function render(data) {
   setCell('c-infer', `${data.infer_ms.toFixed(0)} мс`);
   const now = performance.now();
   const recent = state.sentTimes.filter((t) => now - t < 1000).length;
-  setCell('c-frames', `${state.frames} / ${recent} fps`);
+  const idle = state.missStreak >= IDLE_AFTER_MISSES;
+  setCell('c-frames', `${state.frames} / ${recent} fps${idle ? ' · экономный режим' : ''}`,
+    idle ? 'warn' : '');
   const total = st.sequence ? st.sequence.total : 0;
   const phaseText = typeof st.phase === 'string' && st.phase.startsWith('pose:')
     ? `поза ${Number(st.phase.slice(5)) + 1}/${total}`
@@ -889,6 +921,7 @@ function unlockSpeech() {
 
 $('startBtn').onclick = () => { audioCtx(); unlockSpeech(); startCamera(); };
 $('stopBtn').onclick = stopCamera;
+$('stopOverlayBtn').onclick = stopCamera;
 $('resetBtn').onclick = async () => { await resetCounters(); log('счёт сброшен'); };
 
 for (const btn of $('viewSeg').querySelectorAll('button')) {
@@ -899,7 +932,10 @@ for (const btn of $('viewSeg').querySelectorAll('button')) {
   };
 }
 
-$('mirror').onchange = (e) => $('media').classList.toggle('mirror', e.target.checked);
+$('mirror').onchange = (e) => {
+  $('media').classList.toggle('mirror', e.target.checked);
+  setFrame(state.lastBody || null);      // стороны рамки зависят от зеркала
+};
 $('sound').onchange = (e) => {
   state.soundOn = e.target.checked;
   if (state.soundOn) testSound();
@@ -910,22 +946,19 @@ $('soundTestBtn').onclick = () => { state.soundOn = $('sound').checked; testSoun
 
 // журнал кадров в IndexedDB: 15 строк в секунду — за час это десятки мегабайт,
 // поэтому его можно выключить или очистить прямо из интерфейса
-if ($('journal')) {
-  $('journal').onchange = (e) => {
-    state.journalEnabled = e.target.checked;
-    if (state.pipeline) state.pipeline.db = state.journalEnabled ? state.db : null;
-    loadHealth();
-    log(`журнал кадров: ${state.journalEnabled ? 'включён' : 'выключен'}`);
-  };
-}
-if ($('clearDbBtn')) {
-  $('clearDbBtn').onclick = async () => {
-    if (!state.db) return;
-    const n = await state.db.clear();
-    log(`журнал очищен: удалено ${n} кадров`);
-    loadHealth();
-  };
-}
+$('journal').onchange = (e) => {
+  state.journalEnabled = e.target.checked;
+  if (state.pipeline) state.pipeline.db = state.journalEnabled ? state.db : null;
+  loadHealth();
+  log(`журнал кадров: ${state.journalEnabled ? 'включён' : 'выключен'}`);
+};
+
+$('clearDbBtn').onclick = async () => {
+  if (!state.db) return;
+  const n = await state.db.clear();
+  loadHealth();
+  log(`журнал очищен: удалено ${n} кадров`);
+};
 
 function updateSoundStatus() {
   if (!state.soundOn) return setCell('c-sound', 'выключен галочкой', 'warn');
@@ -938,6 +971,9 @@ window.addEventListener('beforeunload', () => stopCamera());
 
 (async function init() {
   warmUpVoices();
+  // зеркало включено по умолчанию — состояние галочки и класс на видео должны совпадать
+  $('media').classList.toggle('mirror', $('mirror').checked);
+
   await loadFigures();
 
   // журнал кадров: IndexedDB вместо SQLite на сервере

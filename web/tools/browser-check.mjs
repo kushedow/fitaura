@@ -221,8 +221,9 @@ async function runApp(url, { timeoutMs = 180000 } = {}) {
     'кадры': frames,
     'инференс': await cell('c-infer'),
     'скелет': await cell('c-person'),
-    'плашка': await cell('plateValue'),
-    'бейдж': await cell('badge'),
+    'рамка': await evaluate(`['frameTop','frameBottom','frameLeft','frameRight']
+      .map((id) => (document.getElementById(id) || {}).dataset?.level || '-').join('/')`),
+    'подсказка': await cell('stageHint'),
     'состояние': raw,
   };
 
