@@ -518,13 +518,6 @@ button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #38d29
   box-shadow: 0 0 0 3px rgba(86, 217, 160, .14);
 }
 
-.viewhint {
-  margin: 10px 0 0;
-  font-size: 12.5px;
-  color: var(--muted);
-  border-left: 2px solid var(--line);
-  padding-left: 10px;
-}
 
 .grid {
   display: grid;

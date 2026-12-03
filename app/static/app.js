@@ -348,7 +348,6 @@ function selectExercise(id) {
   state.exerciseId = id;
   const ex = state.exercises.find((e) => e.id === id);
   if (ex && $('exerciseSelect').value !== id) $('exerciseSelect').value = id;
-  $('viewhint').textContent = ex ? ex.view_hint : '';
   $('unit').textContent = ex && ex.kind === 'static_hold' ? 'удержаний' : 'повторов';
   renderPoses(ex);
   poseHintText = (ex && ex.poses && ex.poses[0] && ex.poses[0].hint) || '';
