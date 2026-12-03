@@ -408,6 +408,7 @@ async function startCamera() {
   state.sentTimes = [];
   $('startBtn').disabled = true;
   $('stopBtn').disabled = false;
+  $('stopOverlayBtn').hidden = false;
   $('resetBtn').disabled = false;
   const ac = audioCtx();
   if (ac && ac.state === 'suspended') {
@@ -431,6 +432,7 @@ function stopCamera() {
   $('startOverlay').hidden = false;
   $('startBtn').disabled = false;
   $('stopBtn').disabled = true;
+  $('stopOverlayBtn').hidden = true;
   setBadge('камера выключена');
   $('frame').hidden = true;
   setAlignment(null);
@@ -887,6 +889,7 @@ function unlockSpeech() {
 
 $('startBtn').onclick = () => { audioCtx(); unlockSpeech(); startCamera(); };
 $('stopBtn').onclick = stopCamera;
+$('stopOverlayBtn').onclick = stopCamera;
 $('resetBtn').onclick = async () => { await resetCounters(); log('счёт сброшен'); };
 
 for (const btn of $('viewSeg').querySelectorAll('button')) {
