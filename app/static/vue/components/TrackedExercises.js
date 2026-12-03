@@ -8,7 +8,6 @@ import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import { timeLabel, useTrainingStore } from '../stores/training.js';
 import { useExerciseStore } from '../stores/exercise.js';
-import { useUiStore } from '../stores/ui.js';
 import { accuracyFill, accuracyLabel, accuracyStyle } from '../accuracy.js';
 
 /* Пороги и цвета — в accuracy.js, здесь только раскладка. */
@@ -25,7 +24,6 @@ export default defineComponent({
     const router = useRouter();
     const training = useTrainingStore();
     const exercise = useExerciseStore();
-    const ui = useUiStore();
 
     /** План текущей тренировки (в свободном режиме — пустой). */
     const plan = computed(() => training.runItems);
@@ -37,6 +35,7 @@ export default defineComponent({
         const tracked = done.get(spec.id);
         return {
           exerciseId: spec.id,
+          uuid: spec.uuid,
           name: spec.name,
           unit: spec.kind === 'static_hold' ? 'hold' : 'reps',
           targetReps: 0,
@@ -68,8 +67,10 @@ export default defineComponent({
       // упражнения, сделанные сверх плана, тоже показываем
       for (const tracked of done.values()) {
         if (!rows.has(tracked.exerciseId)) {
+          const spec = exercise.byUuid(tracked.exerciseId);
           rows.set(tracked.exerciseId, {
             ...tracked,
+            uuid: spec ? spec.uuid : null,
             targetReps: 0,
             targetHold: 0,
             active: tracked.exerciseId === exercise.exerciseId,
@@ -107,10 +108,16 @@ export default defineComponent({
       return Boolean(rep && rep.frames && rep.frames.length);
     }
 
-    /** Клик по сегменту: показываем повтор упражнения вместо окна камеры. */
+    /**
+     * Клик по сегменту: повтор открывается через адрес — uuid упражнения и номер
+     * повтора уходят в query, поэтому ссылку можно скопировать и перезагрузить
+     * страницу, а состояние не теряется.
+     */
     function openRep(row, index) {
       if (!hasReplay(row, index)) return;
-      ui.openReplay(row.exerciseId, index);
+      router.push({
+        query: { ...router.currentRoute.value.query, replay: row.uuid, rep: String(index + 1) },
+      });
     }
 
     /** Сколько сегментов в полоске: по числу повторов цели (у статики — один). */
@@ -154,6 +161,8 @@ export default defineComponent({
            @click="open(row)"
            @keydown.enter="open(row)"
            :title="row.name"
+           :data-uuid="row.uuid"
+           :data-exercise-id="row.exerciseId"
            class="tracked__row cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
                   hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
            :class="row.active
@@ -178,6 +187,8 @@ export default defineComponent({
             <button v-for="s in segmentCount(row)" :key="s"
                     type="button"
                     @click.stop="openRep(row, s - 1)"
+                    :data-uuid="row.uuid"
+                    :data-rep="s"
                     :disabled="!hasReplay(row, s - 1)"
                     :title="s - 1 < row.reps ? 'посмотреть повтор ' + s : 'повтор ещё не сделан'"
                     class="tracked__segment flex-1 rounded-[1px] transition-colors duration-300

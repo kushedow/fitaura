@@ -139,6 +139,10 @@ check "/vue/trainings/morning" "Порядок" "Приседания" "пере
 check "/vue/exercise" "камера выключена" "Упражнения"
 # экран упражнения внутри тренировки: справа список упражнений с прогрессом
 check "/vue/exercise?training=morning&item=0" "Упражнения" "Приседания" "Планка" "Сбросить тренировку"
+# повтор открывается прямо по адресу: uuid упражнения и номер повтора в query
+UUID=$(curl -s "http://127.0.0.1:$PORT/api/exercises" \
+  | "$APP_DIR/.venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin)["exercises"][0]["uuid"])')
+check "/vue/exercise?training=morning&item=0&replay=$UUID&rep=2" "повтор 2" "Закрыть"
 
 # удалённых настроек на экранах быть не должно.
 # «фронтально» и «звук» в проверку не берём: они законно остались как справка —

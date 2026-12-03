@@ -118,6 +118,7 @@ export default defineComponent({
 
           <!-- упражнение -->
           <button v-else @click="openItem(row.index)"
+                  :data-uuid="row.uuid"
                   class="training__row cursor-pointer text-left flex items-center gap-3 px-3 py-3 rounded-xl border bg-slate-900/50 transition"
                   :class="row.missing ? 'border-red-400/50'
                           : row.current ? 'border-emerald-400/60'

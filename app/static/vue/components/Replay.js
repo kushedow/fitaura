@@ -9,12 +9,12 @@
    Таймлайн разбит на позы: свой сегмент на каждую, цвет — качество выполнения,
    серым остаётся то, что позой не было. */
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { api } from '../api.js';
 import { figureToSvg } from '../draw.js';
 import { accuracyFill, accuracyStyle, meanAccuracy } from '../accuracy.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import { useUiStore } from '../stores/ui.js';
 
 // связи скелета MediaPipe — чтобы точки читались как фигура, а не как облако
 const LINKS = [
@@ -75,8 +75,14 @@ export function buildSegments(frames, poseNames = []) {
 
 export default defineComponent({
   name: 'ReplayPanel',
-  setup() {
-    const ui = useUiStore();
+  props: {
+    /** uuid упражнения из адреса (?replay=<uuid>) */
+    uuid: { type: String, default: '' },
+    /** номер повтора из адреса (?rep=<n>), с единицы */
+    repNumber: { type: Number, default: 1 },
+  },
+  setup(props) {
+    const router = useRouter();
     const exercise = useExerciseStore();
     const training = useTrainingStore();
 
@@ -94,12 +100,14 @@ export default defineComponent({
       }
     });
 
-    const current = computed(() => ui.replay);
+    /** Индекс повтора: в адресе он с единицы, в записях — с нуля. */
+    const index = computed(() => Math.max(0, (props.repNumber || 1) - 1));
+    const spec = computed(() => (props.uuid ? exercise.byUuid(props.uuid) : null));
     const record = computed(() => {
-      const id = current.value?.exerciseId;
+      const id = spec.value?.id;
       return id ? exercise.replays[id] || null : null;
     });
-    const rep = computed(() => record.value?.reps[current.value?.index] || null);
+    const rep = computed(() => record.value?.reps[index.value] || null);
     const frames = computed(() => rep.value?.frames || []);
     const startT = computed(() => (frames.value.length ? frames.value[0].t : 0));
     const duration = computed(() => {
@@ -108,7 +116,6 @@ export default defineComponent({
       return Math.max(1, list[list.length - 1].t - startT.value);
     });
 
-    const spec = computed(() => (current.value ? exercise.byUuid(current.value.exerciseId) : null));
     const poseNames = computed(() => (spec.value?.poses || []).map((pose) => pose.name));
 
     /** Сегменты таймлайна: по одному на позу, цвет — качество выполнения. */
@@ -126,10 +133,10 @@ export default defineComponent({
 
     /** Оценка повтора целиком — та же, что красит сегмент в списке. */
     const score = computed(() => {
-      const id = current.value?.exerciseId;
+      const id = spec.value?.id;
       if (!id) return null;
       const row = training.trackedExercises.find((r) => r.exerciseId === id);
-      const value = row?.repScores?.[current.value.index];
+      const value = row?.repScores?.[index.value];
       return typeof value === 'number' ? value : null;
     });
 
@@ -148,9 +155,7 @@ export default defineComponent({
       svg: figureToSvg(figures.value?.[pose.figure]),
     })));
 
-    const repLabel = computed(() => (
-      current.value ? `повтор ${current.value.index + 1}` : ''
-    ));
+    const repLabel = computed(() => `повтор ${index.value + 1}`);
 
     /** Кадр по времени от начала записи. */
     function indexAt(ms) {
@@ -251,7 +256,13 @@ export default defineComponent({
     });
     onBeforeUnmount(() => cancelAnimationFrame(raf));
 
-    const close = () => ui.closeReplay();
+    /** Закрыть: убираем параметры повтора из адреса, камера возвращается. */
+    const close = () => {
+      const query = { ...router.currentRoute.value.query };
+      delete query.replay;
+      delete query.rep;
+      router.push({ query });
+    };
 
     return {
       close, canvas, poses, score, repLabel, frameIndex, frames, playing,

@@ -42,6 +42,20 @@ export default defineComponent({
       return ex ? `${ex.name} · ${itemTarget(n)}` : 'упражнение';
     });
 
+    /**
+     * Открытый повтор — из адреса: ?replay=<uuid>&rep=<номер с единицы>.
+     * Внутри тренировки рядом живут ?training=<id>&item=<номер пункта>.
+     */
+    const replayTarget = computed(() => {
+      const uuid = route.query.replay;
+      if (!uuid) return null;
+      const repNumber = Number(route.query.rep);
+      return {
+        uuid: String(uuid),
+        index: Number.isFinite(repNumber) && repNumber > 0 ? Math.floor(repNumber) : 1,
+      };
+    });
+
     // --- автопереход: набрали нужное — идём дальше без кнопок ---
     const itemComplete = computed(() => isItemComplete(item.value, {
       currentReps: training.currentReps,
@@ -152,21 +166,31 @@ export default defineComponent({
       else if (!exercise.exerciseId && exercise.exercises.length) exercise.select(exercise.exercises[0].id);
     }
 
-    watch(() => route.fullPath, () => applyRoute(route.query), { immediate: true });
+    // Смена только повтора (?replay&rep) не должна перезапускать пункт тренировки:
+    // иначе счётчик обнулялся бы при каждом открытии окна повтора.
+    let appliedKey = null;
+    watch(() => route.fullPath, () => {
+      const q = route.query;
+      const key = [q.training || '', q.item || '', q.exercise || ''].join('|');
+      if (key === appliedKey) return;
+      appliedKey = key;
+      applyRoute(q);
+    }, { immediate: true });
     onBeforeUnmount(() => {
       stopRest();
       clearAdvance();
     });
 
     return {
-      exercise, training, ui, run, isRest, restLeft, nextLabel, next, leaveToTraining,
+      exercise, training, run, isRest, restLeft, nextLabel, next, leaveToTraining, replayTarget,
     };
   },
   template: `
   <div class="exercise min-h-screen">
 
     <!-- шапка: только назад и название упражнения -->
-    <header class="exercise__header max-w-[1400px] mx-auto px-4 pt-4 flex items-center gap-3">
+    <header class="exercise__header max-w-[1400px] mx-auto px-4 pt-4 flex items-center gap-3"
+            :data-uuid="exercise.exercise?.uuid">
       <button @click="leaveToTraining"
               class="exercise__back cursor-pointer shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700
                      text-[13px] text-slate-300 hover:border-slate-600 hover:text-slate-100 transition cursor-pointer ">
@@ -183,10 +207,10 @@ export default defineComponent({
 
         <!-- видео или повтор на его месте; во время перерыва камера остаётся
              смонтированной, просто на паузе -->
-        <stage-area />
+        <stage-area :replay="replayTarget" />
 
         <!-- эталонные позы упражнения -->
-        <pose-steps v-if="!ui.replay" />
+        <pose-steps v-if="!replayTarget" />
       </section>
 
       <aside class="exercise__aside rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">

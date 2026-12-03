@@ -1243,6 +1243,44 @@ def test_bem_markup():
     return fails
 
 
+def test_replay_url():
+    """Повтор открывается через адрес: uuid упражнения и номер повтора в query."""
+    import re as _re
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    list_js = (vue / "components" / "TrackedExercises.js").read_text("utf-8")
+    replay = (vue / "components" / "Replay.js").read_text("utf-8")
+    view = (vue / "views" / "Exercise.js").read_text("utf-8")
+    area = (vue / "components" / "StageArea.js").read_text("utf-8")
+
+    # 1. клик по сегменту кладёт uuid и номер повтора в адрес
+    if "replay: row.uuid" not in list_js:
+        fails.append("TrackedExercises: openRep не пишет uuid в адрес")
+    if "rep: String(index + 1)" not in list_js:
+        fails.append("TrackedExercises: openRep не пишет номер повтора в адрес")
+    if ":data-uuid=\"row.uuid\"" not in list_js:
+        fails.append("TrackedExercises: у строки нет data-uuid")
+    if ":data-rep=" not in list_js:
+        fails.append("TrackedExercises: у сегментов нет data-rep")
+
+    # 2. окно повтора берёт параметры из адреса, а не из стора
+    if "uuid: { type: String" not in replay or "repNumber" not in replay:
+        fails.append("ReplayPanel: uuid и номер повтора должны приходить пропами из адреса")
+    if "ui.replay" in replay:
+        fails.append("ReplayPanel: всё ещё читает состояние из ui store")
+
+    # 3. экран упражнения парсит адрес и не перезапускает пункт из-за повтора
+    if "route.query.replay" not in view:
+        fails.append("экран упражнения не читает ?replay из адреса")
+    if "appliedKey" not in view:
+        fails.append("экран упражнения перезапускает пункт при смене только ?replay")
+    if ":replay=\"replayTarget\"" not in area and ":replay=\"replayTarget\"" not in view:
+        fails.append("параметры повтора не доходят до зоны видео")
+    if "stage-area :replay=" not in view:
+        fails.append("экран не передаёт replay в stage-area")
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1556,6 +1594,7 @@ def main():
         ("привязки шаблонов", test_template_bindings),
         ("курсор у кликабельных", test_clickable_cursor),
         ("БЭМ-разметка", test_bem_markup),
+        ("адрес повтора", test_replay_url),
     ]
     total_fails = []
     for name, fn in tests:
