@@ -9,6 +9,7 @@ import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useUiStore } from '../stores/ui.js';
 import { createOverlayRenderer } from '../draw.js';
+import { accuracyFill, accuracyStyle } from '../accuracy.js';
 
 const FRAME_COLORS = {
   high: 'bg-emerald-400',
@@ -65,17 +66,9 @@ export default defineComponent({
       }
     });
 
-    const ringOffset = () => {
-      const value = Math.max(0, Math.min(100, exercise.alignment ?? 0));
-      return RING * (1 - value / 100);
-    };
-    const ringColor = () => {
-      const v = exercise.alignment;
-      if (typeof v !== 'number') return '#64748b';
-      if (v >= 80) return '#56d9a0';
-      if (v >= 50) return '#ffb454';
-      return '#ff6b6b';
-    };
+    // кольцо точности: доля и цвет — из accuracy.js, здесь только геометрия дуги
+    const ringOffset = () => RING * (1 - accuracyFill(exercise.alignment) / 100);
+    const ringColor = () => accuracyStyle(exercise.alignment, 'ring');
 
     return {
       exercise, ui, video, canvas, circle, ringOffset, ringColor, FRAME_COLORS, RING,

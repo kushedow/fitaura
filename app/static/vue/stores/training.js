@@ -2,6 +2,7 @@
    план, подходы, повторы, история. Каталог берётся из папки trainings/. */
 import { defineStore } from 'pinia';
 import { TRAININGS, exerciseNumber, getTraining, itemsOf, trainingStats } from '../trainings/index.js';
+import { meanAccuracy } from '../accuracy.js';
 
 const STORAGE_KEY = 'fitaura.training';
 
@@ -129,9 +130,7 @@ export const useTrainingStore = defineStore('training', {
           active: Boolean(entry.active),
           timeMs: tracked.timeMs,
           timeLabel: timeLabel(tracked.timeMs),
-          accuracy: tracked.alignCount
-            ? Math.round(tracked.alignSum / tracked.alignCount)
-            : null,
+          accuracy: meanAccuracy(tracked.alignSum, tracked.alignCount),
           frames: tracked.alignCount,
           reps,
           repScores: tracked.repScores || [],
@@ -159,7 +158,7 @@ export const useTrainingStore = defineStore('training', {
         rows: rows.length,
         timeMs,
         timeLabel: timeLabel(timeMs),
-        accuracy: weighted.count ? Math.round(weighted.sum / weighted.count) : null,
+        accuracy: meanAccuracy(weighted.sum, weighted.count),
       };
     },
 
@@ -270,9 +269,7 @@ export const useTrainingStore = defineStore('training', {
       if (entry) {
         if (!entry.tracked) entry.tracked = emptyTracked();
         const tracked = entry.tracked;
-        tracked.repScores.push(
-          tracked.repCount ? Math.round(tracked.repSum / tracked.repCount) : null,
-        );
+        tracked.repScores.push(meanAccuracy(tracked.repSum, tracked.repCount));
         if (tracked.repScores.length > MAX_REP_SCORES) {
           tracked.repScores.splice(0, tracked.repScores.length - MAX_REP_SCORES);
         }

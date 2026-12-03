@@ -7,6 +7,7 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api } from '../api.js';
 import { figureToSvg } from '../draw.js';
+import { accuracyFill, accuracyStyle } from '../accuracy.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
@@ -23,19 +24,9 @@ const BIG_JOINTS = new Set([0, 11, 12, 23, 24, 25, 26, 27, 28]);
 const PLAY_FPS = 12;
 const PAUSE_MS = 320;          // пауза перед следующим проходом
 
-function scoreClass(value) {
-  if (value == null) return 'text-slate-400';
-  if (value >= 80) return 'text-emerald-400';
-  if (value >= 50) return 'text-amber-400';
-  return 'text-red-400';
-}
-
-function scoreStroke(value) {
-  if (value == null) return 'rgba(148, 163, 184, 0.6)';
-  if (value >= 80) return '#34d399';
-  if (value >= 50) return '#fbbf24';
-  return '#f87171';
-}
+/* Цвета — из accuracy.js: те же пороги, что у списка и кольца на видео. */
+const scoreClass = (value) => accuracyStyle(value, 'text');
+const scoreStroke = (value) => accuracyStyle(value, 'stroke');
 
 export default defineComponent({
   name: 'ReplayPanel',
@@ -166,7 +157,7 @@ export default defineComponent({
 
     return {
       close, canvas, poses, score, repLabel, progress, frameIndex,
-      frames, scoreClass, scoreStroke,
+      frames, scoreClass, scoreStroke, accuracyFill,
     };
   },
   template: `
@@ -189,7 +180,7 @@ export default defineComponent({
           <circle cx="50" cy="50" r="42" fill="none" :stroke="scoreStroke(score)" stroke-width="9"
                   stroke-linecap="round"
                   :stroke-dasharray="264"
-                  :stroke-dashoffset="264 - 264 * ((score ?? 0) / 100)"
+                  :stroke-dashoffset="264 - 264 * (accuracyFill(score) / 100)"
                   class="transition-all duration-300"/>
         </svg>
         <b class="relative text-lg font-extrabold tabular-nums" :class="scoreClass(score)">

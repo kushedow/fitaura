@@ -5,6 +5,7 @@ import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
 import { poseFreq, ruNumber } from './sound.js';
+import { accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy } from './accuracy.js';
 import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
 
 const results = [];
@@ -193,7 +194,31 @@ check('камера выключена — силуэт скрыт', exercise.si
 exercise.running = true;
 exercise.parts = {};
 
-// 14. счёт повторов голосом — по-русски, как и подсказки
+// 14. точность: среднее, уровни, цвета — в одном модуле accuracy.js
+check('среднее по кадрам', meanAccuracy(430, 5) === 86, String(meanAccuracy(430, 5)));
+check('среднее округляется', meanAccuracy(172, 2) === 86, String(meanAccuracy(172, 2)));
+check('без кадров точности нет', meanAccuracy(0, 0) === null && meanAccuracy(10, 0) === null,
+      String(meanAccuracy(10, 0)));
+check('мусор вместо счётчика — null', meanAccuracy(10, undefined) === null, String(meanAccuracy(10)));
+
+check('уровни: 80 и выше — high', accuracyLevel(80) === 'high' && accuracyLevel(100) === 'high');
+check('уровни: 50…79 — mid', accuracyLevel(50) === 'mid' && accuracyLevel(79) === 'mid');
+check('уровни: ниже 50 — low', accuracyLevel(49) === 'low' && accuracyLevel(0) === 'low');
+check('нет значения — none', accuracyLevel(null) === 'none' && accuracyLevel(undefined) === 'none');
+
+check('цвет текста по уровню',
+      accuracyStyle(90, 'text') === 'text-emerald-400' && accuracyStyle(10, 'text') === 'text-red-400',
+      accuracyStyle(90, 'text'));
+check('цвет полоски по уровню', accuracyStyle(60, 'bar') === 'bg-amber-400', accuracyStyle(60, 'bar'));
+check('цвет обводки (кольцо) по уровню', accuracyStyle(90, 'ring') === '#56d9a0', accuracyStyle(90, 'ring'));
+check('без значения — серый', accuracyStyle(null, 'text') === 'text-slate-500' && accuracyStyle(null, 'ring') === '#64748b');
+check('заливка полоски ограничена 0…100',
+      accuracyFill(150) === 100 && accuracyFill(-10) === 0 && accuracyFill(null) === 0,
+      `${accuracyFill(150)} / ${accuracyFill(-10)} / ${accuracyFill(null)}`);
+check('подпись «86%» и «—»', accuracyLabel(86) === '86%' && accuracyLabel(null) === '—',
+      `${accuracyLabel(86)} / ${accuracyLabel(null)}`);
+
+// 15. счёт повторов голосом — по-русски, как и подсказки
 check('1 → один', ruNumber(1) === 'один', ruNumber(1));
 check('2 → два', ruNumber(2) === 'два', ruNumber(2));
 check('11 → одиннадцать', ruNumber(11) === 'одиннадцать', ruNumber(11));
@@ -203,7 +228,7 @@ check('99 → девяносто девять', ruNumber(99) === 'девянос
 check('105 → сто пять', ruNumber(105) === 'сто пять', ruNumber(105));
 check('0 → ноль', ruNumber(0) === 'ноль', ruNumber(0));
 
-// 15. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
+// 16. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));
 check('тон позы растёт: 2 выше 1, 3 выше 2 и так далее',
       freqs.every((f, i) => i === 0 || f > freqs[i - 1]),
@@ -243,7 +268,7 @@ exercise.phase = 'done';
 exercise.sequence = { step: 0, progress: [1, 1, 1], total: 3, caught: [true, true, true], status: 'done' };
 check('асана принята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
 
-// 15. трекинг: время выполнения и доля точности по упражнениям
+// 17. трекинг: время выполнения и доля точности по упражнениям
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 500);
@@ -284,7 +309,7 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 16. качество каждого повтора считается отдельно (полоска по повторам)
+// 18. качество каждого повтора считается отдельно (полоска по повторам)
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 100);
@@ -313,7 +338,7 @@ check('оценки прошлого упражнения сохранились
       JSON.stringify(squatAgain.repScores) === JSON.stringify([90, 60, null]),
       JSON.stringify(squatAgain.repScores));
 
-// 17. каждый файл тренировки проходится по шагам целиком
+// 19. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;

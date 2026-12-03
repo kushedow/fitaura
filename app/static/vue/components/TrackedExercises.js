@@ -9,21 +9,11 @@ import { useRouter } from 'vue-router';
 import { timeLabel, useTrainingStore } from '../stores/training.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useUiStore } from '../stores/ui.js';
+import { accuracyFill, accuracyLabel, accuracyStyle } from '../accuracy.js';
 
-/** Цвет доли точности: 80+ — уверенно, 50+ — терпимо, ниже — надо поправить. */
-function accuracyClass(value) {
-  if (value == null) return 'text-slate-500';
-  if (value >= 80) return 'text-emerald-400';
-  if (value >= 50) return 'text-amber-400';
-  return 'text-red-400';
-}
-
-function barClass(value) {
-  if (value == null) return 'bg-slate-600';
-  if (value >= 80) return 'bg-emerald-400';
-  if (value >= 50) return 'bg-amber-400';
-  return 'bg-red-500';
-}
+/* Пороги и цвета — в accuracy.js, здесь только раскладка. */
+const accuracyClass = (value) => accuracyStyle(value, 'text');
+const barClass = (value) => accuracyStyle(value, 'bar');
 
 export default defineComponent({
   name: 'TrackedExercises',
@@ -141,7 +131,7 @@ export default defineComponent({
 
     return {
       rows, all, total, restCount, startedCount, plan, open, openRep, hasReplay,
-      accuracyClass, barClass, segmentCount, segmentClass, countLabel,
+      accuracyClass, barClass, accuracyLabel, accuracyFill, segmentCount, segmentClass, countLabel,
     };
   },
   template: `
@@ -208,9 +198,7 @@ export default defineComponent({
         <span class="tabular-nums font-semibold text-slate-200">{{ total.timeLabel }}</span>
         <span class="ml-auto tabular-nums">
           средняя точность
-          <b :class="accuracyClass(total.accuracy)">
-            {{ total.accuracy == null ? '—' : total.accuracy + '%' }}
-          </b>
+          <b :class="accuracyClass(total.accuracy)">{{ accuracyLabel(total.accuracy) }}</b>
         </span>
       </div>
     </div>
