@@ -13,15 +13,76 @@ const POSE_CONNECTIONS = [
 // ключевые суставы рисуем крупнее
 const BIG_JOINTS = new Set([0, 11, 12, 23, 24, 25, 26, 27, 28]);
 
-// связи эталонного скелета: порядок точек как в server.py (TARGET_JOINTS)
-const TARGET_LINKS = [
-  [0, 1], [0, 2], [1, 2],
-  [1, 3], [3, 5], [2, 4], [4, 6],
-  [1, 7], [2, 8], [7, 8],
-  [7, 9], [9, 11], [8, 10], [10, 12],
-];
+/* Силуэт эталонной позы.
+   Порядок точек — как в server.py (TARGET_JOINTS): 0 голова, 1-2 плечи, 3-4 локти,
+   5-6 запястья, 7-8 таз, 9-10 колени, 11-12 стопы. Единица — длина торса. */
+const TARGET = {
+  shoulder: 0.23,  // половина ширины плеч
+  waist: 0.15,     // половина ширины талии
+  hip: 0.20,       // половина ширины таза
+  neck: 0.13,
+  head: 0.34,      // диаметр головы
+  upperArm: 0.13,
+  foreArm: 0.11,
+  hand: 0.12,
+  thigh: 0.18,
+  shin: 0.14,
+  foot: 0.16,
+};
 
 const EASE = 0.28;
+
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+
+/** Единичный вектор a→b (нулевой, если точки совпали). */
+function unit(a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1e-6;
+  return [dx / len, dy / len];
+}
+
+/** Скруглённый многоугольник: у каждого угла — дуга радиуса r. */
+function roundedShape(path, points, r) {
+  const n = points.length;
+  for (let i = 0; i < n; i += 1) {
+    const prev = points[(i + n - 1) % n];
+    const cur = points[i];
+    const next = points[(i + 1) % n];
+    const a = lerp(cur, prev, Math.min(0.5, r / (Math.hypot(prev[0] - cur[0], prev[1] - cur[1]) || 1)));
+    const b = lerp(cur, next, Math.min(0.5, r / (Math.hypot(next[0] - cur[0], next[1] - cur[1]) || 1)));
+    if (i === 0) path.moveTo(a[0], a[1]);
+    else path.lineTo(a[0], a[1]);
+    path.quadraticCurveTo(cur[0], cur[1], b[0], b[1]);
+  }
+  path.closePath();
+}
+
+/** Капсула (толстая линия с круглыми торцами) как часть общего пути силуэта. */
+function capsule(path, a, b, r) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5) {
+    circle(path, a, r);
+    return;
+  }
+  const nx = (-dy / len) * r;
+  const ny = (dx / len) * r;
+  path.moveTo(a[0] + nx, a[1] + ny);
+  path.lineTo(b[0] + nx, b[1] + ny);
+  path.lineTo(b[0] - nx, b[1] - ny);
+  path.lineTo(a[0] - nx, a[1] - ny);
+  path.closePath();
+  circle(path, a, r);
+  circle(path, b, r);
+}
+
+function circle(path, p, r) {
+  path.moveTo(p[0] + r, p[1]);
+  path.arc(p[0], p[1], r, 0, Math.PI * 2);
+}
 
 export function createOverlayRenderer(canvas) {
   const ctx = canvas.getContext('2d');
@@ -82,26 +143,48 @@ export function createOverlayRenderer(canvas) {
       hip[1] + scale * (tx * uy + ty * vy),
     ]);
 
+    // Силуэт человека в целевой позе: белый, полупрозрачный, без точек и линий.
+    // Всё складывается в один путь и заливается один раз — иначе перекрытия
+    // капсул (рука поверх торса) давали бы тёмные пятна.
+    const body = new Path2D();
+    const shoMid = mid(pts[1], pts[2]);
+    const hipMid = mid(pts[7], pts[8]);
+    const up = unit(hipMid, shoMid);              // ось тела: таз → плечи
+    const right = [-up[1], up[0]];                // поперёк тела
+    // насколько человек развёрнут к камере: фронтально плечи широкие, сбоку узкие
+    const span = Math.abs((pts[2][0] - pts[1][0]) * right[0] + (pts[2][1] - pts[1][1]) * right[1]);
+    const slim = Math.min(1.1, Math.max(0.32, span / (TARGET.shoulder * 2 * scale)));
+
+    const waist = lerp(shoMid, hipMid, 0.58);
+    const half = (w) => w * scale * slim;
+    const at = (p, w) => [p[0] + right[0] * w, p[1] + right[1] * w];
+    roundedShape(body, [
+      at(shoMid, half(TARGET.shoulder)), at(waist, half(TARGET.waist)),
+      at(hipMid, half(TARGET.hip)), at(hipMid, -half(TARGET.hip)),
+      at(waist, -half(TARGET.waist)), at(shoMid, -half(TARGET.shoulder)),
+    ], Math.min(half(TARGET.shoulder), 14));
+
+    // шея и голова
+    capsule(body, shoMid, lerp(shoMid, pts[0], 0.3), TARGET.neck * scale / 2);
+    circle(body, pts[0], TARGET.head * scale / 2);
+    for (const [sho, elb, wri] of [[1, 3, 5], [2, 4, 6]]) {
+      capsule(body, pts[sho], pts[elb], TARGET.upperArm * scale / 2);
+      capsule(body, pts[elb], pts[wri], TARGET.foreArm * scale / 2);
+      circle(body, pts[wri], TARGET.hand * scale / 2);
+    }
+    for (const [hip, kne, ank] of [[7, 9, 11], [8, 10, 12]]) {
+      capsule(body, pts[hip], pts[kne], TARGET.thigh * scale / 2);
+      capsule(body, pts[kne], pts[ank], TARGET.shin * scale / 2);
+      circle(body, pts[ank], TARGET.foot * scale / 2);
+    }
+
     ctx.save();
-    ctx.lineCap = 'round';
-    ctx.setLineDash([Math.max(4, w / 90), Math.max(4, w / 90)]);
-    ctx.lineWidth = Math.max(2, w / 260);
-    ctx.strokeStyle = 'rgba(120, 190, 255, 0.55)';
-    for (const [a, b] of TARGET_LINKS) {
-      ctx.beginPath();
-      ctx.moveTo(pts[a][0], pts[a][1]);
-      ctx.lineTo(pts[b][0], pts[b][1]);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    ctx.lineWidth = Math.max(1.6, w / 340);
-    ctx.strokeStyle = 'rgba(150, 205, 255, 0.85)';
-    const r = Math.max(3, w / 190);
-    for (const [x, y] of pts) {
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.20)';
+    ctx.fill(body);
+    // тонкая светлая кромка: силуэт читается и на светлом фоне
+    ctx.lineWidth = Math.max(1.5, scale / 60);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.stroke(body);
     ctx.restore();
   }
 

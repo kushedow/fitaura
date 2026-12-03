@@ -583,13 +583,69 @@ async function loop() {
 // Ключевые суставы рисуем крупнее: голова, плечи, таз, колени, стопы
 const BIG_JOINTS = new Set([0, 11, 12, 23, 24, 25, 26, 27, 28]);
 
-// порядок точек эталона — тот же, что в server.py (TARGET_JOINTS)
-const TARGET_LINKS = [
-  [0, 1], [0, 2], [1, 2],
-  [1, 3], [3, 5], [2, 4], [4, 6],
-  [1, 7], [2, 8], [7, 8],
-  [7, 9], [9, 11], [8, 10], [10, 12],
-];
+// Силуэт эталонной позы. Порядок точек — как в server.py (TARGET_JOINTS):
+// 0 голова, 1-2 плечи, 3-4 локти, 5-6 запястья, 7-8 таз, 9-10 колени, 11-12 стопы.
+// Единица — длина торса.
+const TARGET_BODY = {
+  shoulder: 0.23, waist: 0.15, hip: 0.20,      // половины ширин: плечи, талия, таз
+  neck: 0.13, head: 0.34,
+  upperArm: 0.13, foreArm: 0.11, hand: 0.12,
+  thigh: 0.18, shin: 0.14, foot: 0.16,
+};
+
+const midPoint = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const lerpPoint = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+
+/** Капсула (толстая линия с круглыми торцами) — часть общего пути силуэта. */
+function bodyCapsule(path, a, b, r) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5) {
+    bodyCircle(path, a, r);
+    return;
+  }
+  const nx = (-dy / len) * r;
+  const ny = (dx / len) * r;
+  path.moveTo(a[0] + nx, a[1] + ny);
+  path.lineTo(b[0] + nx, b[1] + ny);
+  path.lineTo(b[0] - nx, b[1] - ny);
+  path.lineTo(a[0] - nx, a[1] - ny);
+  path.closePath();
+  bodyCircle(path, a, r);
+  bodyCircle(path, b, r);
+}
+
+function bodyCircle(path, p, r) {
+  path.moveTo(p[0] + r, p[1]);
+  path.arc(p[0], p[1], r, 0, Math.PI * 2);
+}
+
+/** Единичный вектор a→b (нулевой, если точки совпали). */
+function bodyUnit(a, b) {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1e-6;
+  return [dx / len, dy / len];
+}
+
+/** Скруглённый многоугольник: у каждого угла — дуга радиуса r. */
+function bodyRoundedShape(path, points, r) {
+  const n = points.length;
+  for (let i = 0; i < n; i += 1) {
+    const prev = points[(i + n - 1) % n];
+    const cur = points[i];
+    const next = points[(i + 1) % n];
+    const lenPrev = Math.hypot(prev[0] - cur[0], prev[1] - cur[1]) || 1;
+    const lenNext = Math.hypot(next[0] - cur[0], next[1] - cur[1]) || 1;
+    const a = lerpPoint(cur, prev, Math.min(0.5, r / lenPrev));
+    const b = lerpPoint(cur, next, Math.min(0.5, r / lenNext));
+    if (i === 0) path.moveTo(a[0], a[1]);
+    else path.lineTo(a[0], a[1]);
+    path.quadraticCurveTo(cur[0], cur[1], b[0], b[1]);
+  }
+  path.closePath();
+}
 
 // Рисуем эталонную позу в системе тела пользователя: начало — центр таза,
 // оси — по линии таза, масштаб — длина торса. Так эталон «прилипает» к человеку
@@ -617,26 +673,45 @@ function drawTarget(target, shown, w, h) {
   ];
   const pts = target.joints.map(px);
 
+  // Силуэт человека в целевой позе: белый, полупрозрачный, без точек и линий.
+  // Один путь и одна заливка — иначе перекрытия капсул давали бы тёмные пятна.
+  const body = new Path2D();
+  const shoMid = midPoint(pts[1], pts[2]);
+  const hipMid = midPoint(pts[7], pts[8]);
+  const up = bodyUnit(hipMid, shoMid);            // ось тела: таз → плечи
+  const right = [-up[1], up[0]];                  // поперёк тела
+  // насколько человек развёрнут к камере: фронтально плечи широкие, сбоку узкие
+  const span = Math.abs((pts[2][0] - pts[1][0]) * right[0] + (pts[2][1] - pts[1][1]) * right[1]);
+  const slim = Math.min(1.1, Math.max(0.32, span / (TARGET_BODY.shoulder * 2 * scale)));
+
+  const waist = lerpPoint(shoMid, hipMid, 0.58);
+  const half = (w) => w * scale * slim;
+  const at = (point, w) => [point[0] + right[0] * w, point[1] + right[1] * w];
+  bodyRoundedShape(body, [
+    at(shoMid, half(TARGET_BODY.shoulder)), at(waist, half(TARGET_BODY.waist)),
+    at(hipMid, half(TARGET_BODY.hip)), at(hipMid, -half(TARGET_BODY.hip)),
+    at(waist, -half(TARGET_BODY.waist)), at(shoMid, -half(TARGET_BODY.shoulder)),
+  ], Math.min(half(TARGET_BODY.shoulder), 14));
+
+  bodyCapsule(body, shoMid, lerpPoint(shoMid, pts[0], 0.3), TARGET_BODY.neck * scale / 2);
+  bodyCircle(body, pts[0], TARGET_BODY.head * scale / 2);
+  for (const [sho, elb, wri] of [[1, 3, 5], [2, 4, 6]]) {
+    bodyCapsule(body, pts[sho], pts[elb], TARGET_BODY.upperArm * scale / 2);
+    bodyCapsule(body, pts[elb], pts[wri], TARGET_BODY.foreArm * scale / 2);
+    bodyCircle(body, pts[wri], TARGET_BODY.hand * scale / 2);
+  }
+  for (const [hip, kne, ank] of [[7, 9, 11], [8, 10, 12]]) {
+    bodyCapsule(body, pts[hip], pts[kne], TARGET_BODY.thigh * scale / 2);
+    bodyCapsule(body, pts[kne], pts[ank], TARGET_BODY.shin * scale / 2);
+    bodyCircle(body, pts[ank], TARGET_BODY.foot * scale / 2);
+  }
+
   octx.save();
-  octx.lineCap = 'round';
-  octx.setLineDash([Math.max(4, w / 90), Math.max(4, w / 90)]);
-  octx.lineWidth = Math.max(2, w / 260);
-  octx.strokeStyle = 'rgba(120, 190, 255, 0.55)';
-  for (const [a, b] of TARGET_LINKS) {
-    octx.beginPath();
-    octx.moveTo(pts[a][0], pts[a][1]);
-    octx.lineTo(pts[b][0], pts[b][1]);
-    octx.stroke();
-  }
-  octx.setLineDash([]);
-  octx.lineWidth = Math.max(1.6, w / 340);
-  octx.strokeStyle = 'rgba(150, 205, 255, 0.85)';
-  const r = Math.max(3, w / 190);
-  for (const [x, y] of pts) {
-    octx.beginPath();
-    octx.arc(x, y, r, 0, Math.PI * 2);
-    octx.stroke();
-  }
+  octx.fillStyle = 'rgba(255, 255, 255, 0.20)';
+  octx.fill(body);
+  octx.lineWidth = Math.max(1.5, scale / 60);
+  octx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+  octx.stroke(body);
   octx.restore();
 }
 

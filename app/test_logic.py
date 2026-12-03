@@ -997,6 +997,49 @@ def test_frame_css():
     return fails
 
 
+def test_target_silhouette():
+    """Эталон рисуется силуэтом человека, а не пунктирным скелетом.
+
+    Проверяем по исходникам обоих клиентов: пропорции силуэта совпадают, старых
+    пунктирных линий эталона не осталось, заливка одна (иначе перекрытия капсул
+    давали бы тёмные пятна).
+    """
+    fails = []
+    vue = (server.STATIC_DIR / "vue" / "draw.js").read_text("utf-8")
+    vanilla = (server.STATIC_DIR / "app.js").read_text("utf-8")
+
+    # пропорции заданы в долях торса и одинаковы в двух клиентах
+    for prop in ("shoulder: 0.23", "waist: 0.15", "hip: 0.20", "head: 0.34"):
+        if prop not in vue:
+            fails.append(f"draw.js: нет пропорции {prop}")
+        if prop not in vanilla:
+            fails.append(f"app.js: нет пропорции {prop}")
+
+    for name, src in (("draw.js", vue), ("app.js", vanilla)):
+        if "TARGET_LINKS" in src:
+            fails.append(f"{name}: остались линии эталонного скелета (TARGET_LINKS)")
+        if "setLineDash" in src:
+            fails.append(f"{name}: остался пунктир")
+        if "rgba(255, 255, 255, 0.20)" not in src:
+            fails.append(f"{name}: нет белой полупрозрачной заливки силуэта")
+        # силуэт — один путь: заливка вызывается ровно один раз
+        if src.count("fill(body)") != 1:
+            fails.append(f"{name}: заливок силуэта {src.count('fill(body)')}, ожидалась одна")
+        # сборка силуэта из точек эталона на месте
+        for piece in ("roundedShape", "capsule", "circle"):
+            if piece not in src and f"body{piece[0].upper()}{piece[1:]}" not in src:
+                fails.append(f"{name}: нет построения силуэта ({piece})")
+
+    # голова, торс и конечности действительно рисуются
+    for part in ("TARGET.head", "TARGET.upperArm", "TARGET.thigh"):
+        if part not in vue:
+            fails.append(f"draw.js: не рисуется {part}")
+    for part in ("TARGET_BODY.head", "TARGET_BODY.upperArm", "TARGET_BODY.thigh"):
+        if part not in vanilla:
+            fails.append(f"app.js: не рисуется {part}")
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1303,6 +1346,7 @@ def main():
         ("ладони и стопы: метрики и подсказки", test_palms_and_feet),
         ("частота инференса", test_infer_rate),
         ("рамка по краям видео", test_frame_css),
+        ("силуэт эталонной позы", test_target_silhouette),
     ]
     total_fails = []
     for name, fn in tests:
