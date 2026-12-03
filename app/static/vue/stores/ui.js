@@ -1,54 +1,18 @@
-/* UI store — всё про интерфейс: зеркало, звук, ракурс, уведомления, панели. */
+/* UI store — панель, уведомления и подсказка поверх видео.
+   Зеркало, звук и ракурс не настраиваются: зеркало всегда включено (человек видит
+   себя как в отражении), звук всегда включён, ракурс всегда определяется
+   автоматически по ширине таза. */
 import { defineStore } from 'pinia';
-import { setSoundEnabled } from '../sound.js';
-
-const STORAGE_KEY = 'fitaura.ui';
-
-function load() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
 
 export const useUiStore = defineStore('ui', {
-  state: () => {
-    const saved = load();
-    return {
-      mirror: saved.mirror ?? true,          // зеркало включено по умолчанию
-      sound: saved.sound ?? true,
-      viewOverride: saved.viewOverride ?? 'auto',   // auto | side | front
-      panel: 'check',                        // какая вкладка открыта справа
-      toasts: [],                            // {id, text, kind}
-      hintText: '',                          // что сейчас написано поверх видео
-      hintUntil: 0,
-    };
-  },
-
-  getters: {
-    viewLabel: (s) => ({ auto: 'авто', side: 'сбоку', front: 'фронтально' }[s.viewOverride] || 'авто'),
-  },
+  state: () => ({
+    panel: 'check',          // какая вкладка открыта справа
+    toasts: [],              // {id, text, kind}
+    hintText: '',            // что сейчас написано поверх видео
+    hintUntil: 0,
+  }),
 
   actions: {
-    persist() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        mirror: this.mirror, sound: this.sound, viewOverride: this.viewOverride,
-      }));
-    },
-    toggleMirror() {
-      this.mirror = !this.mirror;
-      this.persist();
-    },
-    toggleSound() {
-      this.sound = !this.sound;
-      setSoundEnabled(this.sound);
-      this.persist();
-    },
-    setView(view) {
-      this.viewOverride = view;
-      this.persist();
-    },
     setPanel(panel) {
       this.panel = panel;
     },

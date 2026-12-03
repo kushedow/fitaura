@@ -129,8 +129,7 @@ const state = {
   sentTimes: [],
   reps: -1,
   audio: null,
-  soundOn: true,
-  viewOverride: 'auto',
+  soundOn: true,           // всегда включён — галочки нет
   recognized: false,
   shown: null,              // сглаженные точки для отрисовки
   target: null,             // последние полученные точки пользователя
@@ -313,10 +312,8 @@ function testSound() {
   const ac = audioCtx();
   if (ac && ac.state === 'suspended') ac.resume();
   chime([[880, 1], [1320, 0.5], [1760, 0.25]], 0.5, 0.12);
-  if (state.soundOn) {
-    speak('Проверка звука', 'ru-RU');
-  }
-  setCell('c-sound', state.soundOn ? 'тест: тон и голос' : 'звук выключен', state.soundOn ? 'ok' : 'warn');
+  speak('Проверка звука', 'ru-RU');
+  setCell('c-sound', 'тест: тон и голос', 'ok');
 }
 
 /* ---------- журнал (только в консоль браузера) ---------- */
@@ -362,7 +359,7 @@ function setFrame(body) {
   frame.hidden = false;
   // с зеркалом человек видит себя как в отражении: его левая рука слева на экране.
   // Без зеркала картинка «как у наблюдателя» — стороны меняются местами.
-  const mirrored = $('mirror').checked;
+  const mirrored = true;      // зеркало всегда включено
   const leftArm = mirrored ? body && body.arm_l : body && body.arm_r;
   const rightArm = mirrored ? body && body.arm_r : body && body.arm_l;
   $('frameTop').dataset.level = body ? frameLevel(body.head) : 'bad';
@@ -475,7 +472,7 @@ async function startCamera() {
   $('stopBtn').disabled = false;
   $('stopOverlayBtn').hidden = false;
   $('stage').dataset.live = '1';       // показываем счётчик и кольцо точности
-  $('resetBtn').disabled = false;
+
   const ac = audioCtx();
   if (ac && ac.state === 'suspended') {
     try { await ac.resume(); } catch (e) { /* ignore */ }
@@ -557,7 +554,7 @@ async function loop() {
         exercise_id: state.exerciseId,
         image,
         t,
-        view_override: state.viewOverride,
+        view_override: 'auto',        // ракурс всегда определяется автоматически
       }),
     });
     const data = await res.json();
@@ -919,7 +916,7 @@ function render(data) {
       : m.vis_arms;
     setCell('c-arms', (armVis ?? 0).toFixed(2), (armVis ?? 0) > 0.5 ? 'ok' : 'warn');
     const viewName = m.basis === 'hip_line' ? 'фронтально' : 'сбоку';
-    const mode = state.viewOverride === 'auto' ? '' : ' (вручную)';
+    const mode = '';
     setCell('c-view', `${viewName}${mode}${st.view_ok ? '' : ' · не тот'}`, st.view_ok ? 'ok' : 'warn');
     setCell('m-knee', `${m.knee.toFixed(0)}° (л ${m.knee_l.toFixed(0)} / п ${m.knee_r.toFixed(0)})`);
     setCell('m-trunk', `${m.trunk.toFixed(0)}°`);
@@ -986,42 +983,22 @@ function unlockSpeech() {
 $('startBtn').onclick = () => { audioCtx(); unlockSpeech(); startCamera(); };
 $('stopBtn').onclick = stopCamera;
 $('stopOverlayBtn').onclick = stopCamera;
-$('resetBtn').onclick = async () => { await resetCounters(); log('счёт сброшен'); };
-
-for (const btn of $('viewSeg').querySelectorAll('button')) {
-  btn.onclick = () => {
-    state.viewOverride = btn.dataset.view;
-    for (const b of $('viewSeg').querySelectorAll('button')) b.classList.toggle('on', b === btn);
-    log(`ракурс: ${btn.textContent}`);
-  };
-}
-
-$('mirror').onchange = (e) => {
-  $('media').classList.toggle('mirror', e.target.checked);
-  setFrame(state.lastBody || null);      // стороны рамки зависят от зеркала
-};
-$('sound').onchange = (e) => {
-  state.soundOn = e.target.checked;
-  if (state.soundOn) testSound();
-  else stopHoldTone(0.02);          // тон удержания не должен тянуться дальше
-  updateSoundStatus();
-};
-
-$('soundTestBtn').onclick = () => { state.soundOn = $('sound').checked; testSound(); };
+// Сброс счёта, ракурс, зеркало и звук не настраиваются: счёт сбрасывается сам при
+// смене упражнения, ракурс всегда авто, зеркало и звук всегда включены.
+$('soundTestBtn').onclick = () => testSound();
 
 function updateSoundStatus() {
-  if (!state.soundOn) return setCell('c-sound', 'выключен галочкой', 'warn');
   if (!state.running) return setCell('c-sound', 'камера выключена', 'warn');
   if (!state.recognized) return setCell('c-sound', 'молчит: тело не распознано', 'warn');
-  return setCell('c-sound', 'готов', 'ok');
+  return setCell('c-sound', 'включён', 'ok');
 }
 
 window.addEventListener('beforeunload', () => stopCamera());
 
 (async function init() {
   warmUpVoices();
-  // зеркало включено по умолчанию — состояние галочки и класс на видео должны совпадать
-  $('media').classList.toggle('mirror', $('mirror').checked);
+  // зеркало включено всегда: человек видит себя как в отражении
+  $('media').classList.add('mirror');
   await loadHealth();
   await loadFigures();
   try {

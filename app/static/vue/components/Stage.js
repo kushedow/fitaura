@@ -82,7 +82,8 @@ export default defineComponent({
   <div class="relative rounded-2xl overflow-hidden border border-slate-700/70 bg-black aspect-[4/3]">
 
     <!-- видео и оверлей: зеркалятся вместе -->
-    <div class="absolute inset-0" :class="{ mirrored: ui.mirror }">
+    <!-- зеркало включено всегда: человек видит себя как в отражении -->
+    <div class="absolute inset-0 mirrored">
       <video ref="video" playsinline muted autoplay class="absolute inset-0 w-full h-full object-cover"></video>
       <canvas ref="canvas" class="absolute inset-0 w-full h-full"></canvas>
     </div>

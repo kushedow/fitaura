@@ -12,7 +12,7 @@ export default defineComponent({
     const exercise = useExerciseStore();
 
     onMounted(() => {
-      setSoundEnabled(ui.sound);
+      setSoundEnabled(true);    // звук всегда включён
       exercise.init();          // каталог упражнений нужен всем экранам
     });
 

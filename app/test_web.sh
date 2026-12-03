@@ -36,7 +36,7 @@ fi
 SERVER_PID=""
 PROFILE=$(mktemp -d)
 LOG=$(mktemp)
-DOM=$(mktemp)
+DOM=/tmp/fitaura-webtest-dom.html
 SERVER_LOG=$(mktemp)
 
 cleanup() {
@@ -104,10 +104,62 @@ check() {
   fi
 }
 
-echo "проверяю экраны Vue-клиента:"
+# check_absent <адрес> <чего быть не должно> […]
+check_absent() {
+  route=$1
+  shift
+  "$CHROME" --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
+    --user-data-dir="$PROFILE" --virtual-time-budget=15000 \
+    --enable-logging=stderr --v=0 --dump-dom "http://127.0.0.1:$PORT$route" \
+    >"$DOM" 2>"$LOG" || true
+
+  failed=0
+  for word in "$@"; do
+    if grep -qF -- "$word" "$DOM"; then
+      echo "  ФЕЙЛ  $route — на странице всё ещё есть «$word»"
+      failed=1
+    fi
+  done
+  if grep -q "Uncaught" "$LOG"; then
+    echo "  ФЕЙЛ  $route — ошибка в консоли браузера:"
+    grep "Uncaught" "$LOG" | head -3 | sed 's/^/          /'
+    failed=1
+  fi
+
+  if [ "$failed" -eq 0 ]; then
+    echo "  ok    $route (без удалённых настроек)"
+  else
+    FAILS=$((FAILS + 1))
+  fi
+}
+
+echo "проверяю экраны:"
 check "/vue/" "Тренировки" "Утренняя зарядка" "Свободный режим"
 check "/vue/trainings/morning" "Порядок" "Приседания" "перерыв" "Начать тренировку"
 check "/vue/exercise" "камера выключена" "распознавание"
+check "/" "Включить камеру" "Приседания"
+
+# удалённых настроек на экранах быть не должно.
+# «фронтально» и «звук» в проверку не берём: они законно остались как справка —
+# ракурс упражнения в списке и строка состояния звука в панели.
+check_absent "/vue/exercise" "Сброс счёта" "зеркало"
+
+# в исходной разметке ванильного клиента не должно остаться самих элементов
+: > "$DOM"
+curl -sf "http://127.0.0.1:$PORT/" > "$DOM" || true
+gone_found=0
+for gone in 'id="resetBtn"' 'id="viewSeg"' 'data-view=' 'id="mirror"' 'id="sound"'; do
+  if grep -qF -- "$gone" "$DOM"; then
+    echo "  ФЕЙЛ  / — в разметке остался $gone"
+    gone_found=1
+  fi
+done
+if [ "$gone_found" -eq 0 ]; then
+  echo "  ok    / (настроек нет в разметке)"
+else
+  FAILS=$((FAILS + 1))
+fi
+
 
 echo
 if [ "$FAILS" -eq 0 ]; then

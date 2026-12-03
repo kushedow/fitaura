@@ -115,15 +115,12 @@ export const useExerciseStore = defineStore('exercise', {
       };
       if (!this.running) return { top: 'off', bottom: 'off', left: 'off', right: 'off' };
       if (!b) return { top: 'bad', bottom: 'bad', left: 'bad', right: 'bad' };
-      const ui = useUiStore();
-      // с зеркалом левая рука человека слева на экране, без зеркала — справа
-      const leftArm = ui.mirror ? b.arm_l : b.arm_r;
-      const rightArm = ui.mirror ? b.arm_r : b.arm_l;
+      // зеркало включено всегда: левая рука человека слева на экране
       return {
         top: level(b.head),
         bottom: level(b.legs),
-        left: level(leftArm),
-        right: level(rightArm),
+        left: level(b.arm_l),
+        right: level(b.arm_r),
       };
     },
     requiredLabels() {
@@ -319,7 +316,7 @@ export const useExerciseStore = defineStore('exercise', {
           exercise_id: this.exerciseId,
           image,
           t: Math.round(started - this.t0),
-          view_override: ui.viewOverride,
+          view_override: 'auto',        // ракурс всегда определяется автоматически
         });
         this.frames += 1;
         this.sentAt.push(performance.now());

@@ -75,14 +75,13 @@ export default defineComponent({
       if (typeof v !== 'number') return '—';
       return v <= 0.5 ? `${v.toFixed(2)} · вместе` : v.toFixed(2);
     }
+    // звук включён всегда, поэтому «готов» он только когда есть кого слушать
     function soundLabel() {
-      if (!ui.sound) return 'выключен';
       if (!exercise.running) return 'камера выключена';
       if (!exercise.recognized) return 'молчит: тело не распознано';
-      return 'готов';
+      return 'включён';
     }
     function soundClass() {
-      if (!ui.sound) return 'text-amber-400';
       if (!exercise.running || !exercise.recognized) return 'text-amber-400';
       return 'text-emerald-400';
     }

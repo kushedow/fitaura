@@ -1,25 +1,18 @@
-/* Панель управления: выбор упражнения, ракурс, зеркало, звук, подходы, профиль. */
+/* Панель управления: выбор упражнения, камера, подходы, профиль.
+   Ракурс, зеркало и звук не настраиваются — они всегда авто / включены / включён. */
 import { defineComponent } from 'vue';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useProfileStore } from '../stores/profile.js';
 import { useTrainingStore } from '../stores/training.js';
-import { useUiStore } from '../stores/ui.js';
 
 export default defineComponent({
   name: 'ControlPanel',
   setup() {
     const exercise = useExerciseStore();
     const training = useTrainingStore();
-    const ui = useUiStore();
     const profile = useProfileStore();
 
-    const views = [
-      { id: 'auto', label: 'авто' },
-      { id: 'side', label: 'сбоку' },
-      { id: 'front', label: 'фронтально' },
-    ];
-
-    return { exercise, training, ui, profile, views };
+    return { exercise, training, profile };
   },
   template: `
   <div class="grid gap-4">
@@ -46,26 +39,6 @@ export default defineComponent({
               class="px-4 py-2 rounded-xl bg-slate-800 border border-red-400/40 text-red-200
                      text-sm font-semibold hover:bg-red-950/60 transition">Стоп</button>
 
-      <button @click="exercise.resetCounter()"
-              class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300
-                     text-sm hover:border-slate-600 transition">Сброс счёта</button>
-
-      <div class="inline-flex rounded-xl overflow-hidden border border-slate-700 bg-slate-900">
-        <button v-for="v in views" :key="v.id" @click="ui.setView(v.id)"
-                class="px-3 py-2 text-[13px] border-l border-slate-700 first:border-l-0 transition"
-                :class="ui.viewOverride === v.id ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'text-slate-400 hover:text-slate-200'">
-          {{ v.label }}
-        </button>
-      </div>
-
-      <label class="inline-flex items-center gap-1.5 text-[13px] text-slate-400 select-none cursor-pointer">
-        <input type="checkbox" :checked="ui.mirror" @change="ui.toggleMirror()"
-               class="accent-emerald-500"> зеркало
-      </label>
-      <label class="inline-flex items-center gap-1.5 text-[13px] text-slate-400 select-none cursor-pointer">
-        <input type="checkbox" :checked="ui.sound" @change="ui.toggleSound()"
-               class="accent-emerald-500"> звук
-      </label>
     </section>
 
     <!-- подходы -->
