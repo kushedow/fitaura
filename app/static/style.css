@@ -169,6 +169,12 @@ button.big {
 }
 
 
+/* пока камера выключена — ни счётчика, ни кольца точности */
+.stage:not([data-live="1"]) .counter-wrap,
+.stage:not([data-live="1"]) .align {
+  display: none;
+}
+
 /* ---------- круговой индикатор точности позы ---------- */
 .align {
   position: absolute;

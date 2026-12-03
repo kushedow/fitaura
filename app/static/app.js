@@ -408,6 +408,7 @@ async function startCamera() {
   $('startBtn').disabled = true;
   $('stopBtn').disabled = false;
   $('stopOverlayBtn').hidden = false;
+  $('stage').dataset.live = '1';       // показываем счётчик и кольцо точности
   $('resetBtn').disabled = false;
   const ac = audioCtx();
   if (ac && ac.state === 'suspended') {
@@ -432,6 +433,7 @@ function stopCamera() {
   $('startBtn').disabled = false;
   $('stopBtn').disabled = true;
   $('stopOverlayBtn').hidden = true;
+  delete $('stage').dataset.live;      // прячем счётчик и кольцо точности
   setBadge('камера выключена');
   $('frame').hidden = true;
   setAlignment(null);
