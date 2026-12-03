@@ -5,6 +5,7 @@ let enabled = true;
 
 export function setSoundEnabled(on) {
   enabled = on;
+  if (!on) stopHoldTone(0.02);
 }
 
 function audioCtx() {
@@ -73,8 +74,81 @@ function say(text, lang) {
   } catch { /* ignore */ }
 }
 
-export const soundPose = () => chime([[880, 1], [1320, 0.5], [1760, 0.22]], 0.45, 0.1);
+export const soundPose = (step = 0) => {
+  const f = poseFreq(step);
+  // та же нота, что держал тон удержания: поза поймана — она и звенит
+  chime([[f, 1], [f * 1.5, 0.45], [f * 2, 0.2]], 0.45, 0.1);
+};
 export const soundRep = () => chime([[880, 1], [1320, 0.4]], 0.18, 0.06);
 export const soundWarn = () => chime([[196, 1]], 0.14, 0.05);
 export const sayNumber = (n) => say(NUM_WORDS[n] || String(n), 'en-US');
 export const sayHint = (text) => say(text, 'ru-RU');
+
+/* ---------- тон удержания позы ----------
+   Пока поза закрашивается, звучит ровный тон; у каждой следующей позы он выше.
+   Пентатоника C-мажор: без полутонов, поэтому подъём звучит спокойно, а не
+   «сиреной». Тон начинается, когда условия позы выполнены (плитка начала
+   закрашиваться), и гаснет, когда поза поймана или сорвалась. */
+
+const POSE_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]; // C5 D5 E5 G5 A5 C6
+const HOLD_GAIN = 0.05;
+
+let holdBase = null;      // основной тон
+let holdOver = null;      // октава выше — чуть-чуть, для тепла
+let holdGain = null;      // общая громкость: плавно поднимаем и опускаем
+let holdOn = false;
+
+/** Частота тона для позы: 1-я — нижняя, каждая следующая выше. */
+export function poseFreq(step) {
+  const index = Math.min(Math.max(Number(step) || 0, 0), POSE_SCALE.length - 1);
+  return POSE_SCALE[index];
+}
+
+function ensureHold() {
+  if (holdBase) return true;
+  const ac = audioCtx();
+  if (!ac) return false;
+  holdGain = ac.createGain();
+  holdGain.gain.value = 0;
+  holdGain.connect(ac.destination);
+  const make = (freq, weight) => {
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    g.gain.value = weight;
+    osc.connect(g).connect(holdGain);
+    osc.start();
+    return osc;
+  };
+  holdBase = make(POSE_SCALE[0], 0.8);
+  holdOver = make(POSE_SCALE[0] * 2, 0.16);
+  return true;
+}
+
+/** Держим тон для позы `step` (можно звать каждый кадр — лишнего не делает). */
+export function holdTone(step = 0) {
+  if (!enabled) {
+    stopHoldTone(0.02);
+    return;
+  }
+  if (!ensureHold()) return;
+  const ac = audioCtx();
+  if (!ac) return;
+  const freq = poseFreq(step);
+  const t = ac.currentTime;
+  holdBase.frequency.setTargetAtTime(freq, t, 0.03);
+  holdOver.frequency.setTargetAtTime(freq * 2, t, 0.03);
+  holdGain.gain.setTargetAtTime(HOLD_GAIN, t, 0.05);
+  holdOn = true;
+}
+
+/** Погасить тон: поза поймана, сорвалась или камера выключилась. */
+export function stopHoldTone(fade = 0.09) {
+  if (!holdGain || !holdOn) return;
+  const ac = audioCtx();
+  if (ac) holdGain.gain.setTargetAtTime(0, ac.currentTime, Math.max(0.01, fade));
+  holdOn = false;
+}
+
+export const isHoldToneOn = () => holdOn;

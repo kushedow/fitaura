@@ -4,6 +4,7 @@ import './shim.mjs';
 import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
+import { poseFreq } from './sound.js';
 
 const results = [];
 const check = (name, cond, extra = '') => {
@@ -89,7 +90,47 @@ check('упражнение выбрано по uuid напрямую', exercise
 check('неизвестный uuid не ломает выбор',
       exercise.selectByUuid('нет-такого') === null && exercise.exerciseId === 'tree');
 
-// 10. трекинг: время выполнения и доля точности по упражнениям
+// 10. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
+const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));
+check('тон позы растёт: 2 выше 1, 3 выше 2 и так далее',
+      freqs.every((f, i) => i === 0 || f > freqs[i - 1]),
+      freqs.join(' < '));
+check('за пределами гаммы высота не улетает',
+      poseFreq(99) === poseFreq(5) && poseFreq(-3) === poseFreq(0),
+      `${poseFreq(-3)} / ${poseFreq(99)}`);
+
+exercise.running = true;
+exercise.recognized = true;
+exercise.phase = 'pose:1';
+exercise.sequence = { step: 1, progress: [1, 0.4, 0], total: 3, caught: [true, false, false] };
+check('поза закрашивается — тон звучит на её ноте', exercise.holdToneStep === 1,
+      `holdToneStep=${exercise.holdToneStep}`);
+
+exercise.sequence = { step: 1, progress: [1, 0, 0], total: 3, caught: [true, false, false] };
+check('поза не взята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+
+exercise.sequence = { step: 2, progress: [1, 1, 1], total: 3, caught: [true, true, true] };
+exercise.phase = 'done:2';
+check('окно после повтора — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+
+exercise.phase = 'pose:2';
+exercise.sequence = { step: 2, progress: [1, 1, 0.7], total: 3, caught: [true, true, false] };
+check('дошли до третьей позы — тон её ноты', exercise.holdToneStep === 2,
+      `holdToneStep=${exercise.holdToneStep}`);
+
+exercise.recognized = false;
+check('тело не распознано — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+exercise.recognized = true;
+exercise.running = false;
+check('камера выключена — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+exercise.running = true;
+
+// асана принята: все позы закрашены, статус done — тон гаснет
+exercise.phase = 'done';
+exercise.sequence = { step: 0, progress: [1, 1, 1], total: 3, caught: [true, true, true], status: 'done' };
+check('асана принята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
+
+// 11. трекинг: время выполнения и доля точности по упражнениям
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 500);
@@ -130,7 +171,7 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 11. каждый файл тренировки проходится по шагам целиком
+// 12. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;

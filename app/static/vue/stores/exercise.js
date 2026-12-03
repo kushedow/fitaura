@@ -3,7 +3,9 @@
    складывает ответ в состояние и раздаёт события звуку и тренировке. */
 import { defineStore } from 'pinia';
 import { api } from '../api.js';
-import { sayHint, sayNumber, soundPose, soundRep, soundWarn } from '../sound.js';
+import {
+  holdTone, sayHint, sayNumber, soundPose, soundRep, soundWarn, stopHoldTone,
+} from '../sound.js';
 import { useTrainingStore } from './training.js';
 import { useUiStore } from './ui.js';
 
@@ -131,6 +133,23 @@ export const useExerciseStore = defineStore('exercise', {
       };
       return (this.required || []).map((p) => labels[p] || p);
     },
+    /**
+     * Номер позы, для которой сейчас должен звучать тон удержания, или null.
+     *
+     * Поза «взята» — это когда условия выполнены и плитка начала закрашиваться:
+     * фаза `pose:N`, прогресс текущей позы больше нуля. Поймана (прогресс 1,
+     * шаг ушёл вперёд), сорвалась (0) или асану уже приняли (`done`) — тишина.
+     */
+    holdToneStep() {
+      const seq = this.sequence || {};
+      const step = seq.step ?? 0;
+      const progress = (seq.progress || [])[step] ?? 0;
+      const filling = this.running
+        && this.recognized
+        && String(this.phase || '').startsWith('pose:')
+        && progress > 0;
+      return filling ? step : null;
+    },
     // точки видны не дольше HOLD_LAST_MS после последнего кадра
     freshLandmarks() {
       if (!this.landmarks) return null;
@@ -234,8 +253,16 @@ export const useExerciseStore = defineStore('exercise', {
       return this.inferFps;
     },
 
+    /** Тон удержания: включаем, пока плитка текущей позы закрашивается. */
+    _holdTone() {
+      const step = this.holdToneStep;
+      if (step == null) stopHoldTone();
+      else holdTone(step);
+    },
+
     pause() {
       this.paused = true;
+      stopHoldTone(0.03);
     },
 
     resume() {
@@ -245,6 +272,7 @@ export const useExerciseStore = defineStore('exercise', {
     stopCamera() {
       this.running = false;
       this.paused = false;
+      stopHoldTone(0.03);
       this.lastFrameAt = 0;
       clearTimeout(this._timer);
       if (this.stream) {
@@ -346,6 +374,10 @@ export const useExerciseStore = defineStore('exercise', {
       this.lastFrameAt = nowMs;
       if (this.recognized) training.track(this.alignment, dt);
 
+      // Тон удержания: звучит, пока поза закрашивается, и у каждой следующей позы
+      // выше предыдущей. Поза взята = условия выполнены и плитка начала заполняться.
+      this._holdTone();
+
       for (const ev of data.events || []) {
         if (ev.type === 'rep') {
           if (this.recognized) {
@@ -355,7 +387,7 @@ export const useExerciseStore = defineStore('exercise', {
           training.recordRep(ev.n);
           training.log(`повтор №${ev.n}`, 'rep');
         } else if (ev.type === 'pose') {
-          if (this.recognized) soundPose();
+          if (this.recognized) soundPose(ev.index);
           training.log(`поза ${ev.index + 1}/${ev.of}: ${ev.name}`, 'pose');
         } else if (ev.type === 'hint') {
           this.hint = ev.msg;

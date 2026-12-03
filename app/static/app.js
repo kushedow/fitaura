@@ -196,7 +196,70 @@ function chime(partials, dur = 0.5, gain = 0.10) {
   }
 }
 
-const soundPoseFilled = () => chime([[880, 1], [1320, 0.5], [1760, 0.22]], 0.45, 0.10);
+// Высота звука зависит от номера позы: вторая выше первой, третья выше второй.
+// Пентатоника C-мажор — без полутонов, подъём звучит спокойно.
+const POSE_SCALE = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50];   // C5 D5 E5 G5 A5 C6
+const HOLD_GAIN = 0.05;
+
+function poseFreq(step) {
+  const i = Math.min(Math.max(Number(step) || 0, 0), POSE_SCALE.length - 1);
+  return POSE_SCALE[i];
+}
+
+const soundPoseFilled = (step = 0) => {
+  const f = poseFreq(step);   // та же нота, на которой держали позу
+  chime([[f, 1], [f * 1.5, 0.45], [f * 2, 0.2]], 0.45, 0.10);
+};
+
+/* Тон удержания: звучит, пока поза закрашивается. Начинается, когда условия
+   позы выполнены, и гаснет, когда поза поймана или сорвалась. */
+let holdBase = null;
+let holdOver = null;
+let holdGain = null;
+let holdOn = false;
+
+function ensureHold() {
+  if (holdBase) return true;
+  const ac = audioCtx();
+  if (!ac) return false;
+  holdGain = ac.createGain();
+  holdGain.gain.value = 0;
+  holdGain.connect(ac.destination);
+  const make = (freq, weight) => {
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    g.gain.value = weight;
+    osc.connect(g).connect(holdGain);
+    osc.start();
+    return osc;
+  };
+  holdBase = make(POSE_SCALE[0], 0.8);
+  holdOver = make(POSE_SCALE[0] * 2, 0.16);
+  return true;
+}
+
+function holdTone(step) {
+  if (!state.soundOn) { stopHoldTone(0.02); return; }
+  if (!ensureHold()) return;
+  const ac = audioCtx();
+  if (!ac) return;
+  const freq = poseFreq(step);
+  const t = ac.currentTime;
+  holdBase.frequency.setTargetAtTime(freq, t, 0.03);
+  holdOver.frequency.setTargetAtTime(freq * 2, t, 0.03);
+  holdGain.gain.setTargetAtTime(HOLD_GAIN, t, 0.05);
+  holdOn = true;
+}
+
+function stopHoldTone(fade = 0.09) {
+  if (!holdGain || !holdOn) return;
+  const ac = audioCtx();
+  if (ac) holdGain.gain.setTargetAtTime(0, ac.currentTime, Math.max(0.01, fade));
+  holdOn = false;
+}
+
 const soundRepDone = () => chime([[880, 1], [1320, 0.4]], 0.18, 0.06);   // короткий «клик» перед голосом
 const soundWarn = () => beep(196, 0.12, 'sine', 0.05);
 const soundStart = () => { beep(520, 0.07, 'sine', 0.09); beep(780, 0.08, 'sine', 0.09, 0.08); };
@@ -424,6 +487,7 @@ async function startCamera() {
 }
 
 function stopCamera() {
+  stopHoldTone(0.03);
   state.running = false;
   if (state.stream) {
     for (const t of state.stream.getTracks()) t.stop();
@@ -783,6 +847,15 @@ function render(data) {
 
   // позы упражнения: закрашиваем пойманные, подсвечиваем текущую
   syncPoses(st.sequence);
+
+  // тон удержания: пока текущая поза закрашивается, звучит её нота
+  const holdStep = st.sequence ? st.sequence.step : 0;
+  const holdProgress = st.sequence && st.sequence.progress ? (st.sequence.progress[holdStep] || 0) : 0;
+  if (state.running && data.recognized && String(st.phase || '').startsWith('pose:') && holdProgress > 0) {
+    holdTone(holdStep);
+  } else {
+    stopHoldTone();
+  }
   // точность соответствия эталонной позе
   setAlignment(st.alignment);
 
@@ -803,7 +876,7 @@ function render(data) {
       const extra = ev.hold_ms ? ` (${(ev.hold_ms / 1000).toFixed(1)} с)` : '';
       log(`повтор №${ev.n}${extra}`, 'rep');
     } else if (ev.type === 'pose') {
-      if (state.recognized) soundPoseFilled();
+      if (state.recognized) soundPoseFilled(ev.index);
       log(`поза ${ev.index + 1}/${ev.of}: ${ev.name}`, 'pose');
     } else if (ev.type === 'hint') {
       // поза не закрасилась 3 секунды — голосом подсказываем, что поправить
@@ -930,6 +1003,7 @@ $('mirror').onchange = (e) => {
 $('sound').onchange = (e) => {
   state.soundOn = e.target.checked;
   if (state.soundOn) testSound();
+  else stopHoldTone(0.02);          // тон удержания не должен тянуться дальше
   updateSoundStatus();
 };
 
