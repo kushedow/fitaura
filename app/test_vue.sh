@@ -32,6 +32,12 @@ globalThis.performance = { now: () => Date.now() };
 globalThis.window = {};
 globalThis.document = {};
 globalThis.fetch = () => Promise.reject(new Error('нет сети в тесте'));
+// таймеры: в jsc есть setTimeout, но нет clearTimeout/setInterval — нужны заглушки
+globalThis.clearTimeout = globalThis.clearTimeout || (() => {});
+globalThis.setInterval = globalThis.setInterval || (() => 0);
+globalThis.clearInterval = globalThis.clearInterval || (() => {});
+globalThis.requestAnimationFrame = globalThis.requestAnimationFrame || (() => 0);
+globalThis.cancelAnimationFrame = globalThis.cancelAnimationFrame || (() => {});
 JS
 
 mkdir -p "$TMP/stubs"

@@ -52,7 +52,25 @@ export default defineComponent({
       const id = current.value?.exerciseId;
       return id ? exercise.replays[id] || null : null;
     });
-    const frames = computed(() => record.value?.reps[current.value?.index] || []);
+    const rep = computed(() => record.value?.reps[current.value?.index] || null);
+    const frames = computed(() => rep.value?.frames || []);
+    /** Кадр, который сейчас на экране: по нему показываем позу и точность. */
+    const frame = computed(() => frames.value[frameIndex.value] || frames.value[0] || null);
+    /** Какая поза была целевой в этом кадре (номер и имя из спеки). */
+    const framePose = computed(() => {
+      const step = frame.value?.step;
+      if (typeof step !== 'number') return null;
+      const poses = spec.value?.poses || [];
+      return { index: step, name: poses[step]?.name || `поза ${step + 1}` };
+    });
+    const frameAccuracy = computed(() => (
+      typeof frame.value?.alignment === 'number' ? frame.value.alignment : null
+    ));
+    const durationLabel = computed(() => {
+      const ms = rep.value?.durationMs;
+      if (typeof ms !== 'number' || ms < 0) return '';
+      return `${(ms / 1000).toFixed(1)} с`;
+    });
 
     /** Оценка этого повтора — из записей упражнения (там же, где красится полоска). */
     const score = computed(() => {
@@ -100,7 +118,8 @@ export default defineComponent({
       const elapsed = performance.now() - started;
       const phase = elapsed % total;
       const index = Math.min(list.length - 1, Math.floor(phase / (1000 / PLAY_FPS)));
-      frameIndex.value = index;
+      // обновляем редко: смена индекса перерисовывает подписи позы и точности
+      if (frameIndex.value !== index) frameIndex.value = index;
 
       // кадр писался в пропорциях камеры — вписываем его в холст с полями
       const aspect = record.value?.aspect || 4 / 3;
@@ -112,7 +131,8 @@ export default defineComponent({
       }
       const ox = (w - dw) / 2;
       const oy = (h - dh) / 2;
-      const P = (i) => [ox + list[index][i * 2] * dw, oy + list[index][i * 2 + 1] * dh];
+      const points = list[index].points || list[index];
+      const P = (i) => [ox + points[i * 2] * dw, oy + points[i * 2 + 1] * dh];
 
       // точки и лёгкие связи: движение читается, но не выглядит как видео
       ctx.lineCap = 'round';
@@ -157,7 +177,8 @@ export default defineComponent({
 
     return {
       close, canvas, poses, score, repLabel, progress, frameIndex,
-      frames, scoreClass, scoreStroke, accuracyFill,
+      frames, framePose, frameAccuracy, durationLabel,
+      scoreClass, scoreStroke, accuracyFill,
     };
   },
   template: `
@@ -168,10 +189,21 @@ export default defineComponent({
       <canvas ref="canvas" class="absolute inset-0 w-full h-full"></canvas>
 
       <!-- подпись и индикатор качества повтора -->
-      <div class="absolute top-3 left-3 flex items-center gap-2">
-        <span class="px-2 py-0.5 rounded-lg bg-slate-900/80 border border-slate-700
-                     text-[11px] uppercase tracking-widest font-bold text-sky-300">повтор</span>
-        <span class="text-[12px] text-slate-300">{{ repLabel }}</span>
+      <div class="absolute top-3 left-3 grid gap-1">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-lg bg-slate-900/80 border border-slate-700
+                       text-[11px] uppercase tracking-widest font-bold text-sky-300">повтор</span>
+          <span class="text-[12px] text-slate-300">{{ repLabel }}</span>
+          <span v-if="durationLabel" class="text-[11px] text-slate-500">· {{ durationLabel }}</span>
+        </div>
+        <div v-if="framePose" class="flex items-center gap-2 text-[11px] text-slate-400">
+          <span class="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700">
+            поза {{ framePose.index + 1 }}: {{ framePose.name }}
+          </span>
+          <span v-if="frameAccuracy != null" class="tabular-nums" :class="scoreClass(frameAccuracy)">
+            точность {{ frameAccuracy }}
+          </span>
+        </div>
       </div>
 
       <div class="absolute top-3 right-3 w-16 h-16 grid place-items-center">
@@ -201,9 +233,11 @@ export default defineComponent({
       <div class="flex items-center gap-2">
         <span class="text-[11px] uppercase tracking-widest text-slate-500 font-bold shrink-0">эталон</span>
         <div class="flex gap-1.5 flex-1 min-w-0 overflow-x-auto">
-          <div v-for="pose in poses" :key="pose.name"
-               class="flex items-center gap-1.5 shrink-0 rounded-lg border border-slate-700
-                      bg-amber-50 px-1.5 py-1">
+          <div v-for="(pose, i) in poses" :key="pose.name"
+               class="flex items-center gap-1.5 shrink-0 rounded-lg border px-1.5 py-1 transition-colors"
+               :class="framePose && framePose.index === i
+                 ? 'border-sky-400 bg-sky-100 ring-2 ring-sky-400/40'
+                 : 'border-slate-700 bg-amber-50'">
             <svg viewBox="0 0 100 100" class="w-8 h-8" v-html="pose.svg"></svg>
             <span class="text-[10px] leading-tight text-amber-900/80 max-w-[86px]">{{ pose.name }}</span>
           </div>

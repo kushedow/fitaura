@@ -303,8 +303,10 @@ export const useTrainingStore = defineStore('training', {
       return set;
     },
 
-    log(text, kind = 'info') {
-      this.events.push({ at: nowIso(), text, kind });
+    log(text, kind = 'info', extra = null) {
+      const entry = { at: nowIso(), text, kind };
+      if (extra) Object.assign(entry, extra);      // например {from, ms} у интервала позы
+      this.events.push(entry);
       if (this.events.length > 200) this.events.splice(0, this.events.length - 200);
     },
 

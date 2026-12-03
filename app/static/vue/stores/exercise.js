@@ -18,10 +18,13 @@ const HOLD_LAST_MS = 600;
 const RECORD_INTERVAL_MS = 100;   // пишем скелет ~10 раз в секунду
 const MAX_REP_FRAMES = 40;        // кадров на один повтор
 const MAX_REP_REPLAYS = 40;       // сколько повторов храним для одного упражнения
+const MIN_POSE_MS = 300;          // короче — считаем дребезгом и в журнал не пишем
 
 // Служебные переменные записи: не в state, иначе каждое присваивание дёргало бы реактивность
 let recordAt = 0;                 // когда записали предыдущий кадр
 let recordAspect = 4 / 3;         // пропорции кадра, в которых писали скелет
+let repStartedAt = 0;             // начало текущего повтора (для времени кадров)
+let poseRun = null;               // текущий интервал удержания позы
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `s_${Date.now().toString(36)}`);
 
@@ -209,6 +212,7 @@ export const useExerciseStore = defineStore('exercise', {
       const ex = this.exercises.find((e) => e.id === id);
       if (ex) useTrainingStore().selectExercise(ex);
       this.replayBuffer = [];
+      this._closePoseRun();
       this.resetCounter();
     },
 
@@ -293,17 +297,28 @@ export const useExerciseStore = defineStore('exercise', {
       const now = performance.now();
       if (now - recordAt < RECORD_INTERVAL_MS) return;
       recordAt = now;
+      if (!this.replayBuffer.length) repStartedAt = now;   // начало текущего повтора
+
       const points = new Array(66);
       for (let i = 0; i < 33; i += 1) {
         points[i * 2] = Math.round(landmarks[i][0] * 1000) / 1000;
         points[i * 2 + 1] = Math.round(landmarks[i][1] * 1000) / 1000;
       }
-      this.replayBuffer.push(points);
+      const step = this.sequence && typeof this.sequence.step === 'number' ? this.sequence.step : null;
+      this.replayBuffer.push({
+        t: Math.round(now - repStartedAt),              // мс от начала повтора
+        step,                                            // какую позу целил счётчик
+        alignment: typeof this.alignment === 'number' ? Math.round(this.alignment) : null,
+        points,
+      });
       if (this.replayBuffer.length > MAX_REP_FRAMES) this.replayBuffer.shift();
       if (frame && frame.w && frame.h) recordAspect = frame.w / frame.h;
     },
 
-    /** Повтор засчитан: складываем накопленные кадры в запись упражнения. */
+    /**
+     * Повтор засчитан: складываем накопленные кадры в запись упражнения.
+     * Запись хранит время повтора, его длительность и кадры с позой и точностью.
+     */
     saveReplay() {
       if (!this.exerciseId || this.replayBuffer.length < 2) {
         this.replayBuffer = [];
@@ -311,7 +326,12 @@ export const useExerciseStore = defineStore('exercise', {
       }
       const id = this.exerciseId;
       const record = this.replays[id] || { aspect: recordAspect, reps: [] };
-      record.reps.push(this.replayBuffer);
+      const frames = this.replayBuffer;
+      record.reps.push({
+        at: new Date().toISOString(),
+        durationMs: frames[frames.length - 1].t - frames[0].t,
+        frames,
+      });
       record.aspect = recordAspect || record.aspect;
       if (record.reps.length > MAX_REP_REPLAYS) {
         record.reps.splice(0, record.reps.length - MAX_REP_REPLAYS);
@@ -320,8 +340,48 @@ export const useExerciseStore = defineStore('exercise', {
       this.replayBuffer = [];
     },
 
+    /**
+     * Журнал поз: пишем интервал, в котором человек держал позу — от момента,
+     * когда плитка начала закрашиваться, до момента, когда сорвался или поза
+     * засчиталась. Короткие дёрганья (меньше MIN_POSE_MS) в журнал не попадают.
+     */
+    _logPoseInterval() {
+      const names = (this.sequence && this.sequence.names) || [];
+      const step = this.sequence && typeof this.sequence.step === 'number' ? this.sequence.step : 0;
+      const progress = (this.sequence && this.sequence.progress && this.sequence.progress[step]) || 0;
+      const holding = this.running
+        && this.recognized
+        && String(this.phase || '').startsWith('pose:')
+        && progress > 0;
+      const now = performance.now();
+
+      if (holding && (!poseRun || poseRun.step !== step)) {
+        this._closePoseRun(now);
+        poseRun = { step, name: names[step] || `поза ${step + 1}`, from: new Date().toISOString(), started: now };
+        return;
+      }
+      if (!holding) this._closePoseRun(now);
+    },
+
+    /** Закрыть текущий интервал позы: пишем в журнал, если он был не короче порога. */
+    _closePoseRun(now = performance.now()) {
+      if (!poseRun) return;
+      const ms = Math.round(now - poseRun.started);
+      const run = poseRun;
+      poseRun = null;
+      if (ms < MIN_POSE_MS) return;
+      const total = ((this.sequence && this.sequence.total) || 0);
+      const label = total ? `${run.step + 1}/${total}` : `${run.step + 1}`;
+      useTrainingStore().log(
+        `поза ${label} «${run.name}» — ${(ms / 1000).toFixed(1)} с`,
+        'hold',
+        { from: run.from, ms },
+      );
+    },
+
     pause() {
       this.paused = true;
+      this._closePoseRun();
       stopHoldTone(0.03);
     },
 
@@ -332,6 +392,7 @@ export const useExerciseStore = defineStore('exercise', {
     stopCamera() {
       this.running = false;
       this.paused = false;
+      this._closePoseRun();
       stopHoldTone(0.03);
       this.lastFrameAt = 0;
       clearTimeout(this._timer);
@@ -416,7 +477,6 @@ export const useExerciseStore = defineStore('exercise', {
       if (data.landmarks) {
         this.landmarks = data.landmarks;
         this.lastSeenAt = performance.now();
-        this._recordFrame(data.landmarks, data.frame);
       }
 
       const st = data.state || {};
@@ -434,6 +494,8 @@ export const useExerciseStore = defineStore('exercise', {
       const dt = this.lastFrameAt ? nowMs - this.lastFrameAt : 0;
       this.lastFrameAt = nowMs;
       if (this.recognized) training.track(this.alignment, dt);
+      if (data.landmarks) this._recordFrame(data.landmarks, data.frame);
+      this._logPoseInterval();
 
       // Тон удержания: звучит, пока поза закрашивается, и у каждой следующей позы
       // выше предыдущей. Поза взята = условия выполнены и плитка начала заполняться.

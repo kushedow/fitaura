@@ -103,8 +103,8 @@ export default defineComponent({
     function hasReplay(row, index) {
       if (index >= row.reps) return false;                        // повтор ещё не сделан
       const record = exercise.replays[row.exerciseId];
-      const frames = record && record.reps ? record.reps[index] : null;
-      return Boolean(frames && frames.length);
+      const rep = record && record.reps ? record.reps[index] : null;
+      return Boolean(rep && rep.frames && rep.frames.length);
     }
 
     /** Клик по сегменту: показываем повтор упражнения вместо окна камеры. */
