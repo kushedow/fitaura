@@ -44,7 +44,8 @@ export default defineComponent({
         }
       }
       // эталонный силуэт — только когда видно голову, колени и руки
-      renderer.frame(exercise.freshLandmarks, exercise.silhouetteVisible ? exercise.target : null);
+      // эталон отдаём всегда: по нему красится скелет; силуэт — только когда видно тело
+      renderer.frame(exercise.freshLandmarks, exercise.target, exercise.silhouetteVisible);
     }
 
     onMounted(() => {

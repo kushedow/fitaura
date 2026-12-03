@@ -8,12 +8,13 @@ import { poseFreq, ruNumber } from './sound.js';
 import {
   accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
 } from './accuracy.js';
-import {
-  buildSegments, poseLevels, linkLevel, headLevel, angleDeg,
-  TARGET_LANDMARKS,
-} from './components/Replay.js';
+import { buildSegments, poseLevels, linkLevel, headLevel } from './components/Replay.js';
 import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
-import { bodyFrame, pointsToLandmarks } from './draw.js';
+import {
+  CLOSE_DEG as CLOSE_DEG_LIMIT, MID_DEG as MID_DEG_LIMIT, TARGET_LANDMARKS, angleDeg,
+  bodyFrame, createOverlayRenderer, poseDeviation, pointsToLandmarks, rampColour,
+  skeletonColours,
+} from './draw.js';
 
 const results = [];
 const check = (name, cond, extra = '') => {
@@ -405,6 +406,103 @@ check('границы уровней: 20° зелёный, 21° жёлтый, 46
 check('голова: 0.2 торса зелёная, 0.46 — красная',
       headLevel(0.2) === 'close' && headLevel(0.46) === 'far',
       `${headLevel(0.2)}/${headLevel(0.46)}`);
+
+// 15e. живой скелет красится так же: зелёный — верно, жёлтый — неверно
+// (переход градиентный), белый — то, что в эталоне не участвует
+const liveSame = skeletonColours(sameTarget, bodyLms, 640, 480);
+const scoredKeys = [...poseDeviation(sameTarget, bodyLms, 640, 480).links.keys()];
+check('живой скелет: совпал с эталоном — все оцениваемые линии зелёные',
+      scoredKeys.every((k) => liveSame.links.get(k) === 'rgb(52, 211, 153)'),
+      [...new Set(scoredKeys.map((k) => liveSame.links.get(k)))].join(' | '));
+check('живой скелет: точки эталона тоже зелёные',
+      [...liveSame.joints.values()].every((c) => c === 'rgb(52, 211, 153)'),
+      [...new Set(liveSame.joints.values())].join(' | '));
+check('живой скелет: стопа→носок — белая (в эталоне такого ребра нет)',
+      liveSame.links.get('27-31') === liveSame.irrelevant
+      && !liveSame.joints.has(31),
+      `${liveSame.links.get('27-31')} / ${liveSame.joints.has(31)}`);
+
+const liveOff = skeletonColours(sameTarget, raisedLms, 640, 480);
+check('живой скелет: ушедшая рука — жёлтая',
+      liveOff.links.get('14-16') === 'rgb(251, 191, 36)', liveOff.links.get('14-16'));
+check('живой скелет: ноги остались зелёными',
+      liveOff.links.get('23-25') === 'rgb(52, 211, 153)', liveOff.links.get('23-25'));
+
+// градиент: цвет между зелёным и жёлтым, а не рывком
+const midT = rampColour(0.5);
+check('градиент зелёный→жёлтый: середина — свой цвет',
+      midT !== rampColour(0) && midT !== rampColour(1) && /^rgb\(/.test(midT), midT);
+check('градиент: 0 — зелёный, 1 — жёлтый',
+      rampColour(0) === 'rgb(52, 211, 153)' && rampColour(1) === 'rgb(251, 191, 36)'
+      && rampColour(-3) === rampColour(0) && rampColour(7) === rampColour(1),
+      `${rampColour(0)} / ${rampColour(1)}`);
+
+// расхождение считается в градусах и переходит в цвет плавно: согнули руку
+// в локте на 30° (это между «совпало» и «разошлось») — цвет промежуточный
+function bendWrist(deg) {
+  const k = (deg * Math.PI) / 180;
+  const ex = bodyLms[14][0] * 640;
+  const ey = bodyLms[14][1] * 480;
+  const dx = bodyLms[16][0] * 640 - ex;
+  const dy = bodyLms[16][1] * 480 - ey;
+  const copy = bodyPoints.slice();
+  copy[16 * 2] = (ex + dx * Math.cos(k) - dy * Math.sin(k)) / 640;
+  copy[16 * 2 + 1] = (ey + dx * Math.sin(k) + dy * Math.cos(k)) / 480;
+  return pointsToLandmarks(copy);
+}
+const bentLms = bendWrist(30);
+const bentDeg = poseDeviation(sameTarget, bentLms, 640, 480).links.get('14-16');
+const bentColour = skeletonColours(sameTarget, bentLms, 640, 480).links.get('14-16');
+check('небольшой промах даёт промежуточный цвет',
+      bentDeg > CLOSE_DEG_LIMIT && bentDeg < MID_DEG_LIMIT
+      && bentColour !== rampColour(0) && bentColour !== rampColour(1),
+      `${Math.round(bentDeg)}° → ${bentColour}`);
+const small = poseDeviation(sameTarget, bendWrist(10), 640, 480).links.get('14-16');
+check('промах меньше 20° остаётся зелёным',
+      skeletonColours(sameTarget, bendWrist(10), 640, 480).links.get('14-16') === rampColour(0),
+      `${Math.round(small)}° → зелёный`);
+
+// 15f. рендерер видео действительно красит скелет этими цветами
+globalThis.Path2D = class {
+  moveTo() {} lineTo() {} arc() {} closePath() {} rect() {}
+  quadraticCurveTo() {} bezierCurveTo() {}
+};
+function recordingCanvas() {
+  const ops = [];
+  const ctx = {
+    strokeStyle: '', fillStyle: '', lineWidth: 1, globalAlpha: 1, lineCap: 'butt',
+    beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, closePath() {}, rect() {},
+    save() {}, restore() {}, translate() {}, clearRect() {},
+    fill() { ops.push(['fill', this.fillStyle]); },
+    stroke() { ops.push(['stroke', this.strokeStyle]); },
+  };
+  return { width: 640, height: 480, ops, getContext: () => ctx };
+}
+const liveCanvas = recordingCanvas();
+const renderer = createOverlayRenderer(liveCanvas);
+renderer.frame(bodyLms, { figure: 'stand', joints: sameTarget });
+const strokes = liveCanvas.ops.filter(([kind]) => kind === 'stroke').map(([, v]) => v);
+const fills = liveCanvas.ops.filter(([kind]) => kind === 'fill').map(([, v]) => v);
+check('рендерер видео рисует зелёные линии', strokes.includes('rgb(52, 211, 153)'),
+      [...new Set(strokes)].join(' | '));
+check('рендерер видео рисует зелёные точки', fills.includes('rgb(52, 211, 153)'),
+      [...new Set(fills)].join(' | '));
+check('рендерер видео оставляет белыми нерелевантные линии и точки',
+      strokes.includes('rgba(255, 255, 255, 0.72)') && fills.includes('rgba(255, 255, 255, 0.85)'),
+      `${strokes.includes('rgba(255, 255, 255, 0.72)')} / ${fills.includes('rgba(255, 255, 255, 0.85)')}`);
+
+const offCanvas = recordingCanvas();
+createOverlayRenderer(offCanvas).frame(raisedLms, { figure: 'stand', joints: sameTarget });
+const offStrokes = offCanvas.ops.filter(([kind]) => kind === 'stroke').map(([, v]) => v);
+check('рендерер видео: ушедшая рука жёлтая, ноги зелёные',
+      offStrokes.includes('rgb(251, 191, 36)') && offStrokes.includes('rgb(52, 211, 153)'),
+      [...new Set(offStrokes)].join(' | '));
+// силуэт скрыт, а цвет всё равно считается по эталону
+const noGhostCanvas = recordingCanvas();
+createOverlayRenderer(noGhostCanvas).frame(bodyLms, { figure: 'stand', joints: sameTarget }, false);
+const noGhostStrokes = noGhostCanvas.ops.filter(([kind]) => kind === 'stroke').map(([, v]) => v);
+check('без силуэта скелет всё равно цветной', noGhostStrokes.includes('rgb(52, 211, 153)'),
+      [...new Set(noGhostStrokes)].join(' | '));
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);

@@ -81,6 +81,117 @@ export function bodyFrame(landmarks, w = 1, h = 1) {
   };
 }
 
+/* ─── близость к эталону ─────────────────────────────────────────────────────
+   Эталон — тот же силуэт, что рисуется белым: 13 точек из figures.json, порядок
+   как в server.py (`voice.JOINTS`): голова, плечи, локти, запястья, таз, колени,
+   стопы. Ниже — их номера в MediaPipe. Остальные точки (лицо, кисти, носки стоп)
+   у эталона не описаны, поэтому не оцениваются.
+
+   Сравниваем **направления отрезков**, а не позиции: у иллюстраций из
+   figures.json свои пропорции, поэтому запястья и стопы человека расходятся
+   с эталоном на 0.5–0.7 торса даже в идеально взятой позе (замерено на записях
+   повторов), а направления совпадают в пределах 10–20°. Позицией сравниваем
+   только голову — в эталоне это точка над плечами, и она точная. */
+export const TARGET_LANDMARKS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+
+/* Отрезки, у которых есть пара в эталоне: [точка A, точка B, A в эталоне, B в эталоне].
+   Торс, руки и ноги целиком — включая бока торса (плечо→бедро); рёбра 27–31 и
+   28–32 (стопа→носок) в эталоне не описаны, поэтому не оцениваются. */
+export const SCORED_LINKS = [
+  [11, 13, 1, 3], [13, 15, 3, 5], [12, 14, 2, 4], [14, 16, 4, 6],
+  [23, 25, 7, 9], [25, 27, 9, 11], [24, 26, 8, 10], [26, 28, 10, 12],
+  [11, 12, 1, 2], [23, 24, 7, 8],
+  [11, 23, 1, 7], [12, 24, 2, 8],
+];
+
+export const CLOSE_DEG = 20;     // расхождение направления, до которого отрезок «совпал»
+export const MID_DEG = 45;       // дальше этого — уже «далеко» (в повторе красный)
+export const HEAD_CLOSE = 0.2;   // промах головы в долях торса (порог озвучки — 0.18)
+export const HEAD_MID = 0.45;
+
+/** Угол между двумя направлениями в градусах (0…180, без учёта знака). */
+export function angleDeg(a1, a2) {
+  const d = Math.abs(a1 - a2) % (Math.PI * 2);
+  return ((d > Math.PI ? Math.PI * 2 - d : d) * 180) / Math.PI;
+}
+
+/**
+ * Насколько человек расходится с эталоном в этом кадре.
+ *
+ * Возвращает `{ links, head }`: `links` — `Map` «11-13» → угол в градусах между
+ * направлением отрезка человека и эталонным, `head` — промах головы в долях
+ * торса (null, если сравнивать нечего: нет эталона или точек). Пользоваться
+ * этим и живому видео, и окну повтора — чтобы цвет в обоих местах значил одно.
+ */
+export function poseDeviation(target, landmarks, w = 1, h = 1) {
+  const links = new Map();
+  const out = { links, head: null };
+  if (!target || target.length < 13 || !landmarks) return out;
+  const bf = bodyFrame(landmarks, w, h);
+  if (!bf || !(bf.scale > 1)) return out;
+
+  const P = (i) => [landmarks[i][0] * w, landmarks[i][1] * h];
+  const T = (j) => bf.toCanvas(target[j]);
+  const heading = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+
+  for (const [la, lb, ta, tb] of SCORED_LINKS) {
+    links.set(`${la}-${lb}`, angleDeg(heading(P(la), P(lb)), heading(T(ta), T(tb))));
+  }
+  out.head = Math.hypot(P(0)[0] - T(0)[0], P(0)[1] - T(0)[1]) / bf.scale;
+  return out;
+}
+
+/* Цвета: зелёный — совпало, жёлтый — разошлось; между ними градиент.
+   Белым остаётся то, чего в эталоне нет (лицо, кисти, носки стоп). */
+const CLOSE_RGB = [52, 211, 153];
+const FAR_RGB = [251, 191, 36];
+const IRRELEVANT = 'rgba(255, 255, 255, 0.72)';
+const IRRELEVANT_DOT = 'rgba(255, 255, 255, 0.85)';
+
+/** 0 — совпало, 1 — разошлось; между ними доля для градиента. */
+const ramp = (value, from, to) => Math.max(0, Math.min(1, (value - from) / (to - from)));
+
+/** Цвет по доле расхождения: зелёный → жёлтый. */
+export function rampColour(t) {
+  const k = Math.max(0, Math.min(1, Number(t) || 0));
+  const mix = CLOSE_RGB.map((c, i) => Math.round(c + (FAR_RGB[i] - c) * k));
+  return `rgb(${mix[0]}, ${mix[1]}, ${mix[2]})`;
+}
+
+/**
+ * Цвета точек и линий живого скелета: зелёный — верно, жёлтый — неверно,
+ * белый — то, что в эталоне не участвует. Переход зелёный→жёлтый градиентный:
+ * от `CLOSE_DEG` до `MID_DEG` цвет плавно меняется, а не переключается.
+ */
+export function skeletonColours(target, landmarks, w = 1, h = 1) {
+  const joints = new Map();          // точка → цвет
+  const links = new Map();           // «a-b» → цвет
+  const worst = new Map();           // точка → худшая доля расхождения её отрезков
+  const dev = poseDeviation(target, landmarks, w, h);
+
+  for (const [a, b] of POSE_CONNECTIONS) {
+    const key = `${a}-${b}`;
+    const deg = dev.links.get(key);
+    if (deg == null) {
+      links.set(key, IRRELEVANT);    // в эталоне такого отрезка нет — не оцениваем
+      continue;
+    }
+    const t = ramp(deg, CLOSE_DEG, MID_DEG);
+    links.set(key, rampColour(t));
+    worst.set(a, Math.max(worst.get(a) ?? 0, t));
+    worst.set(b, Math.max(worst.get(b) ?? 0, t));
+  }
+  // голова: в эталоне это точка над плечами — сравниваем позицией
+  if (dev.head != null) {
+    const t = ramp(dev.head, HEAD_CLOSE, HEAD_MID);
+    worst.set(0, t);
+    links.set('0-11', rampColour(t));
+    links.set('0-12', rampColour(t));
+  }
+  for (const [i, t] of worst) joints.set(i, rampColour(t));
+  return { joints, links, irrelevant: IRRELEVANT, irrelevantDot: IRRELEVANT_DOT };
+}
+
 /**
  * Белый полупрозрачный силуэт эталонной позы.
  *
@@ -199,19 +310,23 @@ export function createOverlayRenderer(canvas) {
   const ctx = canvas.getContext('2d');
   let shown = null;
 
-  function drawSkeleton(landmarks, w, h) {
+  function drawSkeleton(landmarks, w, h, ghost) {
     const rBig = Math.max(4.5, w / 105);
     const rSmall = Math.max(2.2, w / 280);
     const px = (i) => [landmarks[i][0] * w, landmarks[i][1] * h];
     const vis = (i) => landmarks[i][3];
+    // цвет по близости к эталону: зелёный — верно, жёлтый — неверно (переход
+    // градиентный), белый — то, чего в эталоне нет и что поэтому не оценивается
+    const colours = skeletonColours(ghost && ghost.joints, landmarks, w, h);
 
     ctx.lineCap = 'round';
     for (const [a, b] of POSE_CONNECTIONS) {
       if (vis(a) < 0.35 || vis(b) < 0.35) continue;
       const [ax, ay] = px(a);
       const [bx, by] = px(b);
-      ctx.strokeStyle = 'rgba(86, 217, 160, 0.85)';
-      ctx.lineWidth = Math.max(2, w / 220);
+      const colour = colours.links.get(`${a}-${b}`);
+      ctx.strokeStyle = colour || colours.irrelevant;
+      ctx.lineWidth = colour ? Math.max(2.4, w / 200) : Math.max(1.6, w / 300);
       ctx.beginPath();
       ctx.moveTo(ax, ay);
       ctx.lineTo(bx, by);
@@ -221,10 +336,13 @@ export function createOverlayRenderer(canvas) {
       if (vis(i) < 0.3) continue;
       const [x, y] = px(i);
       const big = BIG_JOINTS.has(i);
+      const colour = colours.joints.get(i);
       ctx.beginPath();
-      ctx.fillStyle = vis(i) > 0.6 ? '#eafff6' : 'rgba(234, 255, 246, 0.45)';
-      ctx.arc(x, y, big ? rBig : rSmall, 0, Math.PI * 2);
+      ctx.fillStyle = colour || colours.irrelevantDot;
+      ctx.globalAlpha = vis(i) > 0.6 ? 1 : 0.45;
+      ctx.arc(x, y, colour ? (big ? rBig : rSmall) : rSmall * 0.8, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 1;
       if (big && vis(i) > 0.5) {
         ctx.lineWidth = Math.max(1.5, w / 420);
         ctx.strokeStyle = 'rgba(26, 60, 46, 0.55)';
@@ -237,8 +355,15 @@ export function createOverlayRenderer(canvas) {
     drawReferenceSilhouette(ctx, target && target.joints, landmarks, w, h);
   }
 
-  /** Один кадр отрисовки: target — последние точки от сервера (или null). */
-  function frame(target, ghost) {
+  /**
+   * Один кадр отрисовки.
+   *
+   * `target` — последние точки от сервера (или null), `ghost` — эталон текущей
+   * позы (`{figure, joints}`), `showGhost` — рисовать ли белый силуэт. Цвет
+   * скелета считается по эталону всегда, даже когда силуэт скрыт (например,
+   * руки ушли из кадра): иначе скелет становился бы весь белым.
+   */
+  function frame(target, ghost, showGhost = true) {
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
@@ -256,8 +381,8 @@ export function createOverlayRenderer(canvas) {
         shown[i][3] += (target[i][3] - shown[i][3]) * EASE;
       }
     }
-    drawTarget(ghost, shown, w, h);
-    drawSkeleton(shown, w, h);
+    if (showGhost) drawTarget(ghost, shown, w, h);
+    drawSkeleton(shown, w, h, ghost);
   }
 
   function reset() {
