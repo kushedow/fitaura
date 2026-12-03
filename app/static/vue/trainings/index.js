@@ -58,6 +58,47 @@ export function exerciseNumber(training, index) {
 }
 
 /**
+ * Русская форма слова после числа: 1 приседание, 3 приседания, 12 приседаний.
+ * Формы лежат в `exercises.json` (`forms`), потому что «поза дерева» по общим
+ * правилам не склоняется.
+ */
+export function pluralForm(count, forms, fallback = '') {
+  const n = Math.abs(Number(count) || 0);
+  const tail = n % 100;
+  if (tail >= 11 && tail <= 14) return forms?.many || fallback;
+  const last = n % 10;
+  if (last === 1) return forms?.one || fallback;
+  if (last >= 2 && last <= 4) return forms?.few || fallback;
+  return forms?.many || fallback;
+}
+
+/**
+ * Короткое описание состава тренировки: «12 приседаний, 8 берпи, 20 с планки».
+ * Повторы одного упражнения суммируются, удержания показываются секундами.
+ * `resolve` — поиск упражнения по uuid (каталог есть только у клиента).
+ */
+export function compositionLabel(training, resolve) {
+  const groups = new Map();
+  for (const item of itemsOf(training)) {
+    if (item.kind !== 'exercise') continue;
+    const group = groups.get(item.uuid) || { reps: 0, seconds: 0 };
+    group.reps += item.reps || 0;
+    group.seconds += item.seconds || 0;
+    groups.set(item.uuid, group);
+  }
+  const parts = [];
+  for (const [uuid, group] of groups) {
+    const spec = resolve(uuid);
+    if (!spec) continue;
+    const forms = spec.forms || {};
+    const name = (spec.name || '').toLowerCase();
+    if (group.seconds) parts.push(`${group.seconds} с ${forms.of || name}`);
+    else if (group.reps) parts.push(`${group.reps} ${pluralForm(group.reps, forms, name)}`);
+  }
+  return parts.join(', ');
+}
+
+/**
  * Пункт тренировки выполнен? Повторы набраны или асана удержана нужное время.
  * По этому правилу экран упражнения сам открывает следующий пункт.
  */

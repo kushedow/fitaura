@@ -5,6 +5,12 @@
     {
       "id": "squat",
       "name": "Приседания",
+      "forms": {
+        "one": "приседание",
+        "few": "приседания",
+        "many": "приседаний",
+        "of": "приседания"
+      },
       "kind": "dynamic",
       "counter": "poses",
       "sequence_mode": "repeat",
@@ -71,6 +77,12 @@
     {
       "id": "burpee",
       "name": "Берпи",
+      "forms": {
+        "one": "берпи",
+        "few": "берпи",
+        "many": "берпи",
+        "of": "берпи"
+      },
       "kind": "dynamic",
       "counter": "poses",
       "sequence_mode": "repeat",
@@ -157,6 +169,12 @@
       "id": "arm_raise",
       "uuid": "31298eaf-3e52-53a4-af70-c695b2f87f87",
       "name": "Подъём рук через стороны",
+      "forms": {
+        "one": "подъём рук через стороны",
+        "few": "подъёма рук через стороны",
+        "many": "подъёмов рук через стороны",
+        "of": "подъёма рук через стороны"
+      },
       "kind": "dynamic",
       "counter": "poses",
       "sequence_mode": "repeat",
@@ -212,6 +230,12 @@
     {
       "id": "tree",
       "name": "Поза дерева",
+      "forms": {
+        "one": "поза дерева",
+        "few": "позы дерева",
+        "many": "поз дерева",
+        "of": "позы дерева"
+      },
       "kind": "static_hold",
       "counter": "poses",
       "sequence_mode": "hold",
@@ -272,6 +296,12 @@
       "id": "side_bend",
       "uuid": "5c20a865-56f7-5ba5-b714-5ed429f39095",
       "name": "Наклон в сторону сидя",
+      "forms": {
+        "one": "наклон в сторону сидя",
+        "few": "наклона в сторону сидя",
+        "many": "наклонов в сторону сидя",
+        "of": "наклона в сторону сидя"
+      },
       "kind": "static_hold",
       "counter": "poses",
       "sequence_mode": "hold",
@@ -331,6 +361,12 @@
       "id": "pushup",
       "uuid": "e26dc99e-1a50-593b-9233-eae252661938",
       "name": "Отжимания",
+      "forms": {
+        "one": "отжимание",
+        "few": "отжимания",
+        "many": "отжиманий",
+        "of": "отжиманий"
+      },
       "kind": "dynamic",
       "counter": "poses",
       "sequence_mode": "repeat",
@@ -397,6 +433,12 @@
       "id": "lunge",
       "uuid": "a5d141b9-e357-5529-99ca-7553da283945",
       "name": "Выпады",
+      "forms": {
+        "one": "выпад",
+        "few": "выпада",
+        "many": "выпадов",
+        "of": "выпадов"
+      },
       "kind": "dynamic",
       "counter": "poses",
       "sequence_mode": "repeat",
@@ -463,6 +505,12 @@
       "id": "plank",
       "uuid": "81943aef-6936-5fa9-9362-96e39b85abb4",
       "name": "Планка",
+      "forms": {
+        "one": "планка",
+        "few": "планки",
+        "many": "планок",
+        "of": "планки"
+      },
       "kind": "static_hold",
       "counter": "poses",
       "sequence_mode": "hold",
@@ -532,6 +580,12 @@
       "id": "jumps",
       "uuid": "7bf9dae1-dd78-54c8-96ff-a22f9687284f",
       "name": "Прыжки на месте",
+      "forms": {
+        "one": "прыжок на месте",
+        "few": "прыжка на месте",
+        "many": "прыжков на месте",
+        "of": "прыжков на месте"
+      },
       "kind": "dynamic",
       "counter": "poses",
       "sequence_mode": "repeat",

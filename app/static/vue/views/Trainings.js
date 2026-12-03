@@ -3,7 +3,7 @@ import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import { validateTrainings } from '../trainings/index.js';
+import { compositionLabel, validateTrainings } from '../trainings/index.js';
 
 const LEVEL_STYLE = {
   'лёгкий': 'bg-sky-500/15 text-sky-300 border-sky-400/40',
@@ -21,6 +21,8 @@ export default defineComponent({
     const cards = computed(() => training.trainings.map((t) => ({
       ...t,
       stats: training.statsOf(t),
+      // «12 приседаний, 8 берпи, 20 с планки» вместо счётчиков упражнений и перерывов
+      composition: compositionLabel(t, exercise.byUuid),
       active: training.run?.id === t.id && !training.run.finishedAt,
       done: training.run?.id === t.id ? Object.keys(training.run.done || {}).length : 0,
     })));
@@ -39,10 +41,6 @@ export default defineComponent({
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 class="text-2xl font-extrabold tracking-tight">Тренировки</h1>
-        <p class="text-sm text-slate-400 mt-1">
-          Выберите тренировку — внутри список упражнений и перерывов.
-          Камеру включаете на экране упражнения.
-        </p>
       </div>
       <button @click="openFree"
               class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm
@@ -75,12 +73,9 @@ export default defineComponent({
                 :class="levelStyle(card.level)">{{ card.level }}</span>
         </div>
 
-        <div class="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-slate-400">
-          <span>упражнений: <b class="text-slate-200">{{ card.stats.exercises }}</b></span>
-          <span>перерывов: <b class="text-slate-200">{{ card.stats.rests }}</b></span>
-          <span v-if="card.stats.reps">повторов: <b class="text-slate-200">{{ card.stats.reps }}</b></span>
-          <span v-if="card.stats.holdSec">удержаний: <b class="text-slate-200">{{ card.stats.holdSec }} с</b></span>
-          <span>≈ <b class="text-slate-200">{{ card.stats.minutes }}</b> мин</span>
+        <div class="flex items-baseline gap-x-3 gap-y-1 text-[12px] text-slate-400">
+          <p class="leading-snug">{{ card.composition }}</p>
+          <span class="ml-auto shrink-0 text-slate-500">≈ {{ card.stats.minutes }} мин</span>
         </div>
 
         <div v-if="card.active" class="flex items-center gap-2 text-[12px] text-emerald-300">
@@ -93,13 +88,8 @@ export default defineComponent({
                        text-emerald-200 text-[13px] font-semibold">
             {{ card.active ? 'Продолжить' : 'Открыть' }}
           </span>
-          <span class="text-[11px] text-slate-500 font-mono truncate">{{ card.uuid }}</span>
         </div>
       </article>
     </div>
-
-    <footer class="text-[11px] text-slate-500">
-      Тренировки лежат в app/static/vue/trainings/ — один js-файл на тренировку.
-    </footer>
   </div>`,
 });

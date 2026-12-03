@@ -5,7 +5,7 @@ import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
 import { poseFreq } from './sound.js';
-import { isItemComplete } from './trainings/index.js';
+import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
 
 const results = [];
 const check = (name, cond, extra = '') => {
@@ -109,7 +109,28 @@ check('асана принята — переходим',
 check('перерыв автопереходом не закрывается', isItemComplete(restItem) === false);
 check('пустой пункт не закрывается', isItemComplete(null) === false);
 
-// 11. силуэт эталона: только когда видно голову, колени и руки
+// 11. состав тренировки словами: «12 приседаний, 8 берпи, 20 с планки»
+const forms = { one: 'приседание', few: 'приседания', many: 'приседаний', of: 'приседания' };
+check('1 → приседание', pluralForm(1, forms) === 'приседание', pluralForm(1, forms));
+check('3 → приседания', pluralForm(3, forms) === 'приседания', pluralForm(3, forms));
+check('12 → приседаний', pluralForm(12, forms) === 'приседаний', pluralForm(12, forms));
+check('21 → приседание', pluralForm(21, forms) === 'приседание', pluralForm(21, forms));
+check('22 → приседания', pluralForm(22, forms) === 'приседания', pluralForm(22, forms));
+check('111 → приседаний', pluralForm(111, forms) === 'приседаний', pluralForm(111, forms));
+check('без форм — запасное название', pluralForm(5, {}, 'штука') === 'штука');
+
+const byUuid = new Map(catalog.map((e) => [e.uuid, e]));
+const legs = training.trainingById('legs');
+const legsLabel = compositionLabel(legs, (uuid) => byUuid.get(uuid));
+check('повторы одного упражнения суммируются',
+      legsLabel.startsWith('50 приседаний'), legsLabel);
+check('удержания — секундами с родительным падежом',
+      compositionLabel(training.trainingById('core'), (uuid) => byUuid.get(uuid)).includes('55 с планки'),
+      compositionLabel(training.trainingById('core'), (uuid) => byUuid.get(uuid)));
+check('состав не пустой у всех тренировок',
+      training.trainings.every((t) => compositionLabel(t, (uuid) => byUuid.get(uuid)).length > 0));
+
+// 12. силуэт эталона: только когда видно голову, колени и руки
 exercise.running = true;
 exercise.parts = { head: true, knees: true, arms: true, arm: true };
 check('голова, колени и руки видны — силуэт показываем', exercise.silhouetteVisible === true);
@@ -133,7 +154,7 @@ check('камера выключена — силуэт скрыт', exercise.si
 exercise.running = true;
 exercise.parts = {};
 
-// 12. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
+// 13. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));
 check('тон позы растёт: 2 выше 1, 3 выше 2 и так далее',
       freqs.every((f, i) => i === 0 || f > freqs[i - 1]),
@@ -173,7 +194,7 @@ exercise.phase = 'done';
 exercise.sequence = { step: 0, progress: [1, 1, 1], total: 3, caught: [true, true, true], status: 'done' };
 check('асана принята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
 
-// 13. трекинг: время выполнения и доля точности по упражнениям
+// 14. трекинг: время выполнения и доля точности по упражнениям
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 500);
@@ -214,7 +235,7 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 14. качество каждого повтора считается отдельно (полоска по повторам)
+// 15. качество каждого повтора считается отдельно (полоска по повторам)
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 100);
@@ -243,7 +264,7 @@ check('оценки прошлого упражнения сохранились
       JSON.stringify(squatAgain.repScores) === JSON.stringify([90, 60, null]),
       JSON.stringify(squatAgain.repScores));
 
-// 15. каждый файл тренировки проходится по шагам целиком
+// 16. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;
