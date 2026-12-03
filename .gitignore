@@ -1,0 +1,19 @@
+# Окружение и артефакты
+.venv/
+.cache/
+__pycache__/
+*.pyc
+*.pyo
+
+# Локальная база с журналом кадров
+app/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Модели позы скачиваются отдельно, см. app/models/README.md
+app/models/*.task
+
+# macOS
+.DS_Store

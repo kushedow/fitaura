@@ -1,0 +1,923 @@
+#!/usr/bin/env python3
+"""Проверка алгоритмов счёта на синтетических последовательностях.
+
+Камера и модель тут не нужны: подаём метрики напрямую, как будто они пришли из скелета.
+Это и есть главный плюс архитектуры «скелет + алгоритмы» — логику можно тестировать
+без видео.
+
+    .venv/bin/python test_logic.py
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import server  # noqa: E402
+import storage  # noqa: E402  (импорт лёгкий: mediapipe грузится только при старте движка)
+
+SPECS = {e["id"]: e for e in json.loads(server.EXERCISES_PATH.read_text("utf-8"))["exercises"]}
+FPS = 15
+DT = 1000 // FPS
+
+
+def frames(ms, m):
+    """N кадров подряд по DT мс с одинаковыми метриками — удобно задавать удержание в секундах."""
+    return [(DT, m)] * max(1, int(round(ms / DT)))
+
+
+def run(counter, series, t0=0):
+    """series: список (dt_ms, metrics). Возвращает (events, state)."""
+    t = t0
+    events = []
+    state = None
+    for dt, m in series:
+        t += dt
+        ev, state = counter.update(t, m)
+        events.extend(ev)
+    return events, state
+
+
+def reps(events):
+    return [e for e in events if e["type"] == "rep"]
+
+
+def warns(events):
+    return {e.get("code") for e in events if e["type"] == "warn"}
+
+
+STAND = {"knee": 178, "knee_l": 178, "knee_r": 178, "trunk": 4, "vis_min": 0.9}
+DEEP = {"knee": 92, "trunk": 30, "vis_min": 0.9}
+HALF = {"knee": 140, "trunk": 18, "vis_min": 0.9}
+
+
+def seq(*blocks):
+    """blocks: (метрики, сколько кадров) -> последовательность кадров."""
+    out = []
+    for m, n in blocks:
+        out += [(DT, dict(m))] * n
+    return out
+
+
+def pose_events(events):
+    return [e for e in events if e["type"] == "pose"]
+
+
+def hold_frames(spec, pose_id, extra=2):
+    """Сколько кадров нужно, чтобы поза «закрасилась» (hold_ms из спецификации)."""
+    pose = next(p for p in spec["poses"] if p["id"] == pose_id)
+    return max(3, int(math.ceil(pose["hold_ms"] / DT)) + extra)
+
+
+def test_pose_sequence_squat():
+    """Приседания: 3 позы, каждая требует удержания из спецификации."""
+    spec = SPECS["squat"]
+    fails = []
+    holds = {p["id"]: p["hold_ms"] for p in spec["poses"]}
+    if not holds.get("deep"):
+        fails.append("у позы «Присед» не задана длительность удержания")
+
+    # 1. полный повтор
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((STAND, hold_frames(spec, "stand")),
+                        (DEEP, hold_frames(spec, "deep")),
+                        (STAND, hold_frames(spec, "stand2"))))
+    if len(reps(ev)) != 1:
+        fails.append(f"полный повтор: {len(reps(ev))} вместо 1")
+    if [e["index"] for e in pose_events(ev)] != [0, 1, 2]:
+        fails.append(f"позы пойманы не по порядку: {[e['index'] for e in pose_events(ev)]}")
+
+    # 2. два повтора подряд (между ними — пауза в стойке, как у живого человека)
+    top = hold_frames(spec, "stand") + hold_frames(spec, "stand2")
+    c = server.PoseSequenceCounter(spec)
+    ev, _ = run(c, seq((STAND, top),
+                       (DEEP, hold_frames(spec, "deep")),
+                       (STAND, top),
+                       (DEEP, hold_frames(spec, "deep")),
+                       (STAND, hold_frames(spec, "stand2"))))
+    if len(reps(ev)) != 2:
+        fails.append(f"два повтора: {len(reps(ev))}")
+
+    # 3. присел и сразу встал (не выдержал позу) -> недоделанный повтор
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((STAND, hold_frames(spec, "stand")), (DEEP, 4), (STAND, hold_frames(spec, "stand2"))))
+    if reps(ev):
+        fails.append("короткое приседание засчитано как повтор")
+    if st["partials"] != 1:
+        fails.append(f"partials={st['partials']}, ожидалось 1")
+
+    # 4. стоим на месте -> тишина
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((STAND, 40)))
+    if reps(ev) or warns(ev):
+        fails.append("стоя на месте выдал события")
+
+    # 5. зависание в промежуточной позе дольше max_step_ms -> сброс
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((STAND, hold_frames(spec, "stand")),
+                        (HALF, int(spec["max_step_ms"] / DT) + 6),
+                        (STAND, 6)))
+    if "timeout" not in warns(ev):
+        fails.append("нет подсказки о зависании")
+
+    # 6. прогресс удержания растёт и доходит до 1 ровно к поимке
+    c = server.PoseSequenceCounter(spec)
+    t, progress = 0, []
+    for _ in range(hold_frames(spec, "stand")):
+        t += DT
+        _, st = c.update(t, dict(STAND))
+        progress.append(st["sequence"]["progress"][0])
+    if progress[1] <= 0:
+        fails.append("прогресс не начал расти")
+    if progress[-1] < 1.0:
+        fails.append(f"прогресс не дошёл до 1: {progress[-1]}")
+    if st["sequence"]["caught"][0] is not True:
+        fails.append("поза не закрасилась после удержания")
+    return fails
+
+
+def test_pose_sequence_burpee():
+    """Берпи: 5 поз, удержание у каждой своё."""
+    spec = SPECS["burpee"]
+    fails = []
+    stand = {"knee": 175, "trunk": 6}
+    crouch = {"knee": 95, "trunk": 45}
+    plank = {"knee": 170, "trunk": 85}
+
+    if len(spec["poses"]) != 5:
+        fails.append(f"у берпи {len(spec['poses'])} поз, ожидалось 5")
+    if not all(p.get("hold_ms") for p in spec["poses"]):
+        fails.append("не у всех поз берпи задано удержание")
+
+    # 1. полный берпи
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((stand, hold_frames(spec, "stand")),
+                        (crouch, hold_frames(spec, "squat")),
+                        (plank, hold_frames(spec, "plank")),
+                        (crouch, hold_frames(spec, "squat2")),
+                        (stand, hold_frames(spec, "stand2"))))
+    if len(reps(ev)) != 1:
+        fails.append(f"полный берпи: {len(reps(ev))} вместо 1")
+
+    # 2. без планки -> недоделанный повтор
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((stand, hold_frames(spec, "stand")),
+                        (crouch, hold_frames(spec, "squat")),
+                        (stand, hold_frames(spec, "stand2"))))
+    if reps(ev):
+        fails.append("берпи без планки засчитан")
+    if st["partials"] != 1:
+        fails.append(f"без планки partials={st['partials']}, ожидалось 1")
+
+    # 3. планка в обход приседа не ловится
+    c = server.PoseSequenceCounter(spec)
+    ev, _ = run(c, seq((stand, hold_frames(spec, "stand")),
+                       (plank, hold_frames(spec, "plank")),
+                       (stand, hold_frames(spec, "stand2"))))
+    if any(e["index"] == 2 for e in pose_events(ev)):
+        fails.append("планка поймана в обход приседа")
+    return fails
+
+
+def test_pose_sequence_tree():
+    """Поза дерева: 3 позы, режим hold — асана считается один раз за удержание."""
+    spec = SPECS["tree"]
+    fails = []
+    p1 = {"foot_lift": 0.5, "foot_reach": 0.9, "hands_overhead": -0.5, "wrist_span": 1.4}
+    p2 = {"foot_lift": 0.8, "foot_reach": 0.3, "hands_overhead": -0.5, "wrist_span": 1.4}
+    p3 = {"foot_lift": 0.8, "foot_reach": 0.3, "hands_overhead": 0.4, "wrist_span": 0.2}
+    floor = {"foot_lift": 0.0, "foot_reach": 0.2, "hands_overhead": 0.0, "wrist_span": 0.9}
+
+    if len(spec["poses"]) != 3:
+        fails.append(f"у позы дерева {len(spec['poses'])} поз, ожидалось 3")
+
+    # 1. асана принята
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((p1, hold_frames(spec, "one_leg")),
+                        (p2, hold_frames(spec, "foot_thigh")),
+                        (p3, hold_frames(spec, "hands_up"))))
+    if len(reps(ev)) != 1:
+        fails.append(f"принятие асаны: {len(reps(ev))} вместо 1")
+    if st["sequence"]["status"] != "done":
+        fails.append(f"статус {st['sequence']['status']}, ожидалось done")
+    if st["sequence"]["progress"] != [1.0, 1.0, 1.0]:
+        fails.append(f"прогресс после принятия: {st['sequence']['progress']}")
+
+    # 2. держим дальше -> повторы не накручиваются
+    c = server.PoseSequenceCounter(spec)
+    ev, _ = run(c, seq((p1, hold_frames(spec, "one_leg")),
+                       (p2, hold_frames(spec, "foot_thigh")),
+                       (p3, hold_frames(spec, "hands_up") + 90)))
+    if len(reps(ev)) != 1:
+        fails.append(f"удержание 6+ секунд дало {len(reps(ev))} повторов вместо 1")
+
+    # 3. разобрали позу и приняли снова -> 2
+    c = server.PoseSequenceCounter(spec)
+    ev, _ = run(c, seq((p1, hold_frames(spec, "one_leg")),
+                       (p2, hold_frames(spec, "foot_thigh")),
+                       (p3, hold_frames(spec, "hands_up")),
+                       (floor, 12),
+                       (p1, hold_frames(spec, "one_leg")),
+                       (p2, hold_frames(spec, "foot_thigh")),
+                       (p3, hold_frames(spec, "hands_up"))))
+    if len(reps(ev)) != 2:
+        fails.append(f"два принятия: {len(reps(ev))}")
+
+    # 4. на двух ногах ничего не ловится
+    c = server.PoseSequenceCounter(spec)
+    ev, _ = run(c, seq((floor, 40)))
+    if reps(ev) or pose_events(ev):
+        fails.append("стоя на двух ногах поймал позы асаны")
+    return fails
+
+
+def test_metrics_geometry():
+    """Углы, базис и видимость — на синтетическом скелете, без модели."""
+    fails = []
+    lm = [[0.5, 0.5, 0.0, 0.99] for _ in range(33)]
+    lm[11] = [0.46, 0.30, 0.0, 0.99]
+    lm[12] = [0.54, 0.30, 0.0, 0.99]
+    lm[13] = [0.44, 0.42, 0.0, 0.99]
+    lm[14] = [0.56, 0.42, 0.0, 0.99]
+    lm[15] = [0.43, 0.53, 0.0, 0.99]
+    lm[16] = [0.57, 0.53, 0.0, 0.99]
+    lm[23] = [0.42, 0.50, 0.0, 0.99]
+    lm[24] = [0.58, 0.50, 0.0, 0.99]
+    lm[25] = [0.42, 0.65, 0.0, 0.99]
+    lm[26] = [0.58, 0.65, 0.0, 0.99]
+    lm[27] = [0.42, 0.80, 0.0, 0.99]
+    lm[28] = [0.58, 0.80, 0.0, 0.99]
+    lm[0] = [0.50, 0.22, 0.0, 0.99]
+
+    m = server.compute_metrics(lm, 600, 800)
+    if abs(m["knee"] - 180) > 1.5:
+        fails.append(f"прямая нога: knee={m['knee']}, ожидалось ~180")
+    if m["trunk"] > 1.0:
+        fails.append(f"вертикальный корпус: trunk={m['trunk']}, ожидалось ~0")
+    if m["basis"] != "hip_line":
+        fails.append(f"фронтальный вид: basis={m['basis']}")
+    if m["vis_head"] < 0.9 or m["vis_knees"] < 0.9:
+        fails.append("видимость головы/коленей не посчитана")
+    return fails
+
+
+def test_pose_matching():
+    """Разбор условий поз: min/max по метрикам, отсутствующая метрика не проходит."""
+    fails = []
+    pose = {"when": {"knee_min": 160, "trunk_max": 25}}
+    cases = [
+        ({"knee": 170, "trunk": 10}, True, "внутри обоих условий"),
+        ({"knee": 150, "trunk": 10}, False, "колено ниже порога"),
+        ({"knee": 170, "trunk": 40}, False, "корпус выше порога"),
+        ({"knee": 160, "trunk": 25}, True, "ровно на порогах"),
+        ({"trunk": 10}, False, "нет метрики knee"),
+        ({}, False, "нет метрик"),
+    ]
+    for metrics, expect, name in cases:
+        got = server.PoseSequenceCounter.pose_matches(pose, metrics)
+        if got != expect:
+            fails.append(f"{name}: {got}, ожидалось {expect}")
+    # пустые условия = поза выполняется всегда (например, «финальная стойка»)
+    if not server.PoseSequenceCounter.pose_matches({"when": {}}, {}):
+        fails.append("пустые условия должны совпадать всегда")
+    return fails
+
+
+def test_recognition_gate():
+    """Распознавание: набор обязательных групп точек берётся из спецификации упражнения."""
+    fails = []
+    base = {"vis_head": 0.99, "vis_knees": 0.99, "vis_hips": 0.99, "vis_ankles": 0.99}
+
+    def case(metrics, required, expect, name):
+        parts, recognized = server.recognition_state(metrics, required)
+        if recognized != expect:
+            fails.append(f"{name}: recognized={recognized}, ожидалось {expect}")
+        return parts
+
+    # по умолчанию — голова и колени
+    case(base, server.DEFAULT_RECOGNITION, True, "всё видно")
+    case({**base, "vis_knees": 0.20}, server.DEFAULT_RECOGNITION, False, "не видно коленей")
+    case({**base, "vis_head": 0.10}, server.DEFAULT_RECOGNITION, False, "не видно головы")
+    case({**base, "vis_head": 0.10, "vis_knees": 0.10}, server.DEFAULT_RECOGNITION, False,
+         "не видно ни головы, ни коленей")
+    case({**base, "vis_head": 0.51, "vis_knees": 0.51}, server.DEFAULT_RECOGNITION, True, "на пороге")
+    case({**base, "vis_head": 0.49}, server.DEFAULT_RECOGNITION, False, "голова чуть ниже порога")
+
+    # упражнение может требовать таз вместо коленей (позы с закрытыми коленями)
+    side = {**base, "vis_knees": 0.23}
+    case(side, ("head", "hips"), True, "side-поза: голова+таз достаточно")
+    case({**side, "vis_hips": 0.2}, ("head", "hips"), False, "side-поза: не видно таза")
+
+    parts = server.recognition_state(base, ("head", "hips"))[0]
+    if set(parts) != set(server.RECOGNITION_PARTS):
+        fails.append(f"parts содержит {sorted(parts)}")
+
+    # вид сбоку: достаточно одного колена (дальнее закрыто корпусом)
+    side_view = {**base, "vis_knees": 0.20, "vis_knee": 0.95}
+    case(side_view, ("head", "knee"), True, "сбоку: одно колено видно — хватает")
+    case({**side_view, "vis_knee": 0.10}, ("head", "knee"), False, "сбоку: не видно ни одного колена")
+    case(side_view, ("head", "knees"), False, "фронтально: одного колена мало")
+
+    # упражнения вида сбоку требуют одно колено, фронтальные — оба
+    for ex in SPECS.values():
+        required = list(ex.get("recognition") or ["head", "knees"])
+        if ex.get("requires_basis") == "image" and "hips" not in required:
+            if "knee" not in required:
+                fails.append(f"{ex['id']}: вид сбоку, но требуются оба колена")
+        if ex.get("requires_basis") == "hip_line":
+            if "knee" in required:
+                fails.append(f"{ex['id']}: фронтально, но достаточно одного колена")
+
+    msg = server.missing_parts_message({"head": True, "knees": False, "hips": True, "ankles": True},
+                                      ("head", "knees"))
+    if "коленей" not in msg or "головы" in msg:
+        fails.append(f"сообщение про недостающую часть: {msg!r}")
+    msg2 = server.missing_parts_message({"head": False, "knees": False, "hips": True, "ankles": True},
+                                       ("head", "knees"))
+    if "головы и коленей" not in msg2:
+        fails.append(f"сообщение про две части: {msg2!r}")
+    return fails
+
+
+def test_norm_and_view_override():
+    """Нормализация: таз в начале координат, масштаб в торсах; ручной ракурс перебивает авто."""
+    fails = []
+    lm = [[0.5, 0.5, 0.0, 0.99] for _ in range(33)]
+    lm[0] = [0.50, 0.22, 0.0, 0.99]
+    lm[11] = [0.46, 0.30, 0.0, 0.99]
+    lm[12] = [0.54, 0.30, 0.0, 0.99]
+    lm[13] = [0.44, 0.42, 0.0, 0.99]
+    lm[14] = [0.56, 0.42, 0.0, 0.99]
+    lm[15] = [0.43, 0.53, 0.0, 0.99]
+    lm[16] = [0.57, 0.53, 0.0, 0.99]
+    lm[23] = [0.42, 0.50, 0.0, 0.99]
+    lm[24] = [0.58, 0.50, 0.0, 0.99]
+    lm[25] = [0.42, 0.65, 0.0, 0.99]
+    lm[26] = [0.58, 0.65, 0.0, 0.99]
+    lm[27] = [0.42, 0.80, 0.0, 0.99]
+    lm[28] = [0.58, 0.80, 0.0, 0.99]
+
+    m = server.compute_metrics(lm, 600, 800)
+    if "norm" not in m or len(m["norm"]) != 33:
+        fails.append("нет нормализованных точек")
+    else:
+        hx = (m["norm"][23][0] + m["norm"][24][0]) / 2
+        hy = (m["norm"][23][1] + m["norm"][24][1]) / 2
+        if abs(hx) > 0.02 or abs(hy) > 0.02:
+            fails.append(f"центр таза не в нуле: ({hx:.3f}, {hy:.3f})")
+        if m["norm"][0][1] <= 0:
+            fails.append("нос не над тазом")
+        sho_y = (m["norm"][11][1] + m["norm"][12][1]) / 2
+        if abs(sho_y - 1.0) > 0.05:
+            fails.append(f"плечи не на высоте 1 торса: {sho_y:.3f}")
+
+    if server.compute_metrics(lm, 600, 800, "side")["basis"] != "image":
+        fails.append("принудительный 'сбоку' не применился")
+    if server.compute_metrics(lm, 600, 800, "front")["basis"] != "hip_line":
+        fails.append("принудительный 'фронтально' не применился")
+    if m["basis"] != "hip_line":
+        fails.append(f"авто на фронтальном скелете дал basis={m['basis']}")
+    return fails
+
+
+def test_smoothing():
+    """One-Euro: режет дрожание угла, но не создаёт заметного отставания.
+
+    Проверяем на реалистичном сигнале: присед 180° -> 90° -> 180° за 2.4 с (15 fps)
+    с шумом ±3°, как у настоящей оценки позы.
+    """
+    import random
+    import statistics as st
+    fails = []
+    random.seed(11)
+    n = 36                                   # 2.4 с на 15 fps
+    truth = []
+    for i in range(n):
+        u = i / (n - 1)
+        truth.append(180 - 90 * (u / 0.5) if u <= 0.5 else 90 + 90 * ((u - 0.5) / 0.5))
+    noisy = [t + random.uniform(-3, 3) for t in truth]
+
+    f = server.OneEuro()
+    filt = [f(x, 1 / 15) for x in noisy]
+
+    def jitter(sig):                          # разброс второй разности = «дёрганье»
+        d2 = [sig[i + 2] - 2 * sig[i + 1] + sig[i] for i in range(len(sig) - 2)]
+        return st.pstdev(d2)
+
+    j_in, j_out = jitter(noisy), jitter(filt)
+    if j_out > j_in * 0.65:
+        fails.append(f"сглаживание слабое: дёрганье {j_in:.2f} -> {j_out:.2f}")
+
+    lag = max(abs(tr - fi) for tr, fi in zip(truth[3:], filt[3:]))
+    if lag > 10:
+        fails.append(f"фильтр отстаёт на {lag:.1f}° (присед 90° за 1.2 с)")
+
+    # за границами сигнала: NaN/переполнений нет
+    f2 = server.OneEuro()
+    for dt in (0.0, 0.001, 0.5, 1.0):
+        v = f2(100.0, dt)
+        if v != v:
+            fails.append(f"NaN при dt={dt}")
+    # монотонность по времени: повторный прогон не даёт скачков на первом кадре
+    f3 = server.OneEuro()
+    if abs(f3(150.0, 1 / 15) - 150.0) > 1e-9:
+        fails.append("первый кадр должен проходить без задержки")
+
+    fails_note = []
+    if 0:
+        fails_note.append(f"дёрганье {j_in:.2f} -> {j_out:.2f}, отставание {lag:.1f}°")
+    return fails
+
+
+def test_angles_3d():
+    """3D-углы из world-landmarks считаются в метрах, без проекции."""
+    fails = []
+    world = [[0.0, 0.0, 0.0] for _ in range(33)]
+    # бедро 0.45 вниз, голень под углом: ожидаемый угол в колене ~135°
+    world[23] = [0.0, 0.0, 0.0]      # L hip
+    world[25] = [0.0, -0.45, 0.0]    # L knee
+    world[27] = [0.30, -0.75, 0.0]   # L ankle
+    world[11] = [0.0, 0.45, 0.0]     # L shoulder
+    world[24] = [0.20, 0.0, 0.0]
+    world[26] = [0.20, -0.45, 0.0]
+    world[28] = [0.20, -0.90, 0.0]
+    world[12] = [0.20, 0.45, 0.0]
+    world[13] = [0.0, 0.20, 0.0]
+    world[15] = [0.0, -0.05, 0.0]
+    world[14] = [0.2, 0.20, 0.0]
+    world[16] = [0.2, -0.05, 0.0]
+
+    m = server.compute_3d_angles(world)
+    if not m:
+        return ["3D-углы не посчитаны"]
+    if abs(m["knee3d_l"] - 135.0) > 1.5:
+        fails.append(f"knee3d_l={m['knee3d_l']}, ожидалось ~135")
+    if abs(m["knee3d_r"] - 180.0) > 1.5:
+        fails.append(f"knee3d_r={m['knee3d_r']}, ожидалось ~180 (прямая нога)")
+    if not (0 <= m["trunk3d"] <= 90):
+        fails.append(f"trunk3d вне диапазона: {m['trunk3d']}")
+    if server.compute_3d_angles(None) is not None:
+        fails.append("compute_3d_angles(None) должен возвращать None")
+    if server.compute_3d_angles([[0, 0, 0]] * 5) is not None:
+        fails.append("короткий список должен давать None")
+    return fails
+
+
+def test_pipeline_with_noise():
+    """Связка «метрики -> сглаживание -> ловля поз» на зашумлённом сигнале."""
+    import random
+    fails = []
+    spec = SPECS["squat"]
+    holds = {p["id"]: p["hold_ms"] for p in spec["poses"]}
+
+    def run_pipeline(truth, noise, seed=5):
+        random.seed(seed)
+        fk, ft = server.OneEuro(), server.OneEuro()
+        c = server.PoseSequenceCounter(spec)
+        events, t = [], 0
+        for knee, trunk in truth:
+            t += DT
+            m = {"knee": fk(knee + random.uniform(-noise, noise), 1 / 15),
+                 "trunk": ft(trunk + random.uniform(-noise, noise), 1 / 15)}
+            ev, _ = c.update(t, m)
+            events += ev
+        return events
+
+    def profile(top, bottom, top_pause, bottom_pause, ramp=8):
+        out = [(top, 6.0)] * top_pause
+        for i in range(1, ramp + 1):
+            u = i / ramp
+            out.append((top + (bottom - top) * u, 6.0 + 22.0 * u))
+        out += [(bottom, 28.0)] * bottom_pause
+        for i in range(1, ramp + 1):
+            u = i / ramp
+            out.append((bottom + (top - bottom) * u, 28.0 - 22.0 * u))
+        out += [(top, 6.0)] * top_pause
+        return out
+
+    top_pause = int(math.ceil(max(holds["stand"], holds["stand2"]) / DT)) + 4
+    bottom_pause = int(math.ceil(holds["deep"] / DT)) + 4
+
+    # 3 глубоких повтора с шумом ±3°
+    truth = profile(178, 92, top_pause, bottom_pause) * 3
+    ev = run_pipeline(truth, 3.0)
+    if len(reps(ev)) != 3:
+        fails.append(f"3 повтора под шумом: получено {len(reps(ev))}")
+
+    # стоим на месте: ни одного
+    ev = run_pipeline([(178.0, 6.0)] * 120, 4.0, seed=9)
+    if reps(ev):
+        fails.append(f"дрожание в стойке дало {len(reps(ev))} ложных повторов")
+
+    # мелкие приседания (178 -> 150) не засчитываются
+    ev = run_pipeline(profile(178, 150, top_pause, bottom_pause) * 2, 3.0, seed=13)
+    if reps(ev):
+        fails.append(f"мелкие приседания засчитаны как повторы ({len(reps(ev))})")
+    return fails
+
+
+def test_storage():
+    """SQLite-журнал кадров: схема, запись, чтение, ориентация, формат времени."""
+    import datetime
+    fails = []
+    store = storage.Storage(":memory:")
+    if not store.enabled:
+        return [f"база не поднялась: {store.last_error}"]
+
+    ex_uuid = storage.exercise_uuid("squat")
+    if ex_uuid != storage.exercise_uuid("squat"):
+        fails.append("uuid упражнения не стабилен")
+    if len(storage.exercise_uuid("tree")) != 36:
+        fails.append("uuid упражнения не похож на uuid")
+
+    dots = {
+        "keypoints": "mp33", "basis": "image",
+        "origin_px": [612.0, 401.5], "scale_px": 118.4,
+        "points": [[0.1, 0.2, 0.99]] * 33,
+    }
+    first = store.add_shot(exercise_id=ex_uuid, training_id="11111111-1111-1111-1111-111111111111",
+                           has_fullbody=True, orientation="side", dots=dots)
+    second = store.add_shot(exercise_id=storage.exercise_uuid("tree"),
+                            training_id="11111111-1111-1111-1111-111111111111",
+                            has_fullbody=False, orientation="unknown", dots=None)
+    if not first or not second:
+        fails.append("вставка не вернула id")
+
+    stats = store.stats()
+    if stats["shots"] != 2:
+        fails.append(f"кадров {stats['shots']}, ожидалось 2")
+    if stats["trainings"] != 1 or stats["exercises"] != 2:
+        fails.append(f"trainings={stats['trainings']} exercises={stats['exercises']}")
+    if stats["fullbody"] != 1:
+        fails.append(f"fullbody={stats['fullbody']}, ожидалось 1")
+
+    rows = store.recent(5)
+    if len(rows) != 2:
+        fails.append(f"recent вернул {len(rows)} строк")
+    if rows[0]["dots"] is not None:
+        fails.append(f"кадр без человека должен писаться с dots=null, а не {rows[0]['dots']!r}")
+    if len(rows[1]["dots"]["points"]) != 33:
+        fails.append("точки не восстановились из JSON")
+    if rows[1]["has_fullbody"] != 1 or rows[1]["orientation"] != "side":
+        fails.append("поля кадра записались неверно")
+
+    dt = datetime.datetime.fromisoformat(rows[1]["created_at"])
+    if dt.tzinfo is None:
+        fails.append(f"created_at без часового пояса: {rows[1]['created_at']}")
+
+    if store.recent(5, training_id="нет-такой") != []:
+        fails.append("фильтр по training_id не работает")
+
+    # ориентация по ширине таза
+    cases = [(0.62, "frontal"), (0.45, "frontal"), (0.40, "angled"), (0.30, "angled"),
+             (0.22, "side"), (0.0, "unknown"), (None, "unknown")]
+    for ratio, expect in cases:
+        got = storage.orientation_from_ratio(ratio)
+        if got != expect:
+            fails.append(f"orientation_from_ratio({ratio}) = {got}, ожидалось {expect}")
+
+    if store.clear() != 2:
+        fails.append("clear не удалил строки")
+    if store.stats()["shots"] != 0:
+        fails.append("после clear остались строки")
+
+    store.close()
+    return fails
+
+
+def _metrics_keys():
+    """Реальный набор метрик: прогоняем синтетический скелет через compute_metrics.
+
+    Так линт не пропустит условие на метрику, которой на самом деле нет.
+    """
+    lm = [[0.5, 0.4, 0.0, 0.99] for _ in range(33)]
+    lm[11], lm[12] = [0.46, 0.30, 0.0, 0.99], [0.54, 0.30, 0.0, 0.99]
+    lm[13], lm[14] = [0.44, 0.42, 0.0, 0.99], [0.56, 0.42, 0.0, 0.99]
+    lm[15], lm[16] = [0.43, 0.53, 0.0, 0.99], [0.57, 0.53, 0.0, 0.99]
+    lm[23], lm[24] = [0.42, 0.50, 0.0, 0.99], [0.58, 0.50, 0.0, 0.99]
+    lm[25], lm[26] = [0.42, 0.65, 0.0, 0.99], [0.58, 0.65, 0.0, 0.99]
+    lm[27], lm[28] = [0.42, 0.80, 0.0, 0.99], [0.58, 0.80, 0.0, 0.99]
+    return set(server.compute_metrics(lm, 600, 800).keys())
+
+
+ALL_METRICS = _metrics_keys()
+
+
+def test_exercise_specs():
+    """Линт контента: каждая спека упражнения заполнена корректно и рисуема."""
+    fails = []
+    figures = json.loads((server.APP_DIR / "static" / "figures.json").read_text("utf-8"))["figures"]
+    uuids = set()
+
+    for ex in SPECS.values():
+        name = ex["id"]
+        for field in ("uuid", "name", "kind", "view", "view_hint", "requires_basis", "poses"):
+            if field not in ex:
+                fails.append(f"{name}: нет поля {field}")
+        if ex.get("uuid") in uuids:
+            fails.append(f"{name}: uuid не уникален")
+        uuids.add(ex.get("uuid"))
+
+        poses = ex.get("poses") or []
+        if len(poses) != 3 and name != "burpee":
+            fails.append(f"{name}: {len(poses)} поз, ожидалось 3")
+        if name == "burpee" and len(poses) != 5:
+            fails.append(f"burpee: {len(poses)} поз, ожидалось 5")
+
+        for pose in poses:
+            pid = pose.get("id")
+            if not pose.get("hold_ms"):
+                fails.append(f"{name}/{pid}: не задано hold_ms")
+            elif not (200 <= pose["hold_ms"] <= 5000):
+                fails.append(f"{name}/{pid}: hold_ms={pose['hold_ms']} вне 0.2–5 с")
+            if not pose.get("when"):
+                fails.append(f"{name}/{pid}: пустые условия")
+            for key, value in (pose.get("when") or {}).items():
+                if not (key.endswith("_min") or key.endswith("_max")):
+                    fails.append(f"{name}/{pid}: условие {key} без _min/_max")
+                metric = key.rsplit("_", 1)[0]
+                if metric not in ALL_METRICS:
+                    fails.append(f"{name}/{pid}: метрики {metric} нет")
+                if not isinstance(value, (int, float)):
+                    fails.append(f"{name}/{pid}: порог {key} не число")
+            if pose.get("figure") not in figures:
+                fails.append(f"{name}/{pid}: нет иллюстрации {pose.get('figure')}")
+
+        # условия должны усиливаться: последняя поза не слабее первой
+        first = poses[0].get("when") or {}
+        last = poses[-1].get("when") or {}
+        for key, value in first.items():
+            if key in last:
+                if key.endswith("_max") and last[key] > value:
+                    fails.append(f"{name}: последняя поза слабее первой по {key}")
+                if key.endswith("_min") and last[key] < value:
+                    fails.append(f"{name}: последняя поза слабее первой по {key}")
+
+        if ex.get("recognition"):
+            for part in ex["recognition"]:
+                if part not in server.RECOGNITION_PARTS:
+                    fails.append(f"{name}: неизвестная часть recognition={part}")
+    return fails
+
+
+def test_match_grace():
+    """Допуск на дребезг: одиночный сбой метрики не обнуляет удержание."""
+    fails = []
+    spec = dict(SPECS["sukhasana"])
+    spec["poses"] = [dict(p) for p in spec["poses"]]
+    spec["poses"][0]["hold_ms"] = 1000
+    spec["match_grace_ms"] = 300
+    good = {"hip_height": 0.4, "trunk": 2, "elbow": 160, "wrist_span": 1.4, "knee": 30}
+    # «плохие» метрики — человек встал: таз высоко, первая поза больше не выполняется
+    bad = {"hip_height": 1.8, "trunk": 2, "elbow": 160, "wrist_span": 1.4, "knee": 30}
+
+    # держим позу, но на 600 мс метрика моргнула один кадр — удержание не сбрасывается
+    c = server.PoseSequenceCounter(spec)
+    t, progress = 0, []
+    for i in range(18):
+        t += DT
+        m = bad if i == 9 else good
+        _, st = c.update(t, m)
+        progress.append(st["sequence"]["progress"][0])
+    if not any(p > 0 for p in progress[10:]):
+        fails.append("после одиночного сбоя прогресс обнулился")
+    if c.step != 1:
+        fails.append(f"поза не поймана после сбоя (step={c.step})")
+
+    # сбой дольше допуска — прогресс сгорает
+    c = server.PoseSequenceCounter(spec)
+    t = 0
+    for i in range(10):
+        t += DT
+        c.update(t, good)
+    held = c.progress[0]
+    for i in range(8):                    # ~530 мс плохих метрик > 300 мс допуска
+        t += DT
+        _, st = c.update(t, bad)
+    if st["sequence"]["progress"][0] != 0:
+        fails.append(f"долгий сбой не сбросил прогресс: {st['sequence']['progress'][0]}")
+    if not (held > 0):
+        fails.append("до сбоя прогресс не накопился")
+    return fails
+
+
+def test_arm_raise():
+    """Подъём рук через стороны: вниз -> в стороны -> вверх = повтор."""
+    spec = SPECS["arm_raise"]
+    fails = []
+
+    down = {"hands_overhead": -1.5, "wrist_span": 0.5}
+    side = {"hands_overhead": -0.35, "wrist_span": 2.2}
+    up = {"hands_overhead": 0.6, "wrist_span": 0.6}
+    mid = {"hands_overhead": -0.75, "wrist_span": 1.1}      # 45°, переходное положение
+
+    # положения различаются: каждое ловит ровно одну позу
+    for pose, yes, no, name in (
+        (spec["poses"][0], down, side, "внизу не путается с «в стороны»"),
+        (spec["poses"][1], side, up, "«в стороны» не путается с «вверх»"),
+        (spec["poses"][2], up, down, "«вверх» не путается с «внизу»"),
+    ):
+        if not server.PoseSequenceCounter.pose_matches(pose, yes):
+            fails.append(f"{name}: своё положение не ловится")
+        if server.PoseSequenceCounter.pose_matches(pose, no):
+            fails.append(f"{name}: чужое положение ловится")
+    for pose in spec["poses"]:
+        if server.PoseSequenceCounter.pose_matches(pose, mid):
+            fails.append(f"переходное положение 45° ловится позой «{pose['name']}»")
+
+    # полный цикл
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((down, 12), (side, 6), (up, 14)))
+    if len(reps(ev)) != 1:
+        fails.append(f"полный цикл: {len(reps(ev))} вместо 1")
+    if [e["index"] for e in pose_events(ev)] != [0, 1, 2]:
+        fails.append("позы пойманы не по порядку")
+
+    # два повтора подряд
+    c = server.PoseSequenceCounter(spec)
+    ev, _ = run(c, seq((down, 12), (side, 6), (up, 14), (down, 12), (side, 6), (up, 14)))
+    if len(reps(ev)) != 2:
+        fails.append(f"два повтора: {len(reps(ev))}")
+
+    # поднял руки без разведения в стороны и вернулся вниз -> недоделанный повтор
+    c = server.PoseSequenceCounter(spec)
+    ev, st = run(c, seq((down, 12), (up, 14), (down, 12)))
+    if reps(ev):
+        fails.append("подъём рук без разведения засчитан как повтор")
+    if st["partials"] != 1:
+        fails.append(f"partials={st['partials']}, ожидалось 1")
+    if "partial" not in warns(ev):
+        fails.append("нет подсказки о пропущенной позе")
+    return fails
+
+
+def test_alignment_score():
+    """Круговой индикатор: 0…100 насколько скелет соответствует эталонной позе."""
+    fails = []
+    C = server.PoseSequenceCounter
+    spec = SPECS["squat"]
+    deep = spec["poses"][1]                      # «Присед»: колено ≤ 100
+
+    # на самой границе порога — 50, глубоко внутри — 100, снаружи — 0
+    cases = [(120, 0), (110, 10), (100, 50), (95, 70), (90, 90), (80, 100), (70, 100)]
+    for knee, expect in cases:
+        got = C.alignment({"knee": knee}, deep)
+        if got is None or abs(got - expect) > 2:
+            fails.append(f"колено {knee}: alignment={got}, ожидалось ~{expect}")
+
+    # несколько условий усредняются
+    tree_hands = SPECS["tree"]["poses"][2]
+    metrics = {"foot_lift": 0.8, "foot_reach": 0.3, "hands_overhead": 0.6, "wrist_span": 0.17}
+    got = C.alignment(metrics, tree_hands)
+    if got != 100:
+        fails.append(f"идеальная поза дерева дала {got}, ожидалось 100")
+    bad = {"foot_lift": 0.1, "foot_reach": 0.9, "hands_overhead": -0.5, "wrist_span": 1.2}
+    got_bad = C.alignment(bad, tree_hands)
+    if got_bad is None or got_bad > 20:
+        fails.append(f"плохая поза дала {got_bad}, ожидалось близко к 0")
+
+    # нет метрик / нет условий — не выдумываем число
+    if C.alignment(None, deep) is not None:
+        fails.append("без метрик alignment должен быть None")
+    if C.alignment({"knee": 90}, {"when": {}}) is not None:
+        fails.append("без условий alignment должен быть None")
+
+    # в состоянии: асана принята -> 100, без человека -> None
+    c = C(SPECS["tree"])
+    c.status = "done"
+    if c.state({}, None)["alignment"] != 100:
+        fails.append("после принятия асаны alignment должен быть 100")
+    if C(SPECS["squat"]).state(None, None)["alignment"] is not None:
+        fails.append("без метрик в состоянии alignment должен быть None")
+
+    # счётчик отдаёт alignment вместе с остальным состоянием
+    c = C(SPECS["squat"])
+    ev, st = run(c, seq((DEEP, 4)))
+    if st["alignment"] is None:
+        fails.append("alignment не попал в состояние счётчика")
+    return fails
+
+
+def test_target_and_hints():
+    """Эталонный скелет позы и голосовые подсказки по расхождению."""
+    fails = []
+
+    # 1. эталон строится и стоит там, где ожидается
+    t = server.figure_target("stand")
+    if not t or len(t) != len(server.TARGET_JOINTS):
+        return ["эталон stand не построен"]
+    if abs(t[1][1] - 1.0) > 0.05:
+        fails.append(f"плечи эталона на высоте {t[1][1]}, ожидалось 1.0 торса")
+    if not (1.2 <= t[0][1] <= 1.45):
+        fails.append(f"голова эталона на {t[0][1]}, ожидалось ~1.3 торса")
+    if not (-2.0 <= t[11][1] <= -1.8):
+        fails.append(f"стопы эталона на {t[11][1]}, ожидалось ~-1.9 торса")
+    if abs(t[7][1]) > 0.01 or abs(t[8][1]) > 0.01:
+        fails.append("таз эталона должен быть в нуле по высоте")
+
+    # 2. для всех фигур из exercises.json эталон существует
+    for ex in SPECS.values():
+        for pose in ex["poses"]:
+            if not server.figure_target(pose.get("figure")):
+                fails.append(f"{ex['id']}/{pose['id']}: нет эталона для {pose.get('figure')}")
+
+    # 3. сравнение находит промах и правильно называет точку
+    lm = [[0.5, 0.4, 0.0, 0.99] for _ in range(33)]
+    lm[11], lm[12] = [0.47, 0.30, 0.0, 0.99], [0.53, 0.30, 0.0, 0.99]
+    lm[13], lm[14] = [0.45, 0.42, 0.0, 0.99], [0.55, 0.42, 0.0, 0.99]
+    lm[15], lm[16] = [0.44, 0.52, 0.0, 0.99], [0.56, 0.52, 0.0, 0.99]   # кисти низко
+    lm[23], lm[24] = [0.48, 0.50, 0.0, 0.99], [0.52, 0.50, 0.0, 0.99]
+    lm[25], lm[26] = [0.48, 0.65, 0.0, 0.99], [0.52, 0.65, 0.0, 0.99]
+    lm[27], lm[28] = [0.48, 0.80, 0.0, 0.99], [0.52, 0.80, 0.0, 0.99]
+    lm[0] = [0.50, 0.23, 0.0, 0.99]
+    m = server.compute_metrics(lm, 600, 800)
+    target, errors = server.compare_with_target(m, "arms_up")
+    if not target or not errors:
+        return fails + ["сравнение с эталоном не посчиталось"]
+    if len(errors) != len(server.TARGET_JOINTS):
+        fails.append(f"ошибок {len(errors)}, ожидалось {len(server.TARGET_JOINTS)}")
+    hint = server.build_hint(errors)
+    if not hint or "Поднимите" not in hint:
+        fails.append(f"для опущенных рук ожидалась команда поднять, получено {hint!r}")
+    if "запястья" not in hint:
+        fails.append(f"подсказка указывает не на запястье: {hint!r}")
+
+    # 4. тексты подсказок по направлениям
+    cases = [
+        ((5, 0.02, -0.5, 0.5), "Поднимите точку левого запястья выше"),
+        ((10, 0.02, 0.5, 0.5), "Опустите точку правого колена ниже"),
+        ((0, -0.5, 0.02, 0.5), "Сдвиньте голову правее"),
+        ((11, 0.4, 0.02, 0.4), "Сдвиньте точку левой стопы левее"),
+    ]
+    for errs, expect in cases:
+        got = server.build_hint([errs])
+        if got != expect:
+            fails.append(f"{errs}: получено {got!r}, ожидалось {expect!r}")
+    if server.build_hint([(5, 0.01, 0.01, 0.05)]) is not None:
+        fails.append("при малом расхождении подсказки быть не должно")
+    if server.build_hint([(0, 0.3, 0.01, 0.3)]) is not None:
+        fails.append("небольшой промах головы не должен давать подсказку")
+    mixed = server.build_hint([(0, 0.3, 0.01, 0.3), (9, 0.02, 0.4, 0.4)])
+    if mixed != "Опустите точку левого колена ниже":
+        fails.append(f"при промахе головы и колена ждали колено, получено {mixed!r}")
+
+    # 5. подсказка приходит, если поза не закрашивается 3 секунды
+    spec = SPECS["arm_raise"]
+    c = server.PoseSequenceCounter(spec)
+    still = {"hands_overhead": -1.5, "wrist_span": 0.5, "norm": m["norm"], "trunk": 2,
+             "knee": 175, "hip_height": 1.85, "foot_lift": 0.0, "foot_reach": 0.3,
+             "elbow": 175, "hip_l": 175, "hip_r": 175, "hip_ratio": 0.6}
+    events = []
+    t = 0
+    for _ in range(int(6.5 / (DT / 1000))):        # 6.5 секунды стоим в первой позе
+        t += DT
+        ev, _ = c.update(t, still)
+        events += ev
+    hints = [e for e in events if e["type"] == "hint"]
+    if not hints:
+        fails.append("за 3+ секунды без прогресса не пришло ни одной голосовой подсказки")
+    elif not hints[0]["msg"].startswith(("Поднимите", "Опустите", "Сдвиньте")):
+        fails.append(f"странный текст подсказки: {hints[0]['msg']!r}")
+    return fails
+
+
+def main():
+    tests = [
+        ("геометрия метрик", test_metrics_geometry),
+        ("распознавание: голова + колени", test_recognition_gate),
+        ("нормализация и ручной ракурс", test_norm_and_view_override),
+        ("позы: разбор условий", test_pose_matching),
+        ("приседания: 3 позы", test_pose_sequence_squat),
+        ("берпи: 5 поз", test_pose_sequence_burpee),
+        ("подъём рук через стороны", test_arm_raise),
+        ("поза дерева: 3 позы + удержание", test_pose_sequence_tree),
+        ("сглаживание One-Euro", test_smoothing),
+        ("3D-углы", test_angles_3d),
+        ("связка со сглаживанием", test_pipeline_with_noise),
+        ("точность позы (alignment)", test_alignment_score),
+        ("эталон позы и подсказки", test_target_and_hints),
+        ("база кадров SQLite", test_storage),
+        ("спецификации упражнений", test_exercise_specs),
+        ("допуск на дребезг", test_match_grace),
+    ]
+    total_fails = []
+    for name, fn in tests:
+        fails = fn()
+        status = "OK" if not fails else "ОШИБКИ"
+        print(f"[{status}] {name}")
+        for f in fails:
+            print(f"    - {f}")
+        total_fails += fails
+    print()
+    if total_fails:
+        print(f"провалено проверок: {len(total_fails)}")
+        return 1
+    print("все проверки алгоритмов пройдены")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fitaura · демо</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <section class="left">
+    <div class="stage" id="stage">
+      <div class="media" id="media">
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="overlay"></canvas>
+      </div>
+
+      <div class="start-overlay" id="startOverlay">
+        <span class="so-caption" id="startCaption">камера выключена</span>
+        <button id="startBtn" class="primary big">Включить камеру</button>
+        <span class="so-note">браузер спросит разрешение на доступ к камере</span>
+      </div>
+
+      <div class="plate" id="plate" data-state="no">
+        <span class="plate-label">тело распознано</span>
+        <b class="plate-value" id="plateValue">НЕТ</b>
+        <span class="plate-sub" id="plateSub">голова — · колени —</span>
+      </div>
+
+      <div class="badge" id="badge">—</div>
+
+      <div class="counter-wrap">
+        <div class="counter" id="counter">0</div>
+        <div class="unit" id="unit">повторов</div>
+      </div>
+
+      <div class="align" id="align" data-level="off">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="align-bg" cx="50" cy="50" r="42"/>
+          <circle class="align-arc" id="alignArc" cx="50" cy="50" r="42"/>
+        </svg>
+        <div class="align-text">
+          <b id="alignVal">—</b>
+          <span>точность</span>
+        </div>
+      </div>
+
+      <div class="stage-hint" id="stageHint"></div>
+    </div>
+
+    <div class="poses-wrap">
+      <div class="poses" id="poses"></div>
+    </div>
+
+    <div class="controls">
+      <button id="stopBtn" disabled>Стоп</button>
+      <button id="resetBtn" disabled>Сброс счёта</button>
+
+      <div class="seg" id="viewSeg" title="ракурс распознавания">
+        <button data-view="auto" class="on">авто</button>
+        <button data-view="side">сбоку</button>
+        <button data-view="front">фронтально</button>
+      </div>
+
+      <label class="switch"><input type="checkbox" id="mirror"> зеркало</label>
+      <label class="switch"><input type="checkbox" id="sound" checked> звук</label>
+      <button id="soundTestBtn" class="ghost">тест звука</button>
+    </div>
+
+  </section>
+
+  <aside class="right">
+    <h2>Упражнение</h2>
+    <select id="exerciseSelect" class="select"></select>
+    <p class="viewhint" id="viewhint">выберите упражнение</p>
+
+    <h2>Проверка распознавания</h2>
+    <dl class="grid" id="check">
+      <dt>сервер</dt><dd id="c-server">…</dd>
+      <dt>модель</dt><dd id="c-model">…</dd>
+      <dt>база кадров</dt><dd id="c-db">—</dd>
+      <dt>камера</dt><dd id="c-camera">—</dd>
+      <dt>кадров / отправка</dt><dd id="c-frames">0 / — fps</dd>
+      <dt>инференс</dt><dd id="c-infer">—</dd>
+      <dt>скелет найден</dt><dd id="c-person">—</dd>
+      <dt>голова</dt><dd id="c-head">—</dd>
+      <dt>колени</dt><dd id="c-knees">—</dd>
+      <dt>таз</dt><dd id="c-hips">—</dd>
+      <dt>ракурс</dt><dd id="c-view">—</dd>
+      <dt>звук</dt><dd id="c-sound">—</dd>
+    </dl>
+
+    <h2>Метрики</h2>
+    <dl class="grid" id="metrics">
+      <dt>угол колена</dt><dd id="m-knee">—</dd>
+      <dt>наклон корпуса</dt><dd id="m-trunk">—</dd>
+      <dt>фаза</dt><dd id="m-phase">—</dd>
+      <dt>темп</dt><dd id="m-tempo">—</dd>
+    </dl>
+
+  </aside>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

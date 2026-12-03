@@ -1,0 +1,61 @@
+# Синтетическая сессия fitaura.skeleton/v1 — сгенерирована generate_example.py.
+# Не данные реального человека; пригодна только для отладки парсеров и алгоритмов.
+schema: fitaura.skeleton/v1
+session_id: 2026-12-02T18-40-12Z_squat
+created_at: 2026-12-02T18:40:12Z
+app: { name: fitaura, version: 0.1.0 }
+encoding: jsonl
+
+capture:
+  device: synthetic
+  resolution: [640, 640]
+  capture_fps: 30
+  infer_fps: 30
+  record_fps: 15
+  mirrored: false
+  view: lateral
+  distance_m: 2.8
+  lighting: { lux_est: 300, backlight: false }
+
+pose:
+  model: synthetic_ik
+  model_version: "1"
+  keypoints: mp33
+  min_confidence: 0.5
+  smoothing: none
+  smoothing_params: {}
+
+normalization:
+  version: 1
+  basis: image
+  origin: hip_center
+  scale_mode: calibrated
+  scale_value: 118.4
+  rotate: none
+  units: torso
+  ratio_check: { torso_over_femur: 1.0, torso_over_shin: 1.18, tolerance: 0.2 }
+  store_raw: false
+
+person:
+  profile_id: prf_synthetic
+  height_cm: 178
+  calibration: { t_pose_ok: true, a_pose_ok: true, mean_kp_conf: 0.91 }
+
+workout:
+  plan_id: beginner-full-body-1
+  exercise: { spec_id: squat_bodyweight, spec_version: 3 }
+  target: { kind: reps, value: 12, sets: 3 }
+
+result:
+  # кэш; обязан пересчитываться из frames
+  reps: 1
+  valid_reps: 1
+  partials: 0
+  rom_ratio: 0.459
+  min_knee_deg: 97.3
+  mean_tempo_ms: 1466
+  violations: []
+
+frames: 2026-12-02T18-40-12Z_squat.frames.jsonl
+frames_count: 22
+frames_sha256: 65028e32c86e7c0c635c8e2ec90b227082077c225f8bd5ba141791520b9b3c28
