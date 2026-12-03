@@ -1045,6 +1045,45 @@ def test_components_split():
     return fails
 
 
+def test_hidden_without_skeleton():
+    """Точность, счётчик и инструкция не показываются, пока скелет не распознан.
+
+    Проверяем условия показа в компоненте видео: они должны зависеть от
+    `exercise.recognized`, а не только от того, что камера включена.
+    """
+    import re as _re
+    fails = []
+    stage = (server.STATIC_DIR / "vue" / "components" / "Stage.js").read_text("utf-8")
+
+    # кольцо точности
+    ring = _re.search(r'<!-- кольцо точности.*?<div v-if="([^"]+)"', stage, _re.S)
+    if not ring:
+        fails.append("не нашёл блок кольца точности")
+    elif "recognized" not in ring.group(1):
+        fails.append(f"кольцо точности показывается при {ring.group(1)}")
+
+    # инструкция/подсказка поверх видео
+    hint = _re.search(r'<!-- инструкция/подсказка.*?<div v-if="([^"]+)"', stage, _re.S)
+    if not hint:
+        fails.append("не нашёл блок инструкции")
+    elif "recognized" not in hint.group(1):
+        fails.append(f"инструкция показывается при {hint.group(1)}")
+
+    # счётчик повторов
+    counter = _re.search(r'v-if="([^"]*)"\s*\n\s*class="absolute right-6 bottom-4', stage)
+    if not counter:
+        fails.append("не нашёл блок счётчика повторов")
+    elif "recognized" not in counter.group(1):
+        fails.append(f"счётчик показывается при {counter.group(1)}")
+
+    # ни один из блоков не должен зависеть только от «камера включена»
+    for pattern, name in (("left-6 bottom-5 w-24 h-24", "кольцо"), ("right-6 bottom-4", "счётчик")):
+        m = _re.search(r'v-if="exercise\.running"\s*\n?[^>]*' + _re.escape(pattern), stage)
+        if m:
+            fails.append(f"{name} показывается просто при включённой камере")
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1353,6 +1392,7 @@ def main():
         ("рамка по краям видео", test_frame_css),
         ("силуэт эталонной позы", test_target_silhouette),
         ("экраны собраны из компонентов", test_components_split),
+        ("без скелета нет точности и подсказок", test_hidden_without_skeleton),
     ]
     total_fails = []
     for name, fn in tests:

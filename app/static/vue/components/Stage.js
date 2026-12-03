@@ -1,5 +1,10 @@
 /* Камера: видео, оверлей со скелетом и эталоном, рамка по краям,
-   кольцо точности и счётчик повторов. */
+   кольцо точности и счётчик повторов.
+
+   Точность, счётчик и инструкция показываются только когда скелет распознан
+   (`exercise.recognized` — видно требуемые упражнением части тела). Без человека
+   в кадре им нечего измерять, а подсказка «сведите ладони» поверх пустого кадра
+   только сбивает с толку. */
 import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useUiStore } from '../stores/ui.js';
@@ -124,8 +129,8 @@ export default defineComponent({
       <i class="w-2.5 h-2.5 rounded-sm bg-red-500"></i>Стоп
     </button>
 
-    <!-- кольцо точности -->
-    <div v-if="exercise.running" class="absolute left-6 bottom-5 w-24 h-24 drop-shadow-lg">
+    <!-- кольцо точности: без распознанного скелета точность показывать не от чего -->
+    <div v-if="exercise.recognized" class="absolute left-6 bottom-5 w-24 h-24 drop-shadow-lg">
       <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90">
         <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="9"/>
         <circle cx="50" cy="50" r="42" fill="none" :stroke="ringColor()" stroke-width="9"
@@ -151,8 +156,8 @@ export default defineComponent({
       </div>
     </div>
 
-    <!-- инструкция/подсказка поверх видео -->
-    <div v-if="exercise.running && (ui.hintActive() ? ui.hintText : exercise.currentHint)"
+    <!-- инструкция/подсказка поверх видео: молчим, пока не видно скелета -->
+    <div v-if="exercise.recognized && (ui.hintActive() ? ui.hintText : exercise.currentHint)"
          class="absolute left-6 right-6 bottom-28 px-3.5 py-2 rounded-xl text-[15px] font-semibold
                 text-sky-100 bg-slate-950/85 border border-sky-400/40 backdrop-blur">
       {{ ui.hintActive() ? ui.hintText : exercise.currentHint }}
