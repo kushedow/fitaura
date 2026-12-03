@@ -186,6 +186,10 @@ def compute_metrics(lms, width, height, view_override="auto"):
         "vis_knee": round(max(vis[L_KNE], vis[R_KNE]), 3),    # достаточно одного (вид сбоку)
         "vis_arm_l": round(min(vis[L_SHO], vis[L_ELB], vis[L_WRI]), 3),
         "vis_arm_r": round(min(vis[R_SHO], vis[R_ELB], vis[R_WRI]), 3),
+        "vis_arm": round(max(min(vis[L_SHO], vis[L_ELB], vis[L_WRI]),
+                             min(vis[R_SHO], vis[R_ELB], vis[R_WRI])), 3),
+        "vis_arms": round(min(min(vis[L_SHO], vis[L_ELB], vis[L_WRI]),
+                              min(vis[R_SHO], vis[R_ELB], vis[R_WRI])), 3),
         "vis_hips": round(min(vis[L_HIP], vis[R_HIP]), 3),
         "vis_ankles": round(min(vis[L_ANK], vis[R_ANK]), 3),
         "stand_leg": "left" if stand == L_ANK else "right",
@@ -265,12 +269,37 @@ RECOGNITION_PARTS = {
     "head": "vis_head",
     "knees": "vis_knees",    # нужны оба колена (фронтальные позы)
     "knee": "vis_knee",      # достаточно одного (вид сбоку: дальнее колено закрыто)
+    "arm": "vis_arm",        # хотя бы одна рука целиком (плечо-локоть-запястье)
+    "arms": "vis_arms",      # обе руки
     "hips": "vis_hips",
     "ankles": "vis_ankles",
 }
 DEFAULT_RECOGNITION = ("head", "knees")
+
+# Метрики, для которых нужны руки: если поза на них опирается, руки должны быть видны.
+ARM_METRICS = {"wrist_span", "hands_overhead", "elbow", "elbow_l", "elbow_r"}
+
+
+def required_parts(spec):
+    """Какие группы точек обязаны быть видны для этого упражнения.
+
+    К набору из спецификации добавляем руки, если поза опирается на кисти или локти:
+    иначе человек уносит руки за край кадра, и счётчик продолжает считать по мусору.
+    """
+    parts = list(spec.get("recognition") or DEFAULT_RECOGNITION)
+    uses_arms = any(
+        key.rsplit("_", 1)[0] in ARM_METRICS
+        for pose in (spec.get("poses") or [])
+        for key in (pose.get("when") or {})
+    )
+    if uses_arms:
+        # сбоку дальняя рука закрыта корпусом — хватает одной
+        part = "arm" if spec.get("requires_basis") == "image" else "arms"
+        if part not in parts:
+            parts.append(part)
+    return tuple(parts)
 PART_LABELS = {"head": "головы", "knees": "коленей", "knee": "колена",
-               "hips": "таза", "ankles": "стоп"}
+               "arm": "руки", "arms": "рук", "hips": "таза", "ankles": "стоп"}
 
 
 def recognition_state(metrics, required=DEFAULT_RECOGNITION):
@@ -1147,7 +1176,7 @@ class Handler(SimpleHTTPRequestHandler):
 
             metrics = session.smoother.apply(metrics, t)
 
-            required = tuple(spec.get("recognition") or DEFAULT_RECOGNITION)
+            required = required_parts(spec)
             parts, recognized = recognition_state(metrics, required)
 
             # журнал кадров: одна строка на кадр (см. storage.py)

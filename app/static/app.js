@@ -274,7 +274,8 @@ function setCell(id, text, kind = '') {
 }
 
 // какие группы точек требуется видеть — задаётся упражнением (по умолчанию голова+колени)
-const PART_LABELS = { head: 'голова', knees: 'колени', knee: 'колено', hips: 'таз', ankles: 'стопы' };
+const PART_LABELS = { head: 'голова', knees: 'колени', knee: 'колено', arm: 'рука',
+  arms: 'руки', hips: 'таз', ankles: 'стопы' };
 
 // ---------- рамка по краям видео ----------
 // Цвет каждой стороны показывает состояние своей части тела: верх — голова,
@@ -446,6 +447,7 @@ function stopCamera() {
   setCell('c-head', '—');
   setCell('c-knees', '—');
   setCell('c-hips', '—');
+  setCell('c-arms', '—');
   setCell('c-view', '—');
   poseHintText = '';
   setStageHint('');
@@ -827,6 +829,11 @@ function render(data) {
       : m.vis_knees;
     setCell('c-knees', kneeVis.toFixed(2), kneeVis > 0.5 ? 'ok' : 'warn');
     setCell('c-hips', (m.vis_hips ?? 0).toFixed(2), (m.vis_hips ?? 0) > 0.5 ? 'ok' : 'warn');
+    // руки: если упражнению хватает одной — показываем лучшую из двух
+    const armVis = (state.required || []).includes('arm') && !(state.required || []).includes('arms')
+      ? (m.vis_arm ?? m.vis_arms)
+      : m.vis_arms;
+    setCell('c-arms', (armVis ?? 0).toFixed(2), (armVis ?? 0) > 0.5 ? 'ok' : 'warn');
     const viewName = m.basis === 'hip_line' ? 'фронтально' : 'сбоку';
     const mode = state.viewOverride === 'auto' ? '' : ' (вручную)';
     setCell('c-view', `${viewName}${mode}${st.view_ok ? '' : ' · не тот'}`, st.view_ok ? 'ok' : 'warn');

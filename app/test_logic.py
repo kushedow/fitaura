@@ -321,6 +321,26 @@ def test_recognition_gate():
     case({**side_view, "vis_knee": 0.10}, ("head", "knee"), False, "сбоку: не видно ни одного колена")
     case(side_view, ("head", "knees"), False, "фронтально: одного колена мало")
 
+    # руки: если поза опирается на кисти или локти, руки обязаны быть видны
+    arms_view = {**base, "vis_arm_l": 0.95, "vis_arm_r": 0.95,
+                 "vis_arm": 0.95, "vis_arms": 0.95}
+    case(arms_view, ("head", "knees", "arms"), True, "обе руки видны")
+    case({**arms_view, "vis_arms": 0.20, "vis_arm": 0.90}, ("head", "knees", "arms"), False,
+         "фронтально: ушла одна рука — мало")
+    case({**arms_view, "vis_arms": 0.20, "vis_arm": 0.90}, ("head", "knees", "arm"), True,
+         "сбоку: одна рука видна — достаточно")
+
+    for ex in SPECS.values():
+        required = server.required_parts(ex)
+        uses_arms = any(key.rsplit("_", 1)[0] in server.ARM_METRICS
+                        for pose in ex["poses"] for key in (pose.get("when") or {}))
+        if uses_arms and not ({"arm", "arms"} & set(required)):
+            fails.append(f"{ex['id']}: поза опирается на руки, но руки не проверяются")
+        if not uses_arms and ({"arm", "arms"} & set(required)):
+            fails.append(f"{ex['id']}: руки не нужны, а требуется {required}")
+        if uses_arms and ex.get("requires_basis") == "image" and "arm" not in required:
+            fails.append(f"{ex['id']}: вид сбоку, но требуется обе руки")
+
     # упражнения вида сбоку требуют одно колено, фронтальные — оба
     for ex in SPECS.values():
         required = list(ex.get("recognition") or ["head", "knees"])
