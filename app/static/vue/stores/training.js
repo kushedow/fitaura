@@ -1,5 +1,7 @@
-/* Training store — вся информация о тренировке: план, подходы, повторы, история. */
+/* Training store — вся информация о тренировке: каталог тренировок, текущий прогон,
+   план, подходы, повторы, история. Каталог берётся из папки trainings/. */
 import { defineStore } from 'pinia';
+import { TRAININGS, exerciseNumber, getTraining, itemsOf, trainingStats } from '../trainings/index.js';
 
 const STORAGE_KEY = 'fitaura.training';
 
@@ -18,6 +20,9 @@ export const useTrainingStore = defineStore('training', {
   state: () => {
     const saved = load();
     return {
+      // каталог из trainings/*.js
+      trainings: TRAININGS,
+
       // одна сессия = одна тренировка; id уходит на сервер и в журнал кадров
       trainingId: saved?.trainingId || uid(),
       startedAt: saved?.startedAt || null,
@@ -27,6 +32,9 @@ export const useTrainingStore = defineStore('training', {
       setIndex: saved?.setIndex ?? 0,          // текущий подход, с нуля
       currentReps: 0,                          // повторов в текущем подходе
       currentHoldMs: 0,                        // удержание (статика)
+
+      // прогон тренировки из каталога: {id, uuid, title, index, reps, startedAt, finishedAt, done}
+      run: saved?.run || null,
 
       // по упражнению: {exerciseId, name, sets: [{reps, startedAt, finishedAt}]}
       entries: saved?.entries || [],
@@ -60,6 +68,33 @@ export const useTrainingStore = defineStore('training', {
       startedAt: s.startedAt,
       finishedAt: s.finishedAt,
     }),
+
+    // --- каталог и прогон тренировки ---
+    trainingById: () => (id) => getTraining(id),
+    statsOf: () => (training) => trainingStats(training),
+
+    /** Тренировка, которую проходим сейчас (или null в свободном режиме). */
+    runTraining() {
+      return this.run ? getTraining(this.run.id) : null;
+    },
+    runItems() {
+      return itemsOf(this.runTraining);
+    },
+    /** Текущий пункт: упражнение или перерыв. */
+    runItem() {
+      if (!this.run || this.run.index == null) return null;
+      return this.runItems[this.run.index] || null;
+    },
+    isResting() {
+      return this.runItem?.kind === 'rest';
+    },
+    runNumber() {
+      if (!this.run || this.run.index == null) return 0;
+      return exerciseNumber(this.runTraining, this.run.index);
+    },
+    runTotal: (s) => itemsOf(getTraining(s.run?.id)).filter((i) => i.kind === 'exercise').length,
+    /** Сколько упражнений уже отмечено сделанными. */
+    runDone: (s) => Object.keys(s.run?.done || {}).length,
   },
 
   actions: {
@@ -70,6 +105,7 @@ export const useTrainingStore = defineStore('training', {
         finishedAt: this.finishedAt,
         plan: this.plan,
         setIndex: this.setIndex,
+        run: this.run,
         entries: this.entries,
         events: this.events.slice(-200),
       }));
@@ -157,6 +193,71 @@ export const useTrainingStore = defineStore('training', {
       if (this.events.length > 200) this.events.splice(0, this.events.length - 200);
     },
 
+    // ---------- прогон тренировки из каталога ----------
+
+    /** Начать тренировку из каталога: новая сессия и первый пункт. */
+    startTraining(training) {
+      if (!training) return null;
+      this.start();
+      this.run = {
+        id: training.id,
+        uuid: training.uuid,
+        title: training.title,
+        index: null,
+        reps: null,
+        startedAt: nowIso(),
+        finishedAt: null,
+        done: {},
+      };
+      const first = itemsOf(training).findIndex((i) => i.kind === 'exercise');
+      this.run.index = first >= 0 ? first : 0;
+      this.persist();
+      this.log(`тренировка: ${training.title}`);
+      return this.run;
+    },
+
+    /**
+     * Открыли конкретный пункт тренировки (упражнение или перерыв).
+     * Если это другая тренировка — начинаем её прогон заново.
+     */
+    enterItem(trainingId, index) {
+      const training = getTraining(trainingId);
+      if (!training) return null;
+      if (!this.run || this.run.id !== trainingId || this.run.finishedAt) {
+        this.startTraining(training);
+      }
+      const item = itemsOf(training)[index] || null;
+      if (!item) return null;
+      this.run.index = index;
+      if (item.kind === 'exercise') {
+        this.run.reps = item.reps || null;
+        // цель в панели подходов равна цели из файла тренировки
+        if (item.reps) this.plan = { ...this.plan, reps: item.reps };
+      }
+      this.persist();
+      return item;
+    },
+
+    /** Пункт пройден: запоминаем, сколько повторов набралось. */
+    completeItem(index, reps = 0) {
+      if (!this.run) return;
+      this.run.done = { ...this.run.done, [index]: reps };
+      this.persist();
+    },
+
+    finishRun() {
+      if (!this.run) return;
+      this.run.finishedAt = nowIso();
+      this.finish();
+    },
+
+    /** Вышли из тренировки в свободный режим. */
+    leaveRun() {
+      if (!this.run) return;
+      this.run = null;
+      this.persist();
+    },
+
     reset() {
       localStorage.removeItem(STORAGE_KEY);
       this.trainingId = uid();
@@ -165,6 +266,7 @@ export const useTrainingStore = defineStore('training', {
       this.setIndex = 0;
       this.currentReps = 0;
       this.currentHoldMs = 0;
+      this.run = null;
       this.entries = [];
       this.events = [];
     },

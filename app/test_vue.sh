@@ -1,0 +1,89 @@
+#!/bin/sh
+# Тест клиента на Vue без браузера: собираем временное дерево с заглушками
+# vue/pinia/vue-router и окружения, затем прогоняем сторы в jsc.
+set -e
+APP_DIR=$(cd "$(dirname "$0")" && pwd)
+JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
+[ -x "$JSC" ] || { echo "нет jsc — тест работает только на macOS"; exit 1; }
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+cp -R "$APP_DIR/static/vue" "$TMP/app"
+rm -f "$TMP/app/index.html"
+cp "$APP_DIR/test_vue.mjs" "$TMP/app/"
+
+# каталог упражнений из exercises.json — как ответ /api/exercises
+"$APP_DIR/.venv/bin/python" - "$APP_DIR/exercises.json" "$TMP/app/catalog.mjs" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))["exercises"]
+open(sys.argv[2], "w").write("export default " + json.dumps(data, ensure_ascii=False) + ";\n")
+PY
+
+cat > "$TMP/app/shim.mjs" <<'JS'
+/* Окружение браузера, которого нет в jsc. */
+globalThis.localStorage = {
+  _d: {},
+  getItem(k) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : null; },
+  setItem(k, v) { this._d[k] = String(v); },
+  removeItem(k) { delete this._d[k]; },
+};
+globalThis.crypto = { randomUUID: () => 'uuid-' + Math.random().toString(36).slice(2, 10) };
+globalThis.performance = { now: () => Date.now() };
+globalThis.window = {};
+globalThis.document = {};
+globalThis.fetch = () => Promise.reject(new Error('нет сети в тесте'));
+JS
+
+mkdir -p "$TMP/stubs"
+cat > "$TMP/stubs/vue.mjs" <<'JS'
+export const defineComponent = (o) => o;
+export const onMounted = () => {};
+export const onBeforeUnmount = () => {};
+export const ref = (v) => ({ value: v });
+export const computed = (f) => ({ get value() { return f(); } });
+export const watch = () => {};
+export const nextTick = (f) => f && f();
+export const createApp = () => ({ use() { return this; }, mount() {} });
+JS
+cat > "$TMP/stubs/pinia.mjs" <<'JS'
+/* Мини-реализация Pinia: стейт, геттеры, экшены. */
+const registry = new Map();
+export const createPinia = () => ({ install() {} });
+export const defineStore = (id, options) => function useStore() {
+  if (!registry.has(id)) {
+    const store = { $id: id };
+    Object.assign(store, options.state ? options.state() : {});
+    for (const name of Object.keys(options.getters || {})) {
+      const fn = options.getters[name];
+      Object.defineProperty(store, name, { get() { return fn.call(store, store); }, enumerable: true });
+    }
+    for (const [name, fn] of Object.entries(options.actions || {})) store[name] = fn.bind(store);
+    registry.set(id, store);
+  }
+  return registry.get(id);
+};
+JS
+cat > "$TMP/stubs/vue-router.mjs" <<'JS'
+export const createRouter = (o) => o;
+export const createWebHistory = (b) => b;
+export const useRouter = () => ({ push() {} });
+export const useRoute = () => ({ query: {}, fullPath: '/' });
+JS
+
+# подменяем голые импорты на пути к заглушкам
+"$APP_DIR/.venv/bin/python" - "$TMP/app" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+for p in root.rglob('*.js'):
+    s = p.read_text()
+    depth = len(p.relative_to(root).parts) - 1
+    stub = '../' * (depth + 1) + 'stubs'
+    s2 = re.sub(r"from 'vue'", f"from '{stub}/vue.mjs'", s)
+    s2 = re.sub(r"from 'pinia'", f"from '{stub}/pinia.mjs'", s2)
+    s2 = re.sub(r"from 'vue-router'", f"from '{stub}/vue-router.mjs'", s2)
+    if s2 != s:
+        p.write_text(s2)
+PY
+
+cd "$TMP/app"
+"$JSC" -m test_vue.mjs

@@ -14,6 +14,9 @@ const HOLD_LAST_MS = 600;
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `s_${Date.now().toString(36)}`);
 
+// каталог упражнений загружаем один раз на всё приложение
+let catalogPromise = null;
+
 export const useExerciseStore = defineStore('exercise', {
   state: () => ({
     // каталог и выбранное упражнение
@@ -25,6 +28,7 @@ export const useExerciseStore = defineStore('exercise', {
 
     // камера
     running: false,
+    paused: false,          // на перерыве кадры не отправляем, поток не рвём
     stream: null,
     video: null,
     t0: 0,
@@ -57,6 +61,9 @@ export const useExerciseStore = defineStore('exercise', {
 
   getters: {
     exercise: (s) => s.exercises.find((e) => e.id === s.exerciseId) || null,
+    /** Найти упражнение по uuid (так их адресуют файлы тренировок) или по id. */
+    byUuid: (s) => (uuid) => s.exercises.find((e) => e.uuid === uuid)
+      || s.exercises.find((e) => e.id === uuid) || null,
     isHold() { return this.exercise?.kind === 'static_hold'; },
     live: (s) => s.running,
     // плитки поз: имя, закрашена ли, прогресс, текущая ли
@@ -118,26 +125,48 @@ export const useExerciseStore = defineStore('exercise', {
   },
 
   actions: {
-    async init() {
-      this.loading = true;
-      try {
-        const [health, data] = await Promise.all([api.health(), api.exercises()]);
-        this.health = health;
-        this.exercises = data.exercises || [];
-        if (this.exercises.length) this.select(this.exercises[0].id);
-      } catch (err) {
-        this.error = `сервер недоступен: ${err.message}`;
-      } finally {
-        this.loading = false;
+    /** Каталог упражнений и здоровье сервера — один запрос на всё приложение. */
+    ensureCatalog() {
+      if (!catalogPromise) {
+        catalogPromise = (async () => {
+          try {
+            const [health, data] = await Promise.all([api.health(), api.exercises()]);
+            this.health = health;
+            this.exercises = data.exercises || [];
+          } catch (err) {
+            this.error = `сервер недоступен: ${err.message}`;
+            catalogPromise = null;      // дадим шанс повторить позже
+          } finally {
+            this.loading = false;
+          }
+        })();
       }
+      return catalogPromise;
     },
 
-    select(id) {
-      if (this.exerciseId === id) return;
+    async init() {
+      await this.ensureCatalog();
+    },
+
+    /** force — пересобрать сессию, даже если упражнение не изменилось
+        (в тренировке одно и то же упражнение встречается несколько раз). */
+    select(id, force = false) {
+      if (this.exerciseId === id && !force) return;
       this.exerciseId = id;
       const ex = this.exercises.find((e) => e.id === id);
       if (ex) useTrainingStore().selectExercise(ex);
       this.resetCounter();
+    },
+
+    /** Выбрать упражнение по uuid — так на него ссылаются файлы тренировок. */
+    selectByUuid(uuid, force = false) {
+      const ex = this.byUuid(uuid);
+      if (!ex) {
+        useUiStore().toast(`упражнение ${uuid} не найдено в каталоге`, 'error');
+        return null;
+      }
+      this.select(ex.id, force);
+      return ex;
     },
 
     attachVideo(el) {
@@ -184,8 +213,17 @@ export const useExerciseStore = defineStore('exercise', {
       this._loop();
     },
 
+    pause() {
+      this.paused = true;
+    },
+
+    resume() {
+      this.paused = false;
+    },
+
     stopCamera() {
       this.running = false;
+      this.paused = false;
       clearTimeout(this._timer);
       if (this.stream) {
         for (const track of this.stream.getTracks()) track.stop();
@@ -217,6 +255,11 @@ export const useExerciseStore = defineStore('exercise', {
 
     async _loop() {
       if (!this.running) return;
+      // пауза (перерыв в тренировке): поток камеры жив, кадры не уходят
+      if (this.paused) {
+        this._timer = setTimeout(() => this._loop(), 250);
+        return;
+      }
       const started = performance.now();
       const ui = useUiStore();
       try {

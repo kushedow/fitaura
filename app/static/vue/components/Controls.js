@@ -90,7 +90,7 @@ export default defineComponent({
         <span>·</span>
         <span>{{ training.durationLabel }}</span>
       </div>
-      <div class="flex gap-2 pt-1">
+      <div v-if="!training.run" class="flex gap-2 pt-1">
         <button v-if="!training.isActive" @click="training.start()"
                 class="px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40
                        text-emerald-200 text-[13px] font-semibold hover:bg-emerald-500/25 transition">

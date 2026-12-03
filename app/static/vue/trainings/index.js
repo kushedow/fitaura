@@ -1,0 +1,98 @@
+/* Каталог тренировок: одна тренировка — один js-файл в этой папке.
+   Чтобы добавить новую, положите файл рядом и допишите его в TRAININGS. */
+import morning from './morning.js';
+import fullBody from './full-body.js';
+import legs from './legs.js';
+import core from './core.js';
+
+export const TRAININGS = [morning, fullBody, legs, core];
+
+export function getTraining(id) {
+  return TRAININGS.find((t) => t.id === id) || null;
+}
+
+/** Тренировка → её упражнения и перерывы без изменения порядка. */
+export function itemsOf(training) {
+  return training?.items || [];
+}
+
+/**
+ * Сводка по тренировке: сколько упражнений, перерывов, повторов и секунд удержаний,
+ * и сколько это примерно займёт минут. Повтор считаем за 3 секунды, плюс по 8 секунд
+ * на «встать в позу» перед каждым упражнением.
+ */
+export function trainingStats(training) {
+  const items = itemsOf(training);
+  const exercises = items.filter((i) => i.kind === 'exercise');
+  const rests = items.filter((i) => i.kind === 'rest');
+  const reps = exercises.reduce((sum, i) => sum + (i.reps || 0), 0);
+  const holdSec = exercises.reduce((sum, i) => sum + (i.seconds || 0), 0);
+  const restSec = rests.reduce((sum, i) => sum + (i.seconds || 0), 0);
+  const workSec = exercises.reduce((sum, i) => sum + (i.seconds || (i.reps || 0) * 3) + 8, 0);
+  return {
+    exercises: exercises.length,
+    rests: rests.length,
+    reps,
+    holdSec,
+    restSec,
+    minutes: Math.max(1, Math.round((workSec + restSec) / 60)),
+  };
+}
+
+/** «12 повторов» / «20 секунд» — что именно требуется в этом пункте. */
+export function itemTarget(item) {
+  if (!item) return '';
+  if (item.seconds) return `${item.seconds} с`;
+  if (item.reps) return `${item.reps} ${item.reps === 1 ? 'повтор' : item.reps < 5 ? 'повтора' : 'повторов'}`;
+  return '';
+}
+
+/** Номер упражнения (1…N) по индексу пункта — перерывы не считаются. */
+export function exerciseNumber(training, index) {
+  const items = itemsOf(training);
+  let n = 0;
+  for (let i = 0; i <= index && i < items.length; i += 1) {
+    if (items[i].kind === 'exercise') n += 1;
+  }
+  return n;
+}
+
+export function firstExerciseIndex(training) {
+  const items = itemsOf(training);
+  for (let i = 0; i < items.length; i += 1) if (items[i].kind === 'exercise') return i;
+  return -1;
+}
+
+export function nextExerciseIndex(training, index) {
+  const items = itemsOf(training);
+  for (let i = index + 1; i < items.length; i += 1) if (items[i].kind === 'exercise') return i;
+  return -1;
+}
+
+export function prevExerciseIndex(training, index) {
+  const items = itemsOf(training);
+  for (let i = index - 1; i >= 0; i -= 1) if (items[i].kind === 'exercise') return i;
+  return -1;
+}
+
+/**
+ * Разработческая проверка: все ли uuid из тренировок есть в каталоге упражнений.
+ * Возвращает список жалоб — экран тренировки показывает их, чтобы опечатка в uuid
+ * не выглядела как «упражнение пропало».
+ */
+export function validateTrainings(exercises) {
+  const known = new Set((exercises || []).map((e) => e.uuid));
+  const problems = [];
+  for (const training of TRAININGS) {
+    itemsOf(training).forEach((item, index) => {
+      if (item.kind !== 'exercise') return;
+      if (!known.has(item.uuid)) {
+        problems.push(`${training.id}[${index}]: упражнения ${item.uuid} нет в каталоге`);
+      }
+      if (!item.reps && !item.seconds) {
+        problems.push(`${training.id}[${index}]: не указаны ни повторы, ни секунды`);
+      }
+    });
+  }
+  return problems;
+}

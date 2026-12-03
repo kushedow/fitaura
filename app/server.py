@@ -1070,7 +1070,39 @@ class Handler(SimpleHTTPRequestHandler):
             training = q.get("training_id", [None])[0]
             rows = DB.recent(limit, training) if DB is not None else []
             return self._json({"count": len(rows), "shots": rows})
+        if self._vue_index():
+            return
         return super().do_GET()
+
+    def _vue_index(self):
+        """Vue-клиент живёт на /vue/ с обычными адресами (history-режим роутера).
+
+        Файл отдаёт статический обработчик, а всё остальное — например
+        /vue/trainings/morning, открытый по ссылке — должно вернуть точку входа,
+        иначе браузер получит 404 вместо приложения.
+        """
+        path = self.path.split("?", 1)[0].split("#", 1)[0]
+        if path.rstrip("/") != "/vue" and not path.startswith("/vue/"):
+            return False
+        if path == "/vue":
+            # без слэша на конце относительные пути в index.html уедут на корень
+            self.send_response(301)
+            self.send_header("Location", "/vue/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
+        rel = path[len("/vue"):].lstrip("/")
+        candidate = (STATIC_DIR / "vue" / rel) if rel else None
+        if candidate is not None and candidate.is_file():
+            return False                      # обычный файл: отдаст super().do_GET()
+        body = (STATIC_DIR / "vue" / "index.html").read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+        return True
 
     def do_POST(self):
         path = self.path.split("?")[0]
