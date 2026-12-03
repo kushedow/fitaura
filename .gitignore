@@ -14,6 +14,8 @@ app/data/
 
 # Модели позы скачиваются отдельно, см. app/models/README.md
 app/models/*.task
+web/models/*.task
+**/models/*.task
 
 # macOS
 .DS_Store
