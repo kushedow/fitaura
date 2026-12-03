@@ -154,6 +154,7 @@ def compute_metrics(lms, width, height, view_override="auto"):
 
     wrists_above_head = (pts[NOSE][1] - max(pts[L_WRI][1], pts[R_WRI][1])) / torso_px
     wrist_span = abs(pts[L_WRI][0] - pts[R_WRI][0]) / torso_px
+    ankle_span = abs(pts[L_ANK][0] - pts[R_ANK][0]) / torso_px
 
     return {
         "basis": basis,
@@ -175,6 +176,7 @@ def compute_metrics(lms, width, height, view_override="auto"):
         "knee_of_lifted": round(knee_of_lifted, 1),
         "hands_overhead": round(wrists_above_head, 3),
         "wrist_span": round(wrist_span, 3),
+        "ankle_span": round(ankle_span, 3),
         "vis_min": round(min(vis[i] for i in KEY_POINTS), 3),
         "origin_px": [round(hip_c[0], 1), round(hip_c[1], 1)],
         "scale_px": round(torso_px, 1),
@@ -233,7 +235,7 @@ class OneEuro:
 
 SMOOTHED_KEYS = (
     "knee_l", "knee_r", "knee", "trunk", "hip_l", "hip_r", "elbow_l", "elbow_r",
-    "foot_lift", "foot_reach", "hands_overhead", "wrist_span", "hip_height",
+    "foot_lift", "foot_reach", "hands_overhead", "wrist_span", "ankle_span", "hip_height",
 )
 
 
@@ -330,7 +332,7 @@ METRIC_SPANS = {
     "elbow": 25.0, "elbow_l": 25.0, "elbow_r": 25.0,
     "trunk": 15.0,
     "hip_height": 0.40, "foot_lift": 0.30, "foot_reach": 0.30,
-    "hands_overhead": 0.40, "wrist_span": 0.50,
+    "hands_overhead": 0.40, "wrist_span": 0.50, "ankle_span": 0.50,
 }
 DEFAULT_SPAN = 0.25
 

@@ -666,13 +666,13 @@ def test_exercise_specs():
 def test_match_grace():
     """Допуск на дребезг: одиночный сбой метрики не обнуляет удержание."""
     fails = []
-    spec = dict(SPECS["sukhasana"])
+    spec = dict(SPECS["plank"])
     spec["poses"] = [dict(p) for p in spec["poses"]]
     spec["poses"][0]["hold_ms"] = 1000
     spec["match_grace_ms"] = 300
-    good = {"hip_height": 0.4, "trunk": 2, "elbow": 160, "wrist_span": 1.4, "knee": 30}
-    # «плохие» метрики — человек встал: таз высоко, первая поза больше не выполняется
-    bad = {"hip_height": 1.8, "trunk": 2, "elbow": 160, "wrist_span": 1.4, "knee": 30}
+    # «хорошие» метрики — человек в упоре лёжа, «плохие» — встал во весь рост
+    good = {"trunk": 88, "elbow": 170, "knee": 175, "hip_height": 1.9}
+    bad = {"trunk": 5, "elbow": 170, "knee": 175, "hip_height": 1.9}
 
     # держим позу, но на 600 мс метрика моргнула один кадр — удержание не сбрасывается
     c = server.PoseSequenceCounter(spec)
