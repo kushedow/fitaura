@@ -9,7 +9,7 @@
 import { compute3dAngles, computeMetrics } from './metrics.js';
 import { MetricSmoother } from './smoothing.js';
 import {
-  DEFAULT_RECOGNITION, missingPartsMessage, RECOGNITION_PARTS, recognitionState,
+  bodyVisibility, DEFAULT_RECOGNITION, missingPartsMessage, RECOGNITION_PARTS, recognitionState,
 } from './recognition.js';
 import { PoseSequenceCounter } from './counter.js';
 import { orientationFromRatio } from './db.js';
@@ -125,6 +125,7 @@ export class FrameProcessor {
         t, detected: false, recognized: false, infer_ms: pyRound(inferMs, 1),
         landmarks: null, metrics: null,
         parts: Object.fromEntries(Object.keys(RECOGNITION_PARTS).map((k) => [k, false])),
+        body: null,
         required: required,
         state: state,
         events: [],
@@ -193,6 +194,7 @@ export class FrameProcessor {
       mode: 'video',
       frame: { w: w, h: h },
       parts: parts, required: required,
+      body: bodyVisibility(metrics),
       landmarks: lms.map((p) => p.map((v) => pyRound(v, 5))),
       metrics: metrics,
       state: state,

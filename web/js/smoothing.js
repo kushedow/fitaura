@@ -45,7 +45,7 @@ export class OneEuro {
 
 export const SMOOTHED_KEYS = [
   'knee_l', 'knee_r', 'knee', 'trunk', 'hip_l', 'hip_r', 'elbow_l', 'elbow_r',
-  'foot_lift', 'foot_reach', 'hands_overhead', 'wrist_span', 'hip_height',
+  'foot_lift', 'foot_reach', 'hands_overhead', 'wrist_span', 'ankle_span', 'hip_height',
 ];
 
 export class MetricSmoother {

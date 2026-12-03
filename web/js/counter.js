@@ -39,6 +39,9 @@ export class PoseSequenceCounter {
     // допуск на дребезг метрик: короткий сбой не должен обнулять накопленное удержание
     this.matchGraceMs = spec.match_grace_ms != null ? spec.match_grace_ms : 300;
     // если поза не закрашивается — подсказываем голосом, что поправить
+    // после засчитанного повтора плитки остаются закрашенными: столько миллисекунд
+    // или пока не поймана первая поза нового круга (что наступит раньше)
+    this.doneHoldMs = spec.done_hold_ms != null ? spec.done_hold_ms : 1000;
     this.hintAfterMs = spec.hint_after_ms != null ? spec.hint_after_ms : 3000;
     this.hintEveryMs = spec.hint_every_ms != null ? spec.hint_every_ms : 4000;
     this.tHint = null;
@@ -55,6 +58,7 @@ export class PoseSequenceCounter {
     this.progress = new Array(this.poses.length).fill(0.0);   // 0..1 — насколько поза «закрашена»
     this.tLastOk = null;        // последний кадр, где поза совпала
     this.hintCount = 0;         // сколько подсказок выдали по текущей позе
+    this.tRepDone = null;       // когда закончился последний повтор
   }
 
   // --- условия ---
@@ -97,6 +101,7 @@ export class PoseSequenceCounter {
       this.step = 0;
       this.tRep = t;
       this.leftStart = false;
+      this.tRepDone = t;          // открываем окно «все позы закрашены»
       if (this.mode === 'hold') {
         this.status = 'done';
         this.tDone = t;
@@ -120,8 +125,24 @@ export class PoseSequenceCounter {
         this.status = 'running'; this.step = 0; this.tOk = null;
         this.tStep = t; this.tRep = t;
         this.leftStart = false;
+        this.progress = new Array(this.poses.length).fill(0.0);
+        this.tRepDone = null;
       }
       return [events, this.state(m, warn)];
+    }
+
+    // окно после повтора: показываем все позы закрашенными, потом чистим прогресс.
+    // Если человек уже поймал первую позу нового круга (step ушёл вперёд) — окно
+    // больше не нужно, дальше показываем обычный прогресс.
+    if (this.tRepDone !== null) {
+      if (this.step > 0) {
+        // первая поза нового круга уже поймана — чистим хвосты прошлого круга
+        this.progress = this.poses.map((_, i) => (i < this.step ? 1.0 : 0.0));
+        this.tRepDone = null;
+      } else if ((t - this.tRepDone) >= this.doneHoldMs) {
+        this.progress = new Array(this.poses.length).fill(0.0);
+        this.tRepDone = null;
+      }
     }
 
     const pose = this.poses[this.step];
@@ -234,14 +255,19 @@ export class PoseSequenceCounter {
 
   state(m, warn) {
     const total = this.poses.length;
+    // окно после повтора: показываем, что круг пройден целиком
+    const window = this.tRepDone !== null && this.status !== 'done';
     let caught, phase, alignment;
-    if (this.status === 'done') {
+    if (this.status === 'done' || window) {
       caught = new Array(total).fill(true);
-      phase = 'done';
-      alignment = 100;
+      phase = this.status === 'done' ? 'done' : `done:${this.step}`;
     } else {
       caught = Array.from({ length: total }, (_, i) => i < this.step);
       phase = `pose:${this.step}`;
+    }
+    if (this.status === 'done') {
+      alignment = 100;
+    } else {
       alignment = PoseSequenceCounter.alignment(m, this.poses.length ? this.poses[this.step] : null);
     }
     return {
@@ -253,10 +279,11 @@ export class PoseSequenceCounter {
       alignment: alignment,
       target: this._targetForState(m),
       sequence: {
-        step: this.status === 'done' ? total : this.step,
+        step: this.status === 'done' || window ? total : this.step,
         total: total,
         caught: caught,
-        progress: this.status === 'done' ? new Array(total).fill(1.0) : this.progress.slice(),
+        progress: this.status === 'done' || window
+          ? new Array(total).fill(1.0) : this.progress.slice(),
         names: this.poses.map((p, i) => p.name || `поза ${i + 1}`),
         hints: this.poses.map((p) => p.hint || ''),
         holds: this.poses.map((p) => (p.hold_ms != null ? p.hold_ms : this.stepHoldMs)),
@@ -275,5 +302,6 @@ export class PoseSequenceCounter {
     this.tLastOk = null;
     this.tHint = null;
     this.hintCount = 0;
+    this.tRepDone = null;
   }
 }

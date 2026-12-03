@@ -36,7 +36,7 @@ FIXTURES = ROOT / "web" / "tests" / "fixtures" / "parity.json"
 def make_pose(params):
     """params: knee, tilt, hip_y, up, wide, lift, frontal, vis_knees."""
     p = {"knee": 170.0, "tilt": 8.0, "hip_y": 300.0, "up": 0.0, "wide": 0.0,
-         "lift": 0.0, "frontal": 0.0, "vis_knees": 0.99}
+         "lift": 0.0, "stance": 0.0, "frontal": 0.0, "vis_knees": 0.99}
     p.update(params)
     knee = p["knee"]
     up = p["up"]
@@ -64,6 +64,13 @@ def make_pose(params):
 
     kne_l, ank_l, _ = leg(hip_c[0] - hip_half)
     kne_r, ank_r, d_r = leg(hip_c[0] + hip_half)
+    stance = p["stance"]
+    if stance > 0:
+        # ширина стойки: разводим стопы, колени уходят вполовину (прыжки, ноги вместе/врозь)
+        ank_l = (hip_c[0] - stance * TORSO, ank_l[1])
+        ank_r = (hip_c[0] + stance * TORSO, ank_r[1])
+        kne_l = ((hip_c[0] - hip_half + ank_l[0]) / 2, kne_l[1])
+        kne_r = ((hip_c[0] + hip_half + ank_r[0]) / 2, kne_r[1])
     if lift > 0:                       # поднимаем правую стопу (поза дерева)
         ank_r = (hip_c[0] + 10.0, hip_c[1] + d_r - lift * TORSO)
         kne_r = ((ank_r[0] + hip_c[0] + hip_half) / 2, (ank_r[1] + hip_c[1]) / 2)
@@ -205,6 +212,22 @@ def scenario_tree():
     return build(keys, 11500)
 
 
+def scenario_jumps():
+    """Прыжки на месте: ноги вместе -> врозь с руками над головой -> вместе."""
+    base = {"knee": 175.0, "tilt": 0.0, "hip_y": 300.0, "up": 0.0, "wide": 0.0,
+            "frontal": 1.0, "stance": 0.385}
+    together = {**base}
+    apart = {**base, "stance": 0.62, "up": 1.0}
+    keys = [
+        (0, together), (800, together),
+        (1100, apart), (2200, apart),
+        (2500, together), (3300, together),
+        (3600, apart), (4700, apart),
+        (5000, together), (5800, together),
+    ]
+    return build(keys, 5800)
+
+
 def scenario_not_recognised():
     """Колени закрыты: приложение должно сказать «тело не распознано», а не считать."""
     pose = {"knee": 150.0, "tilt": 0.0, "hip_y": 320.0, "vis_knees": 0.12, "frontal": 1.0}
@@ -297,7 +320,9 @@ SCENARIOS = [
     {"id": "arm_raise_front", "exercise": "arm_raise", "view": "auto",
      "frames": scenario_arm_raise},
     {"id": "tree_hold", "exercise": "tree", "view": "front", "frames": scenario_tree},
-    {"id": "not_recognised", "exercise": "sukhasana", "view": "auto",
+    {"id": "jumps_front", "exercise": "jumps", "view": "auto",
+     "frames": scenario_jumps},
+    {"id": "not_recognised", "exercise": "side_bend", "view": "auto",
      "frames": scenario_not_recognised},
     {"id": "wrong_view", "exercise": "squat", "view": "auto", "frames": scenario_wrong_view},
 ]

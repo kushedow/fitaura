@@ -5,6 +5,7 @@
    app/server.py: тело считается распознанным, только если видны все группы точек,
    которые требует упражнение. */
 
+import { pyRound } from './geometry.js';
 import { MIN_VIS } from './metrics.js';
 
 // Какие группы точек умеем проверять. По умолчанию требуем голову и колени,
@@ -31,6 +32,23 @@ export function recognitionState(metrics, required = DEFAULT_RECOGNITION) {
   }
   const recognized = required.every((name) => parts[name] === true);
   return [parts, recognized];
+}
+
+/**
+ * Видимость частей тела для рамки по краям видео, 0…1.
+ * Верх — голова, низ — ноги, бока — руки. Берём «лучшую» из парных точек:
+ * при съёмке сбоку дальняя нога закрыта, и это нормально.
+ */
+export function bodyVisibility(metrics) {
+  if (!metrics) return null;
+  const get = (name) => Number(metrics[name] || 0.0);
+  const legs = Math.min(Math.max(get('vis_knees'), get('vis_knee')), get('vis_ankles'));
+  return {
+    head: pyRound(get('vis_head'), 3),
+    legs: pyRound(legs, 3),
+    arm_l: pyRound(get('vis_arm_l'), 3),
+    arm_r: pyRound(get('vis_arm_r'), 3),
+  };
 }
 
 export function missingPartsMessage(parts, required) {

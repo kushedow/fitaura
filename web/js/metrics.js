@@ -99,6 +99,7 @@ export function computeMetrics(lms, width, height, viewOverride = 'auto') {
 
   const wristsAboveHead = (pts[NOSE][1] - Math.max(pts[L_WRI][1], pts[R_WRI][1])) / torsoPx;
   const wristSpan = Math.abs(pts[L_WRI][0] - pts[R_WRI][0]) / torsoPx;
+  const ankleSpan = Math.abs(pts[L_ANK][0] - pts[R_ANK][0]) / torsoPx;
 
   const elbowL = angleDeg(pts[L_SHO], pts[L_ELB], pts[L_WRI]);
   const elbowR = angleDeg(pts[R_SHO], pts[R_ELB], pts[R_WRI]);
@@ -122,12 +123,15 @@ export function computeMetrics(lms, width, height, viewOverride = 'auto') {
     knee_of_lifted: round(kneeOfLifted, 1),
     hands_overhead: round(wristsAboveHead, 3),
     wrist_span: round(wristSpan, 3),
+    ankle_span: round(ankleSpan, 3),
     vis_min: round(Math.min(...KEY_POINTS.map((i) => vis[i])), 3),
     origin_px: [round(hipC[0], 1), round(hipC[1], 1)],
     scale_px: round(torsoPx, 1),
     vis_head: round(Math.max(...HEAD_POINTS.map((i) => vis[i])), 3),
     vis_knees: round(Math.min(vis[L_KNE], vis[R_KNE]), 3),   // видны оба колена
     vis_knee: round(Math.max(vis[L_KNE], vis[R_KNE]), 3),    // достаточно одного (вид сбоку)
+    vis_arm_l: round(Math.min(vis[L_SHO], vis[L_ELB], vis[L_WRI]), 3),
+    vis_arm_r: round(Math.min(vis[R_SHO], vis[R_ELB], vis[R_WRI]), 3),
     vis_hips: round(Math.min(vis[L_HIP], vis[R_HIP]), 3),
     vis_ankles: round(Math.min(vis[L_ANK], vis[R_ANK]), 3),
     stand_leg: stand === L_ANK ? 'left' : 'right',
@@ -181,7 +185,7 @@ export const METRIC_SPANS = {
   elbow: 25.0, elbow_l: 25.0, elbow_r: 25.0,
   trunk: 15.0,
   hip_height: 0.40, foot_lift: 0.30, foot_reach: 0.30,
-  hands_overhead: 0.40, wrist_span: 0.50,
+  hands_overhead: 0.40, wrist_span: 0.50, ankle_span: 0.50,
 };
 
 export const DEFAULT_SPAN = 0.25;

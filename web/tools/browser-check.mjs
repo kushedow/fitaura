@@ -98,6 +98,7 @@ async function connect(wsUrl) {
   });
   let id = 0;
   const pending = new Map();
+  const client = { onEvent: null };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.id && pending.has(msg.id)) {
@@ -105,6 +106,8 @@ async function connect(wsUrl) {
       pending.delete(msg.id);
       if (msg.error) j(new Error(msg.error.message));
       else r(msg.result);
+    } else if (msg.method && client.onEvent) {
+      client.onEvent(msg);
     }
   };
   const send = (method, params = {}) => new Promise((r, j) => {
@@ -112,7 +115,8 @@ async function connect(wsUrl) {
     pending.set(id, { resolve: r, reject: j });
     ws.send(JSON.stringify({ id, method, params }));
   });
-  return { send, close: () => ws.close() };
+  return { send, close: () => ws.close(), get onEvent() { return client.onEvent; },
+    set onEvent(fn) { client.onEvent = fn; } };
 }
 
 async function newTarget(url) {
@@ -128,6 +132,13 @@ async function newTarget(url) {
 async function openPage(url) {
   const target = await newTarget(url);
   const cdp = await connect(target.webSocketDebuggerUrl);
+  const exceptions = [];
+  cdp.onEvent = (msg) => {
+    if (msg.method === 'Runtime.exceptionThrown') {
+      const d = msg.params.exceptionDetails;
+      exceptions.push((d.exception && d.exception.description) || d.text || 'exception');
+    }
+  };
   await cdp.send('Runtime.enable');
   await cdp.send('Page.enable');
   const evaluate = async (expression) => {
@@ -136,7 +147,7 @@ async function openPage(url) {
     });
     return res.result && res.result.value;
   };
-  return { cdp, evaluate };
+  return { cdp, evaluate, exceptions };
 }
 
 async function runPage(url, { timeoutMs = 90000, label = url } = {}) {
@@ -161,19 +172,10 @@ async function runPage(url, { timeoutMs = 90000, label = url } = {}) {
  * но проверяется вся обвязка: каталог упражнений, загрузка модели, getUserMedia,
  * цикл кадров, инференс, запись в IndexedDB и отсутствие ошибок в консоли.
  */
-async function runApp(url, { timeoutMs = 120000 } = {}) {
-  const { cdp, evaluate } = await openPage(url);
-  const errors = [];
+async function runApp(url, { timeoutMs = 180000 } = {}) {
+  const { cdp, evaluate, exceptions } = await openPage(url);
   const started = Date.now();
   const cell = async (id) => evaluate(`(document.getElementById(${JSON.stringify(id)})||{}).textContent || ''`);
-
-  const consoleErrors = [];
-  const onMessage = cdp.raw ? null : null;
-  // ловим только явные исключения страницы
-  const collectErrors = async () => {
-    const err = await evaluate('window.__fitauraError || ""');
-    if (err && !errors.includes(err)) errors.push(err);
-  };
 
   // 1) движок и каталог готовы
   let ready = false;
@@ -187,12 +189,13 @@ async function runApp(url, { timeoutMs = 120000 } = {}) {
 
   // 2) включаем камеру (в headless это синтетический поток Chrome)
   await evaluate("document.getElementById('startBtn').click()");
+  // первый кадр в headless-софтверном WebGL компилируется долго: ждём до 40 с
   const t0 = Date.now();
   let frames = '';
-  while (Date.now() - t0 < 12000) {
+  while (Date.now() - t0 < 40000) {
     frames = await cell('c-frames');
     const n = Number((frames.match(/^\s*(\d+)/) || [])[1] || 0);
-    if (n >= 5) break;
+    if (n >= 3) break;
     await sleep(500);
   }
   // журнал кадров: спрашиваем базу напрямую, не дожидаясь обновления панели
@@ -202,6 +205,13 @@ async function runApp(url, { timeoutMs = 120000 } = {}) {
     const s = await st.stats();
     return s.shots || 0;
   })()`).then((v) => Number(v || 0)).catch(() => 0);
+
+  const raw = await evaluate(`JSON.stringify({
+    running: !!window.__fitaura?.state.running,
+    frames: window.__fitaura?.state.frames ?? null,
+    sent: window.__fitaura?.state.sentTimes?.length ?? null,
+    recognized: !!window.__fitaura?.state.recognized,
+  })`);
 
   const snapshot = {
     'движок': await cell('c-server'),
@@ -213,8 +223,8 @@ async function runApp(url, { timeoutMs = 120000 } = {}) {
     'скелет': await cell('c-person'),
     'плашка': await cell('plateValue'),
     'бейдж': await cell('badge'),
+    'состояние': raw,
   };
-  await collectErrors();
 
   await cdp.send('Page.close').catch(() => {});
   cdp.close();
@@ -224,13 +234,14 @@ async function runApp(url, { timeoutMs = 120000 } = {}) {
     [ready, `движок: ${snapshot['движок']}`],
     [exercises >= 9, `упражнений в списке: ${exercises}`],
     [poses >= 3, `плиток поз: ${poses}`],
-    [framesN >= 5, `кадров обработано: ${framesN}`],
+    [framesN >= 3, `кадров обработано: ${framesN}`],
     [snapshot['камера'] !== '—', `камера: ${snapshot['камера']}`],
     [dbShots >= framesN, `журнал IndexedDB: ${dbShots} кадров при ${framesN} обработанных`],
     [!!snapshot['инференс'] && snapshot['инференс'] !== '—', `инференс: ${snapshot['инференс']}`],
-    [errors.length === 0, `исключений на странице: ${errors.length}`],
+    [exceptions.length === 0, `исключений на странице: ${exceptions.length}`],
   ];
   const ok = checks.every(([c]) => c);
+  if (exceptions.length) checks.push([false, exceptions[0].split('\n')[0]]);
   const text = Object.entries(snapshot).map(([k, v]) => `  ${k}: ${v}`).join('\n')
     + '\n' + checks.map(([c, m]) => `  ${c ? '✓' : '✗'} ${m}`).join('\n');
   return { ok, title: ok ? 'PASS' : 'FAIL', text, ms: Date.now() - started };

@@ -46,9 +46,9 @@ bash web/tools/fetch-assets.sh          # модель 9.4 МБ + wasm 14 МБ �
 |---|---|---|
 | `app.js` | камера, цикл кадров, оверлей, звук, панель | был `app/static/app.js`, HTTP-цикл заменён на локальный |
 | `js/pose.js` | оценка позы: `PoseLandmarker` (VIDEO-режим, трекинг) | вместо python-mediapipe |
-| `js/metrics.js` | нормализация скелета, метрики, 3D-углы | `compute_metrics`, `compute_3d_angles` |
+| `js/metrics.js` | нормализация скелета, метрики (включая `ankle_span`), 3D-углы | `compute_metrics`, `compute_3d_angles` |
 | `js/smoothing.js` | One-Euro фильтр метрик | `OneEuro`, `MetricSmoother` |
-| `js/recognition.js` | «тело распознано: да/нет» по видимости точек | `recognition_state` |
+| `js/recognition.js` | «тело распознано: да/нет» и видимость частей тела | `recognition_state`, `body_visibility` |
 | `js/counter.js` | автомат повторов по последовательности поз | `PoseSequenceCounter` |
 | `js/figures.js` | эталонный скелет и подсказки «поднимите/опустите» | `figure_target`, `build_hint` |
 | `js/pipeline.js` | конвейер кадра: собирает всё вместе | был `_handle_frame` в `server.py` |
@@ -57,10 +57,12 @@ bash web/tools/fetch-assets.sh          # модель 9.4 МБ + wasm 14 МБ �
 | `tools/` | фикстуры, тесты паритета, headless-проверки | новое |
 | `tests/` | браузерные самопроверки | новое |
 
-Что осталось прежним намеренно: `exercises.json` (26 поз, 9 упражнений) и
-`figures.json` (иллюстрации) — те же файлы, что у серверной версии, поэтому поведение
-счётчика не менялось. Ответ конвейера — тот же JSON, что присылал `/api/frame`, так что
-отрисовка (`render` в `app.js`) не переписана.
+Что осталось прежним намеренно: `exercises.json` (9 упражнений, 27 поз) и
+`figures.json` (иллюстрации) — копии файлов серверной версии, поэтому поведение счётчика
+не менялось. Ответ конвейера — тот же JSON, что присылал `/api/frame` (включая поля
+`body`, `state.sequence` и окно `done_hold_ms` после повтора), так что отрисовка
+(`render` в `app.js`) не переписана. При обновлении `app/server.py` копии каталога и
+фикстуры надо пересобрать — см. «Проверки».
 
 ## Что изменилось по сравнению с `app/`
 
@@ -85,6 +87,19 @@ bash web/tools/fetch-assets.sh          # модель 9.4 МБ + wasm 14 МБ �
 кадры через `web/js/*` и сравнивает каждое поле ответа (метрики, состояние счётчика,
 события, подсказки, предупреждения), а также округление (`pyRound` против `round()`)
 и uuid упражнений.
+
+Сценарии: присед (2 повтора, подсказки), берпи (позовая последовательность), подъём рук
+фронтально, поза дерева (hold-режим), прыжки (`ankle_span`, новая метрика), «колени
+закрыты» (тело не распознано), «не тот ракурс». 484 кадра, 7 сценариев.
+
+Когда `app/server.py` меняется (новая метрика, новые упражнения), после копирования
+`exercises.json`/`figures.json` нужен один прогон:
+
+```bash
+cp app/exercises.json app/static/figures.json web/ 2>/dev/null
+cp app/exercises.json web/ && cp app/static/figures.json web/
+python3 web/tools/gen_fixtures.py && node web/tools/test-parity.mjs
+```
 
 ```bash
 node web/tools/test-parity.mjs                     # паритет в Node, ~1 с
