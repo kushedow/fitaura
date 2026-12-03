@@ -355,6 +355,23 @@ http://127.0.0.1:8765/vue/
 Всё подключено через `importmap` в `static/vue/index.html`. Сервер тот же — клиент ходит в то же
 REST-API (`/api/frame`, `/api/exercises`, `/api/health`), кадры по-прежнему обрабатывает Python.
 
+**Важно про флаги сборки.** Сборки `pinia` и `vue-router` с esm.sh ссылаются на
+`__VUE_PROD_DEVTOOLS__` как на обычную переменную — их обычно подставляет бандлер, а у нас
+его нет. Без объявления приложение падает на `app.use(router)`
+(`Uncaught ReferenceError: __VUE_PROD_DEVTOOLS__ is not defined`) и остаётся пустая страница.
+Поэтому в `index.html` **до** `importmap` стоит короткий скрипт:
+
+```html
+<script>
+  window.__VUE_PROD_DEVTOOLS__ = false;              // интеграция с DevTools выключена
+  window.__VUE_OPTIONS_API__ = true;
+  window.__VUE_PROD_HYDRATION_MISMATCH_DETAILS__ = false;
+</script>
+```
+
+Если будете менять CDN или версии пакетов — проверьте, что эти строки остались на месте,
+и прогоните `./test_web.sh`.
+
 ### Экраны и адреса
 
 | адрес | экран |
@@ -428,7 +445,8 @@ export default {
 ### Как проверять
 
 ```
-./test_vue.sh      # прогон сторов без браузера: 30 проверок, jsc + заглушки vue/pinia
+./test_vue.sh      # логика сторов без браузера: 52 проверки, jsc + заглушки vue/pinia
+./test_web.sh      # смоук в настоящем браузере: экраны рисуются, ошибок в консоли нет
 ```
 
 Тест копирует модули во временную папку, подменяет CDN-импорты заглушками и прогоняет

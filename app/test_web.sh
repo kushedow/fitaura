@@ -1,0 +1,118 @@
+#!/bin/sh
+# Смоук-тест веб-клиента в настоящем браузере.
+#
+# Проверяет то, чего не видят тесты логики: загрузку CDN и importmap, флаги сборки
+# Vue, монтаж приложения и отрисовку экранов. Именно так ловится ошибка вида
+#   Uncaught ReferenceError: __VUE_PROD_DEVTOOLS__ is not defined
+# — она возникала на app.use(router) и оставляла пустую страницу.
+#
+#   ./test_web.sh            # порт по умолчанию 8791
+#   FITAURA_TEST_PORT=9000 ./test_web.sh
+#
+# Нужен Chrome (или Chromium). Если браузера нет — тест пропускается, а не падает.
+
+set -e
+APP_DIR=$(cd "$(dirname "$0")" && pwd)
+PORT=${FITAURA_TEST_PORT:-8791}
+
+CHROME=""
+for candidate in \
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  "$(command -v google-chrome 2>/dev/null || true)" \
+  "$(command -v chromium 2>/dev/null || true)" \
+  "$(command -v chromium-browser 2>/dev/null || true)"
+do
+  if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+    CHROME="$candidate"
+    break
+  fi
+done
+
+if [ -z "$CHROME" ]; then
+  echo "Chrome не найден — смоук-тест веб-клиента пропущен"
+  exit 0
+fi
+
+SERVER_PID=""
+PROFILE=$(mktemp -d)
+LOG=$(mktemp)
+DOM=$(mktemp)
+SERVER_LOG=$(mktemp)
+
+cleanup() {
+  if [ -n "$SERVER_PID" ]; then
+    # wait после kill гасит служебное «Terminated» в выводе
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
+  rm -rf "$PROFILE" "$LOG" "$DOM" "$SERVER_LOG"
+}
+trap cleanup EXIT
+
+started=0
+if ! curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+  echo "поднимаю сервер на порту $PORT (это ~5 секунд на загрузку модели)…"
+  ( cd "$APP_DIR" && exec ./.venv/bin/python server.py --port "$PORT" --no-db ) \
+    >"$SERVER_LOG" 2>&1 &
+  SERVER_PID=$!
+  started=1
+  i=0
+  while [ "$i" -lt 80 ]; do
+    if curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.5
+    i=$((i + 1))
+  done
+fi
+
+if ! curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+  echo "сервер не поднялся:"
+  sed -n '1,20p' "$SERVER_LOG" 2>/dev/null || true
+  exit 1
+fi
+[ "$started" -eq 1 ] && echo "сервер готов"
+
+FAILS=0
+
+# check <адрес> <кусок текста> [ещё куски…]
+check() {
+  route=$1
+  shift
+  "$CHROME" --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
+    --user-data-dir="$PROFILE" --virtual-time-budget=15000 \
+    --enable-logging=stderr --v=0 --dump-dom "http://127.0.0.1:$PORT$route" \
+    >"$DOM" 2>"$LOG" || true
+
+  failed=0
+  for word in "$@"; do
+    if ! grep -qF -- "$word" "$DOM"; then
+      echo "  ФЕЙЛ  $route — в отрисованной странице нет «$word»"
+      failed=1
+    fi
+  done
+  if grep -q "Uncaught" "$LOG"; then
+    echo "  ФЕЙЛ  $route — ошибка в консоли браузера:"
+    grep "Uncaught" "$LOG" | head -3 | sed 's/^/          /'
+    failed=1
+  fi
+
+  if [ "$failed" -eq 0 ]; then
+    echo "  ok    $route"
+  else
+    FAILS=$((FAILS + 1))
+  fi
+}
+
+echo "проверяю экраны Vue-клиента:"
+check "/vue/" "Тренировки" "Утренняя зарядка" "Свободный режим"
+check "/vue/trainings/morning" "Порядок" "Приседания" "перерыв" "Начать тренировку"
+check "/vue/exercise" "камера выключена" "распознавание"
+
+echo
+if [ "$FAILS" -eq 0 ]; then
+  echo "все экраны отрисовались, ошибок в консоли нет"
+  exit 0
+fi
+echo "провалено проверок: $FAILS"
+exit 1

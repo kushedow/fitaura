@@ -11,6 +11,16 @@
 <!-- Tailwind 4 из CDN: собирает стили прямо в браузере -->
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 
+<!-- Флаги сборки Vue. Обычно их подставляет бандлер, но у нас его нет, а pinia и
+     vue-router с esm.sh ссылаются на __VUE_PROD_DEVTOOLS__ как на обычную переменную:
+     без объявления падает на app.use(router) с ReferenceError. false — штатное
+     продакшн-значение: интеграция с Vue DevTools выключена. -->
+<script>
+  window.__VUE_PROD_DEVTOOLS__ = false;
+  window.__VUE_OPTIONS_API__ = true;
+  window.__VUE_PROD_HYDRATION_MISMATCH_DETAILS__ = false;
+</script>
+
 <!-- Vue 3, Pinia 3 и Vue Router 4 из CDN через import map: без сборки и npm -->
 <script type="importmap">
 {
