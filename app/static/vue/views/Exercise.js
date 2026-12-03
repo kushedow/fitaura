@@ -1,6 +1,7 @@
-/* Экран упражнения: камера, шаги, панель. Открывается либо свободно
-   (?exercise=<uuid>), либо из тренировки (?training=<id>&item=<номер пункта>) —
-   во втором случае сверху виден шаг тренировки и перерывы идут по порядку. */
+/* Экран упражнения: шапка (назад + название), камера, шаги, панель.
+   Открывается либо свободно (?exercise=<uuid>), либо из тренировки
+   (?training=<id>&item=<номер пункта>) — во втором случае перерывы идут по порядку,
+   а список упражнений с прогрессом виден справа. */
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import CameraStage from '../components/Stage.js';
@@ -27,7 +28,6 @@ export default defineComponent({
     const items = computed(() => training.runItems);
     const item = computed(() => training.runItem);
     const isRest = computed(() => item.value?.kind === 'rest');
-    const inTraining = computed(() => Boolean(run.value && item.value));
 
     const nextItem = computed(() => {
       const idx = run.value?.index;
@@ -40,14 +40,6 @@ export default defineComponent({
       if (n.kind === 'rest') return `перерыв ${n.seconds || 0} с`;
       const ex = exercise.byUuid(n.uuid);
       return ex ? `${ex.name} · ${itemTarget(n)}` : 'упражнение';
-    });
-
-    // цель текущего пункта: у упражнения из тренировки — его повторы
-    const target = computed(() => (item.value?.kind === 'exercise' ? itemTarget(item.value) : ''));
-    const reached = computed(() => {
-      const reps = item.value?.reps || 0;
-      if (!reps || item.value?.kind !== 'exercise') return false;
-      return training.currentReps >= reps;
     });
 
     // --- перерыв ---
@@ -101,13 +93,6 @@ export default defineComponent({
       router.push({ name: 'training', params: { trainingId: run.value.id } });
     }
 
-    function prev() {
-      const idx = run.value?.index;
-      if (idx == null || idx <= 0) return;
-      stopRest(false);
-      goItem(idx - 1);
-    }
-
     function leaveToTraining() {
       if (run.value) router.push({ name: 'training', params: { trainingId: run.value.id } });
       else router.push({ name: 'trainings' });
@@ -141,41 +126,21 @@ export default defineComponent({
     onBeforeUnmount(() => stopRest());
 
     return {
-      exercise, training, ui, run, items, item, isRest, inTraining,
-      target, reached, restLeft, nextLabel, next, prev, leaveToTraining,
+      exercise, training, run, isRest, restLeft, nextLabel, next, leaveToTraining,
     };
   },
   template: `
   <div class="min-h-screen">
 
-    <!-- шапка: откуда пришли и где мы внутри тренировки -->
-    <div class="max-w-[1400px] mx-auto px-4 pt-4">
-      <div class="flex flex-wrap items-center gap-3">
-        <button @click="leaveToTraining"
-                class="text-[13px] text-slate-400 hover:text-slate-200 transition">
-          ← {{ run ? run.title : 'тренировки' }}
-        </button>
-
-        <template v-if="inTraining">
-          <span class="text-[13px] text-slate-300">
-            упражнение <b class="text-slate-100">{{ training.runNumber }}</b> из {{ training.runTotal }}
-          </span>
-          <span v-if="target" class="text-[12px] text-slate-500">цель {{ target }}</span>
-          <span v-if="reached" class="text-[12px] text-emerald-300 font-semibold">цель выполнена</span>
-          <div class="ml-auto flex items-center gap-2">
-            <button @click="prev" :disabled="(run.index ?? 0) === 0"
-                    class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-[13px]
-                           text-slate-300 hover:border-slate-600 disabled:opacity-40 transition">назад</button>
-            <button @click="next"
-                    class="px-3 py-1.5 rounded-lg border text-[13px] font-semibold transition"
-                    :class="reached
-                      ? 'bg-emerald-500 text-emerald-950 border-emerald-400 hover:bg-emerald-400'
-                      : 'bg-slate-800 border-slate-700 text-slate-200 hover:border-emerald-500/60'">дальше</button>
-          </div>
-        </template>
-        <span v-else class="text-[13px] text-slate-500">свободный режим</span>
-      </div>
-    </div>
+    <!-- шапка: только назад и название упражнения -->
+    <header class="max-w-[1400px] mx-auto px-4 pt-4 flex items-center gap-3">
+      <button @click="leaveToTraining"
+              class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700
+                     text-[13px] text-slate-300 hover:border-slate-600 hover:text-slate-100 transition">
+        ← Назад
+      </button>
+      <h1 class="text-base font-bold truncate">{{ exercise.exercise?.name || '—' }}</h1>
+    </header>
 
     <div class="max-w-[1400px] mx-auto px-4 py-4 grid gap-4 lg:grid-cols-[minmax(360px,1fr)_360px]">
 
