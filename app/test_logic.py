@@ -935,6 +935,68 @@ def test_target_and_hints():
     return fails
 
 
+def test_frame_css():
+    """Рамка по краям видео: полосы равной толщины и не закрашивают углы.
+
+    Баг был такой: сторона задавалась классом (`frame-side right`), а класс `.right`
+    в style.css — это панель справа, с padding 16px и рамкой. Правая полоса получала
+    их и выходила втрое толще остальных. Проверяем текстом CSS и разметки: браузер
+    тут не нужен, а ошибка возвращается сразу.
+    """
+    import re
+    fails = []
+    css = (server.STATIC_DIR / "style.css").read_text("utf-8")
+    html = (server.STATIC_DIR / "index.html").read_text("utf-8")
+
+    # 1. сторона задаётся атрибутом, а не классом: классы .right/.left заняты раскладкой
+    sides = re.findall(r'<i class="frame-side([^"]*)"([^>]*)>', html)
+    if len(sides) != 4:
+        fails.append(f"полос рамки в разметке {len(sides)}, ожидалось 4")
+    for cls, attrs in sides:
+        extra = [c for c in cls.split() if c in ("top", "bottom", "left", "right")]
+        if extra:
+            fails.append(f"у полосы остался класс {extra} — он конфликтует с раскладкой")
+        if 'data-side="' not in attrs:
+            fails.append(f"у полосы нет data-side: {attrs.strip()[:40]}")
+
+    # 2. в CSS нет правил вида .frame-side.left/right (старый конфликт)
+    for bad in ("left", "right", "top", "bottom"):
+        if re.search(r"\.frame-side\." + bad + r"\b", css):
+            fails.append(f"в CSS остался селектор .frame-side.{bad}")
+
+    # 3. боковые полосы укорочены на толщину рамки, иначе они закрывают углы
+    left_rule = re.search(r'\.frame-side\[data-side="left"\],\s*\n\.frame-side\[data-side="right"\]\s*\{([^}]*)\}', css)
+    if not left_rule:
+        fails.append("нет правила для боковых полос рамки")
+    else:
+        body = left_rule.group(1)
+        for prop in ("top", "bottom"):
+            if f"{prop}: var(--frame-thickness)" not in body:
+                fails.append(f"боковые полосы не укорочены по {prop}: {body.strip()[:60]}")
+        if "width: var(--frame-thickness)" not in body:
+            fails.append("у боковых полос нет ширины на толщину рамки")
+
+    # 4. скругление и обрезка — на самом .frame, а не на каждой полосе
+    frame_rule = re.search(r"\n\.frame \{([^}]*)\}", css)
+    if not frame_rule:
+        fails.append("нет правила .frame")
+    else:
+        body = frame_rule.group(1)
+        if "overflow: hidden" not in body:
+            fails.append("у .frame нет overflow: hidden — полосы не обрежутся по скруглению")
+        if "border-radius" not in body:
+            fails.append("у .frame нет border-radius")
+
+    # 5. в Vue-клиенте боковые полосы тоже укорочены (top-4/bottom-4 при h-4/w-4)
+    vue = (server.STATIC_DIR / "vue" / "components" / "Stage.js").read_text("utf-8")
+    if 'class="absolute top-0 bottom-0 left-0 w-4' in vue:
+        fails.append("в Vue-компоненте боковая полоса идёт от края до края — закрасит углы")
+    for side in ("left-0", "right-0"):
+        if f'top-4 bottom-4 {side} w-4' not in vue:
+            fails.append(f"в Vue-компоненте нет укороченной боковой полосы {side}")
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1240,6 +1302,7 @@ def main():
         ("окно после повтора", test_rep_window),
         ("ладони и стопы: метрики и подсказки", test_palms_and_feet),
         ("частота инференса", test_infer_rate),
+        ("рамка по краям видео", test_frame_css),
     ]
     total_fails = []
     for name, fn in tests:

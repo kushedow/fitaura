@@ -299,36 +299,41 @@ button.big {
 }
 .stage-stop:active { transform: translateY(1px); }
 
-/* ---------- рамка по краям видео: цвет стороны = состояние части тела ---------- */
+/* ---------- рамка по краям видео: цвет стороны = состояние части тела ----------
+   Сторона задаётся атрибутом data-side, а не классом: классы .right/.left/.top/.bottom
+   в этом файле уже заняты раскладкой (панель справа), и полоса рамки ловила их
+   padding и рамку — правая сторона выходила втрое толще остальных.
+   Боковые полосы укорачиваем на толщину рамки: иначе они закрашивают углы
+   горизонтальных, и верхняя полоса кажется обрезанной. Углы закругляет сам .frame. */
 .frame {
   position: absolute;
   inset: 0;
   pointer-events: none;
   border-radius: var(--radius);
+  overflow: hidden;               /* полосы обрезаются по скруглению одинаково */
 }
 .frame[hidden] { display: none; }
 .frame-side {
   position: absolute;
   background: var(--frame-off);
   transition: background .25s ease, opacity .25s ease;
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, .25);
 }
-.frame-side.top,
-.frame-side.bottom {
+.frame-side[data-side="top"],
+.frame-side[data-side="bottom"] {
   left: 0;
   right: 0;
   height: var(--frame-thickness);
 }
-.frame-side.left,
-.frame-side.right {
-  top: 0;
-  bottom: 0;
+.frame-side[data-side="top"] { top: 0; }
+.frame-side[data-side="bottom"] { bottom: 0; }
+.frame-side[data-side="left"],
+.frame-side[data-side="right"] {
   width: var(--frame-thickness);
+  top: var(--frame-thickness);
+  bottom: var(--frame-thickness);
 }
-.frame-side.top { top: 0; border-radius: var(--radius) var(--radius) 0 0; }
-.frame-side.bottom { bottom: 0; border-radius: 0 0 var(--radius) var(--radius); }
-.frame-side.left { left: 0; border-radius: var(--radius) 0 0 var(--radius); }
-.frame-side.right { right: 0; border-radius: 0 var(--radius) var(--radius) 0; }
+.frame-side[data-side="left"] { left: 0; }
+.frame-side[data-side="right"] { right: 0; }
 
 .frame-side[data-level="high"] { background: #56d9a0; }
 .frame-side[data-level="mid"] { background: #d8d24a; }

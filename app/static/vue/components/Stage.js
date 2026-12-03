@@ -87,15 +87,17 @@ export default defineComponent({
       <canvas ref="canvas" class="absolute inset-0 w-full h-full"></canvas>
     </div>
 
-    <!-- рамка по краям: цвет стороны = состояние части тела -->
+    <!-- рамка по краям: цвет стороны = состояние части тела.
+         Боковые полосы укорочены на толщину рамки (top-4/bottom-4): иначе они
+         закрашивают углы горизонтальных и рамка выглядит обрезанной. -->
     <template v-if="exercise.running">
       <div class="absolute left-0 right-0 top-0 h-4 transition-colors duration-300"
            :class="FRAME_COLORS[exercise.frameLevels.top]"></div>
       <div class="absolute left-0 right-0 bottom-0 h-4 transition-colors duration-300"
            :class="FRAME_COLORS[exercise.frameLevels.bottom]"></div>
-      <div class="absolute top-0 bottom-0 left-0 w-4 transition-colors duration-300"
+      <div class="absolute top-4 bottom-4 left-0 w-4 transition-colors duration-300"
            :class="FRAME_COLORS[exercise.frameLevels.left]"></div>
-      <div class="absolute top-0 bottom-0 right-0 w-4 transition-colors duration-300"
+      <div class="absolute top-4 bottom-4 right-0 w-4 transition-colors duration-300"
            :class="FRAME_COLORS[exercise.frameLevels.right]"></div>
     </template>
 
