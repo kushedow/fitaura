@@ -884,6 +884,75 @@ def test_target_and_hints():
     return fails
 
 
+def test_rep_window():
+    """После повтора плитки остаются закрашенными, потом прогресс сбрасывается."""
+    fails = []
+    spec = SPECS["squat"]
+
+    class Feeder:
+        """Подаёт кадры в счётчик, не сбрасывая время между вызовами."""
+
+        def __init__(self, counter):
+            self.c = counter
+            self.t = 0
+            self.events = []
+
+        def feed(self, m, n):
+            st = None
+            for _ in range(n):
+                self.t += DT
+                ev, st = self.c.update(self.t, dict(m))
+                self.events += ev
+            return st
+
+    def hold(pid):
+        return hold_frames(spec, pid)
+
+    # 1. полный повтор -> все позы закрашены, и это держится около секунды
+    f = Feeder(server.PoseSequenceCounter(spec))
+    f.feed(STAND, hold("stand"))
+    f.feed(DEEP, hold("deep"))
+    st = f.feed(STAND, hold("stand"))
+    if len(reps(f.events)) != 1:
+        fails.append(f"повтор не засчитан: {len(reps(f.events))}")
+    if st["sequence"]["progress"] != [1.0, 1.0, 1.0]:
+        fails.append(f"после повтора ждали [1,1,1], получено {st['sequence']['progress']}")
+    if st["sequence"]["caught"] != [True, True, True]:
+        fails.append("после повтора все позы должны быть закрашены")
+
+    # 2. держим стойку: первая поза нового круга ловится, хвосты прошлого круга чистятся
+    st2 = f.feed(STAND, int(1200 / DT))
+    prog = st2["sequence"]["progress"]
+    if prog[0] != 1.0:
+        fails.append(f"первая поза нового круга должна быть поймана, получено {prog}")
+    if any(v != 0.0 for v in prog[1:]):
+        fails.append(f"хвосты прошлого круга не сброшены: {prog}")
+
+    # 3. если новый круг не начат, через секунду прогресс чистится целиком
+    f2 = Feeder(server.PoseSequenceCounter(spec))
+    f2.feed(STAND, hold("stand"))
+    f2.feed(DEEP, hold("deep"))
+    f2.feed(STAND, hold("stand"))
+    st3 = f2.feed(DEEP, int(1200 / DT))             # сразу приседаем, стойку не ловим
+    if any(v != 0.0 for v in st3["sequence"]["progress"]):
+        fails.append(f"после окна прогресс должен быть нулевым, получено {st3['sequence']['progress']}")
+
+    # 4. в асане (hold) после разбора позы прогресс тоже чистится
+    tree = SPECS["tree"]
+    f3 = Feeder(server.PoseSequenceCounter(tree))
+    p1 = {"foot_lift": 0.5, "foot_reach": 0.9, "hands_overhead": -0.5, "wrist_span": 1.4}
+    p2 = {"foot_lift": 0.8, "foot_reach": 0.3, "hands_overhead": -0.5, "wrist_span": 1.4}
+    p3 = {"foot_lift": 0.8, "foot_reach": 0.3, "hands_overhead": 0.4, "wrist_span": 0.2}
+    floor = {"foot_lift": 0.0, "foot_reach": 0.2, "hands_overhead": 0.0, "wrist_span": 0.9}
+    f3.feed(p1, hold_frames(tree, "one_leg"))
+    f3.feed(p2, hold_frames(tree, "foot_thigh"))
+    f3.feed(p3, hold_frames(tree, "hands_up"))
+    st4 = f3.feed(floor, 12)
+    if st4["sequence"]["progress"] != [0.0, 0.0, 0.0]:
+        fails.append(f"после разбора асаны прогресс не сброшен: {st4['sequence']['progress']}")
+    return fails
+
+
 def main():
     tests = [
         ("геометрия метрик", test_metrics_geometry),
@@ -902,6 +971,7 @@ def main():
         ("база кадров SQLite", test_storage),
         ("спецификации упражнений", test_exercise_specs),
         ("допуск на дребезг", test_match_grace),
+        ("окно после повтора", test_rep_window),
     ]
     total_fails = []
     for name, fn in tests:

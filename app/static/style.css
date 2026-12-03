@@ -10,6 +10,7 @@
   --warn: #ffb454;
   --bad: #ff6b6b;
   --radius: 14px;
+  --frame-thickness: clamp(12px, 2.2vmin, 26px);   /* толщина рамки по краям видео */
 }
 
 * { box-sizing: border-box; }
@@ -60,26 +61,10 @@ main {
 .media video { background: #05080b; }
 
 
-.badge {
-  position: absolute;
-  top: 14px;
-  right: 12px;
-  font-size: 12px;
-  letter-spacing: .4px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(8, 14, 20, .72);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  backdrop-filter: blur(6px);
-}
-.badge[data-state="ok"] { color: var(--accent); border-color: rgba(86, 217, 160, .5); }
-.badge[data-state="warn"] { color: var(--warn); border-color: rgba(255, 180, 84, .5); }
-
 .counter-wrap {
   position: absolute;
-  right: 18px;
-  bottom: 10px;
+  right: calc(var(--frame-thickness) + 14px);
+  bottom: calc(var(--frame-thickness) + 6px);
   max-width: 40%;
   text-align: right;
   pointer-events: none;
@@ -187,8 +172,8 @@ button.big {
 /* ---------- круговой индикатор точности позы ---------- */
 .align {
   position: absolute;
-  left: 16px;
-  bottom: 14px;
+  left: calc(var(--frame-thickness) + 12px);
+  bottom: calc(var(--frame-thickness) + 10px);
   width: 96px;
   height: 96px;
   pointer-events: none;
@@ -267,43 +252,48 @@ button.big {
   background: rgba(24, 16, 6, .85);
 }
 
-/* ---------- крупная плашка «тело распознано» ---------- */
-.plate {
+/* ---------- рамка по краям видео: цвет стороны = состояние части тела ---------- */
+.frame {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  display: grid;
-  gap: 1px;
-  padding: 9px 16px 10px;
-  border-radius: 14px;
-  border: 1.5px solid var(--bad);
-  background: rgba(255, 107, 107, .16);
-  backdrop-filter: blur(8px);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, .45);
-  transition: background .18s ease, border-color .18s ease;
+  inset: 0;
+  pointer-events: none;
+  border-radius: var(--radius);
 }
-.plate[data-state="yes"] {
-  border-color: var(--accent);
-  background: rgba(86, 217, 160, .18);
+.frame[hidden] { display: none; }
+.frame-side {
+  position: absolute;
+  background: var(--frame-off);
+  transition: background .25s ease, opacity .25s ease;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, .25);
 }
-.plate-label {
-  font-size: 10.5px;
-  letter-spacing: 1.3px;
-  text-transform: uppercase;
-  color: var(--muted);
+.frame-side.top,
+.frame-side.bottom {
+  left: 0;
+  right: 0;
+  height: var(--frame-thickness);
 }
-.plate-value {
-  font-size: 40px;
-  line-height: 1.05;
-  font-weight: 800;
-  letter-spacing: 1px;
-  color: var(--bad);
+.frame-side.left,
+.frame-side.right {
+  top: 0;
+  bottom: 0;
+  width: var(--frame-thickness);
 }
-.plate[data-state="yes"] .plate-value { color: var(--accent); }
-.plate-sub {
-  font-size: 11.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.frame-side.top { top: 0; border-radius: var(--radius) var(--radius) 0 0; }
+.frame-side.bottom { bottom: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.frame-side.left { left: 0; border-radius: var(--radius) 0 0 var(--radius); }
+.frame-side.right { right: 0; border-radius: 0 var(--radius) var(--radius) 0; }
+
+.frame-side[data-level="high"] { background: #56d9a0; }
+.frame-side[data-level="mid"] { background: #d8d24a; }
+.frame-side[data-level="low"] { background: #ffb454; }
+.frame-side[data-level="bad"] { background: #ff5a5a; }
+.frame-side[data-level="off"] { background: rgba(120, 134, 150, .45); }
+
+/* подсказка поверх видео — над нижней стороной рамки */
+.stage-hint {
+  left: calc(var(--frame-thickness, 14px) + 12px);
+  right: calc(var(--frame-thickness, 14px) + 12px);
+  bottom: calc(var(--frame-thickness, 14px) + 108px);
 }
 
 /* ---------- переключатель ракурса ---------- */

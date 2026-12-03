@@ -110,7 +110,13 @@ let warnUntil = 0;         // до какого момента показыва�
 let stageHintUntil = 0;    // до какого момента держим голосовую подсказку на экране
 let poseHintText = '';     // инструкция текущей позы
 
+// частота отправки кадров: обычная и экономная (когда тело не распознано)
+const FPS_ACTIVE = 15;
+const FPS_IDLE = 1;
+const IDLE_AFTER_MISSES = 3;
+
 const state = {
+  missStreak: 0,
   sessionId: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
   exerciseId: null,
   exercises: [],
@@ -255,9 +261,10 @@ function log(msg, kind = '') {
 
 /* ---------- статус / проверка распознавания ---------- */
 function setBadge(text, kind = '') {
-  const b = $('badge');
-  b.textContent = text;
-  b.dataset.state = kind;
+  // отдельной плашки в интерфейсе больше нет: статус идёт в консоль,
+  // а важные предупреждения — в подсказку поверх видео
+  console.debug(`[fitaura:status] ${text}`);
+  if (kind === 'warn' && state.running) showStageWarn(text);
 }
 
 function setCell(id, text, kind = '') {
@@ -269,14 +276,33 @@ function setCell(id, text, kind = '') {
 // какие группы точек требуется видеть — задаётся упражнением (по умолчанию голова+колени)
 const PART_LABELS = { head: 'голова', knees: 'колени', knee: 'колено', hips: 'таз', ankles: 'стопы' };
 
-function setPlate(recognized, parts, required) {
-  const plate = $('plate');
-  plate.dataset.state = recognized ? 'yes' : 'no';
-  $('plateValue').textContent = recognized ? 'ДА' : 'НЕТ';
-  const need = (required && required.length) ? required : ['head', 'knees'];
-  $('plateSub').textContent = need
-    .map((part) => `${PART_LABELS[part] || part} ${parts && parts[part] ? 'да' : 'нет'}`)
-    .join(' · ');
+// ---------- рамка по краям видео ----------
+// Цвет каждой стороны показывает состояние своей части тела: верх — голова,
+// низ — ноги, бока — руки. Порог зелёного/жёлтого/оранжевого/красного — по видимости.
+function frameLevel(value) {
+  if (typeof value !== 'number' || !isFinite(value)) return 'off';
+  if (value >= 0.7) return 'high';
+  if (value >= 0.5) return 'mid';
+  if (value >= 0.3) return 'low';
+  return 'bad';
+}
+
+function setFrame(body) {
+  const frame = $('frame');
+  if (!state.running) {
+    frame.hidden = true;
+    return;
+  }
+  frame.hidden = false;
+  // с зеркалом человек видит себя как в отражении: его левая рука слева на экране.
+  // Без зеркала картинка «как у наблюдателя» — стороны меняются местами.
+  const mirrored = $('mirror').checked;
+  const leftArm = mirrored ? body && body.arm_l : body && body.arm_r;
+  const rightArm = mirrored ? body && body.arm_r : body && body.arm_l;
+  $('frameTop').dataset.level = body ? frameLevel(body.head) : 'bad';
+  $('frameBottom').dataset.level = body ? frameLevel(body.legs) : 'bad';
+  $('frameLeft').dataset.level = body ? frameLevel(leftArm) : 'bad';
+  $('frameRight').dataset.level = body ? frameLevel(rightArm) : 'bad';
 }
 
 async function loadHealth() {
@@ -373,10 +399,12 @@ async function startCamera() {
   setCell('c-camera', `${video.videoWidth}×${video.videoHeight}`, 'ok');
   setBadge('камера включена');
   log('камера включена');
+  $('frame').hidden = false;
 
   state.running = true;
   state.t0 = performance.now();
   state.frames = 0;
+  state.missStreak = 0;
   state.sentTimes = [];
   $('startBtn').disabled = true;
   $('stopBtn').disabled = false;
@@ -404,7 +432,7 @@ function stopCamera() {
   $('startBtn').disabled = false;
   $('stopBtn').disabled = true;
   setBadge('камера выключена');
-  setPlate(false, {}, state.required);
+  $('frame').hidden = true;
   setAlignment(null);
   state.recognized = false;
   if (window.speechSynthesis) {
@@ -465,7 +493,9 @@ async function loop() {
     stopCamera();
   }
   if (keepGoing) {
-    const fps = 15;
+    // Экономим, когда человека не видно: после нескольких промахов подряд шлём
+    // 1 кадр в секунду вместо 15. Как только скелет вернулся — сразу обычная частота.
+    const fps = state.missStreak >= IDLE_AFTER_MISSES ? FPS_IDLE : FPS_ACTIVE;
     const elapsed = performance.now() - started;
     setTimeout(loop, Math.max(0, 1000 / fps - elapsed));
   }
@@ -741,6 +771,7 @@ function render(data) {
 
   // тело не распознано — молчим: не пугаем звуками, когда приложение не видит человека
   state.recognized = !!data.recognized;
+  state.missStreak = state.recognized ? 0 : state.missStreak + 1;
 
   updateSoundStatus();
 
@@ -775,10 +806,11 @@ function render(data) {
   if (warn && warn.msg) showStageWarn(warn.msg);
   else refreshStageHint();
 
-  // плашка «тело распознано» — показываем только те группы, что нужны упражнению
+  // рамка по краям: видно ли голову, ноги, левую и правую руку
   const parts = data.parts || {};
   if (data.required) state.required = data.required;
-  setPlate(!!data.recognized, parts, state.required);
+  state.lastBody = data.body || null;
+  setFrame(state.lastBody);
 
   // проверка распознавания
   if (data.detected && m) {
@@ -806,7 +838,9 @@ function render(data) {
   setCell('c-infer', `${data.infer_ms.toFixed(0)} мс`);
   const now = performance.now();
   const recent = state.sentTimes.filter((t) => now - t < 1000).length;
-  setCell('c-frames', `${state.frames} / ${recent} fps`);
+  const idle = state.missStreak >= IDLE_AFTER_MISSES;
+  setCell('c-frames', `${state.frames} / ${recent} fps${idle ? ' · экономный режим' : ''}`,
+    idle ? 'warn' : '');
   const total = st.sequence ? st.sequence.total : 0;
   const phaseText = typeof st.phase === 'string' && st.phase.startsWith('pose:')
     ? `поза ${Number(st.phase.slice(5)) + 1}/${total}`
@@ -863,7 +897,10 @@ for (const btn of $('viewSeg').querySelectorAll('button')) {
   };
 }
 
-$('mirror').onchange = (e) => $('media').classList.toggle('mirror', e.target.checked);
+$('mirror').onchange = (e) => {
+  $('media').classList.toggle('mirror', e.target.checked);
+  setFrame(state.lastBody || null);      // стороны рамки зависят от зеркала
+};
 $('sound').onchange = (e) => {
   state.soundOn = e.target.checked;
   if (state.soundOn) testSound();
@@ -883,6 +920,8 @@ window.addEventListener('beforeunload', () => stopCamera());
 
 (async function init() {
   warmUpVoices();
+  // зеркало включено по умолчанию — состояние галочки и класс на видео должны совпадать
+  $('media').classList.toggle('mirror', $('mirror').checked);
   await loadHealth();
   await loadFigures();
   try {

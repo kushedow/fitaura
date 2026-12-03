@@ -183,6 +183,8 @@ def compute_metrics(lms, width, height, view_override="auto"):
         "vis_head": round(max(vis[i] for i in HEAD_POINTS), 3),
         "vis_knees": round(min(vis[L_KNE], vis[R_KNE]), 3),   # видны оба колена
         "vis_knee": round(max(vis[L_KNE], vis[R_KNE]), 3),    # достаточно одного (вид сбоку)
+        "vis_arm_l": round(min(vis[L_SHO], vis[L_ELB], vis[L_WRI]), 3),
+        "vis_arm_r": round(min(vis[R_SHO], vis[R_ELB], vis[R_WRI]), 3),
         "vis_hips": round(min(vis[L_HIP], vis[R_HIP]), 3),
         "vis_ankles": round(min(vis[L_ANK], vis[R_ANK]), 3),
         "stand_leg": "left" if stand == L_ANK else "right",
@@ -276,6 +278,27 @@ def recognition_state(metrics, required=DEFAULT_RECOGNITION):
              for name, key in RECOGNITION_PARTS.items()}
     recognized = all(parts.get(name, False) for name in required)
     return parts, recognized
+
+
+def body_visibility(metrics):
+    """Видимость частей тела для рамки по краям видео, 0…1.
+
+    Верх — голова, низ — ноги, бока — руки. Берём «лучшую» из парных точек:
+    при съёмке сбоку дальняя нога закрыта, и это нормально.
+    """
+    if not metrics:
+        return None
+
+    def get(name):
+        return float(metrics.get(name) or 0.0)
+
+    legs = min(max(get("vis_knees"), get("vis_knee")), get("vis_ankles"))
+    return {
+        "head": round(get("vis_head"), 3),
+        "legs": round(legs, 3),
+        "arm_l": round(get("vis_arm_l"), 3),
+        "arm_r": round(get("vis_arm_r"), 3),
+    }
 
 
 def missing_parts_message(parts, required):
@@ -507,6 +530,9 @@ class PoseSequenceCounter:
         # не должен обнулять уже накопленное удержание
         self.match_grace_ms = spec.get("match_grace_ms", 300)
         # если поза не закрашивается — подсказываем голосом, что поправить
+        # после засчитанного повтора плитки остаются закрашенными: столько миллисекунд
+        # или пока не поймана первая поза нового круга (что наступит раньше)
+        self.done_hold_ms = spec.get("done_hold_ms", 1000)
         self.hint_after_ms = spec.get("hint_after_ms", 3000)
         self.hint_every_ms = spec.get("hint_every_ms", 4000)
         self.t_hint = None
@@ -524,6 +550,7 @@ class PoseSequenceCounter:
         self.t_last_ok = None                     # последний кадр, где поза совпала
         self.t_hint = None                        # когда последний раз подсказывали
         self.hint_count = 0                       # сколько подсказок выдали по текущей позе
+        self.t_rep_done = None                    # когда закончился последний повтор
 
     # --- условия ---
     @staticmethod
@@ -567,6 +594,7 @@ class PoseSequenceCounter:
             self.step = 0
             self.t_rep = t
             self.left_start = False
+            self.t_rep_done = t          # открываем окно «все позы закрашены»
             if self.mode == "hold":
                 self.status = "done"
                 self.t_done = t
@@ -589,7 +617,22 @@ class PoseSequenceCounter:
                 self.status, self.step, self.t_ok = "running", 0, None
                 self.t_step, self.t_rep = t, t
                 self.left_start = False
+                self.progress = [0.0] * len(self.poses)
+                self.t_rep_done = None
             return events, self.state(m, warn)
+
+        # окно после повтора: показываем все позы закрашенными, потом чистим прогресс.
+        # Если человек уже поймал первую позу нового круга (step ушёл вперёд) — окно
+        # больше не нужно, дальше показываем обычный прогресс.
+        if self.t_rep_done is not None:
+            if self.step > 0:
+                # первая поза нового круга уже поймана — чистим хвосты прошлого круга
+                # и оставляем закрашенными только реально пойманные позы
+                self.progress = [1.0 if i < self.step else 0.0 for i in range(len(self.poses))]
+                self.t_rep_done = None
+            elif (t - self.t_rep_done) >= self.done_hold_ms:
+                self.progress = [0.0] * len(self.poses)
+                self.t_rep_done = None
 
         pose = self.poses[self.step]
         hold_ms = pose.get("hold_ms", self.step_hold_ms)
@@ -708,9 +751,11 @@ class PoseSequenceCounter:
 
     def state(self, m, warn):
         total = len(self.poses)
-        if self.status == "done":
+        # окно после повтора: показываем, что круг пройден целиком
+        window = self.t_rep_done is not None and self.status != "done"
+        if self.status == "done" or window:
             caught = [True] * total
-            phase = "done"
+            phase = "done" if self.status == "done" else f"done:{self.step}"
         else:
             caught = [i < self.step for i in range(total)]
             phase = f"pose:{self.step}"
@@ -727,10 +772,10 @@ class PoseSequenceCounter:
             "alignment": alignment,
             "target": self._target_for_state(m),
             "sequence": {
-                "step": total if self.status == "done" else self.step,
+                "step": total if (self.status == "done" or window) else self.step,
                 "total": total,
                 "caught": caught,
-                "progress": [1.0] * total if self.status == "done" else list(self.progress),
+                "progress": [1.0] * total if (self.status == "done" or window) else list(self.progress),
                 "names": [p.get("name", f"поза {i + 1}") for i, p in enumerate(self.poses)],
                 "hints": [p.get("hint", "") for p in self.poses],
                 "holds": [p.get("hold_ms", self.step_hold_ms) for p in self.poses],
@@ -747,6 +792,7 @@ class PoseSequenceCounter:
         self.t_last_ok = None
         self.t_hint = None
         self.hint_count = 0
+        self.t_rep_done = None
 
 
 COUNTERS = {"poses": PoseSequenceCounter}
@@ -1115,6 +1161,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "t": t, "detected": False, "recognized": False, "infer_ms": round(ms, 1),
                     "landmarks": None, "metrics": None,
                     "parts": {name: False for name in RECOGNITION_PARTS},
+                    "body": None,
                     "required": list(spec.get("recognition") or DEFAULT_RECOGNITION),
                     "state": dict(
                         session.counter.state(None, {"code": "no_person",
@@ -1181,6 +1228,7 @@ class Handler(SimpleHTTPRequestHandler):
             "mode": mode,
             "frame": {"w": w, "h": h},
             "parts": parts, "required": list(required),
+            "body": body_visibility(metrics),
             "landmarks": [[round(v, 5) for v in p] for p in lms],
             "metrics": metrics,
             "state": state,
