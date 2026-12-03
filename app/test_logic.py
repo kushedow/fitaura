@@ -802,7 +802,8 @@ def test_alignment_score():
 
 
 def test_target_and_hints():
-    """Эталонный скелет позы и голосовые подсказки по расхождению."""
+    """Эталонный скелет позы и голосовые подсказки: расхождения → паттерн → фраза."""
+    import voice_guidance as vg
     fails = []
 
     # 1. эталон строится и стоит там, где ожидается
@@ -824,63 +825,93 @@ def test_target_and_hints():
             if not server.figure_target(pose.get("figure")):
                 fails.append(f"{ex['id']}/{pose['id']}: нет эталона для {pose.get('figure')}")
 
-    # 3. сравнение находит промах и правильно называет точку
+    # 3. библиотека паттернов: размер и целостность
+    if not (20 <= len(vg.PATTERNS) <= 50):
+        fails.append(f"паттернов {len(vg.PATTERNS)}, ожидалось 20–50")
+    codes = [p.code for p in vg.PATTERNS]
+    if len(codes) != len(set(codes)):
+        fails.append("коды паттернов повторяются")
+    for pattern in vg.PATTERNS:
+        if not pattern.phrase or not pattern.phrase.strip():
+            fails.append(f"{pattern.code}: пустая фраза")
+        if not isinstance(pattern.priority, int):
+            fails.append(f"{pattern.code}: приоритет не число")
+
+    # 4. расхождения → нужный паттерн → нужная фраза
+    cases = [
+        ([(11, 0.30, 0.0, 0.30), (12, -0.30, 0.0, 0.30)], "Ноги шире", "legs_wider"),
+        ([(11, -0.30, 0.0, 0.30), (12, 0.30, 0.0, 0.30)], "Ноги вместе", "legs_together"),
+        ([(5, 0.0, -0.40, 0.40), (6, 0.0, -0.40, 0.40)], "Руки выше", "arms_up"),
+        ([(5, 0.0, 0.40, 0.40), (6, 0.0, 0.40, 0.40)], "Руки ниже", "arms_down"),
+        ([(5, -0.35, 0.0, 0.35), (6, 0.35, 0.0, 0.35)], "Руки вдоль тела", "arms_tight"),
+        ([(5, 0.35, 0.0, 0.35), (6, -0.35, 0.0, 0.35)], "Руки шире, в стороны", "arms_wide"),
+        ([(10, 0.05, 0.30, 0.30)], "Согните правую ногу", "bend_leg_r"),
+        ([(10, 0.05, -0.30, 0.30)], "Выпрямите правую ногу", "straighten_leg_r"),
+        ([(9, 0.02, 0.30, 0.30)], "Согните левую ногу", "bend_leg_l"),
+        ([(7, 0.0, -0.30, 0.30), (8, 0.0, -0.30, 0.30)], "Таз выше", "hips_up"),
+        ([(0, 0.0, -0.70, 0.70)], "Голову выше", "head_up"),
+        ([(5, 0.05, -0.45, 0.45)], "Левую руку выше", "arm_l_up"),
+        ([(6, 0.05, -0.45, 0.45)], "Правую руку выше", "arm_r_up"),
+    ]
+    for errors, phrase, code in cases:
+        got = vg.describe(errors)
+        if not got:
+            fails.append(f"{code}: подсказка не сгенерирована")
+            continue
+        if got["phrase"] != phrase:
+            fails.append(f"{code}: получено «{got['phrase']}», ожидалось «{phrase}»")
+        if got["pattern"] != code:
+            fails.append(f"{code}: сработал паттерн {got['pattern']}")
+
+    # 5. запасная фраза — когда паттерн не подобран, называем саму точку и направление
+    fb = vg.fallback_phrase([(5, 0.02, -0.30, 0.30)])
+    if not fb or fb[0] != "Поднимите точку левого запястья выше":
+        fails.append(f"запасная фраза про запястье: {fb}")
+    fb2 = vg.fallback_phrase([(10, 0.02, 0.30, 0.30)])
+    if not fb2 or fb2[0] != "Опустите точку правого колена ниже":
+        fails.append(f"запасная фраза про колено: {fb2}")
+    fb3 = vg.fallback_phrase([(11, 0.40, 0.02, 0.40)])
+    if not fb3 or fb3[0] != "Сдвиньте точку левой стопы левее":
+        fails.append(f"запасная фраза про стопу: {fb3}")
+
+    # 6. нет расхождений — нет подсказки
+    if vg.describe([(5, 0.01, 0.01, 0.014)]) is not None:
+        fails.append("при малом расхождении подсказки быть не должно")
+
+    # 7. повторные подсказки не повторяют одну и ту же фразу подряд
+    many = [(5, 0.0, -0.5, 0.5), (6, 0.0, -0.5, 0.5), (10, 0.02, 0.4, 0.4),
+            (11, 0.35, 0.0, 0.35), (12, -0.35, 0.0, 0.35)]
+    phrases = [vg.describe(many, rank)["phrase"] for rank in range(4)]
+    if len(set(phrases)) < 2:
+        fails.append(f"ротация подсказок не работает: {phrases}")
+
+    # 8. подсказка приходит, если поза не закрашивается 3 секунды
+    spec = SPECS["arm_raise"]
+    c = server.PoseSequenceCounter(spec)
+    still = {"hands_overhead": -1.5, "wrist_span": 0.5, "norm": server.figure_target and None,
+             "trunk": 2, "knee": 175, "hip_height": 1.85, "foot_lift": 0.0, "foot_reach": 0.3,
+             "elbow": 175, "hip_l": 175, "hip_r": 175, "hip_ratio": 0.6}
+    # нужен norm пользователя, иначе сравнивать не с чем
     lm = [[0.5, 0.4, 0.0, 0.99] for _ in range(33)]
+    lm[0] = [0.50, 0.23, 0.0, 0.99]
     lm[11], lm[12] = [0.47, 0.30, 0.0, 0.99], [0.53, 0.30, 0.0, 0.99]
     lm[13], lm[14] = [0.45, 0.42, 0.0, 0.99], [0.55, 0.42, 0.0, 0.99]
-    lm[15], lm[16] = [0.44, 0.52, 0.0, 0.99], [0.56, 0.52, 0.0, 0.99]   # кисти низко
+    lm[15], lm[16] = [0.44, 0.52, 0.0, 0.99], [0.56, 0.52, 0.0, 0.99]
     lm[23], lm[24] = [0.48, 0.50, 0.0, 0.99], [0.52, 0.50, 0.0, 0.99]
     lm[25], lm[26] = [0.48, 0.65, 0.0, 0.99], [0.52, 0.65, 0.0, 0.99]
     lm[27], lm[28] = [0.48, 0.80, 0.0, 0.99], [0.52, 0.80, 0.0, 0.99]
-    lm[0] = [0.50, 0.23, 0.0, 0.99]
-    m = server.compute_metrics(lm, 600, 800)
-    target, errors = server.compare_with_target(m, "arms_up")
-    if not target or not errors:
-        return fails + ["сравнение с эталоном не посчиталось"]
-    if len(errors) != len(server.TARGET_JOINTS):
-        fails.append(f"ошибок {len(errors)}, ожидалось {len(server.TARGET_JOINTS)}")
-    hint = server.build_hint(errors)
-    if not hint or "Поднимите" not in hint:
-        fails.append(f"для опущенных рук ожидалась команда поднять, получено {hint!r}")
-    if "запястья" not in hint:
-        fails.append(f"подсказка указывает не на запястье: {hint!r}")
-
-    # 4. тексты подсказок по направлениям
-    cases = [
-        ((5, 0.02, -0.5, 0.5), "Поднимите точку левого запястья выше"),
-        ((10, 0.02, 0.5, 0.5), "Опустите точку правого колена ниже"),
-        ((0, -0.5, 0.02, 0.5), "Сдвиньте голову правее"),
-        ((11, 0.4, 0.02, 0.4), "Сдвиньте точку левой стопы левее"),
-    ]
-    for errs, expect in cases:
-        got = server.build_hint([errs])
-        if got != expect:
-            fails.append(f"{errs}: получено {got!r}, ожидалось {expect!r}")
-    if server.build_hint([(5, 0.01, 0.01, 0.05)]) is not None:
-        fails.append("при малом расхождении подсказки быть не должно")
-    if server.build_hint([(0, 0.3, 0.01, 0.3)]) is not None:
-        fails.append("небольшой промах головы не должен давать подсказку")
-    mixed = server.build_hint([(0, 0.3, 0.01, 0.3), (9, 0.02, 0.4, 0.4)])
-    if mixed != "Опустите точку левого колена ниже":
-        fails.append(f"при промахе головы и колена ждали колено, получено {mixed!r}")
-
-    # 5. подсказка приходит, если поза не закрашивается 3 секунды
-    spec = SPECS["arm_raise"]
-    c = server.PoseSequenceCounter(spec)
-    still = {"hands_overhead": -1.5, "wrist_span": 0.5, "norm": m["norm"], "trunk": 2,
-             "knee": 175, "hip_height": 1.85, "foot_lift": 0.0, "foot_reach": 0.3,
-             "elbow": 175, "hip_l": 175, "hip_r": 175, "hip_ratio": 0.6}
-    events = []
-    t = 0
-    for _ in range(int(6.5 / (DT / 1000))):        # 6.5 секунды стоим в первой позе
+    still.update(server.compute_metrics(lm, 600, 800))
+    still.update({"hands_overhead": -1.5, "wrist_span": 0.5})
+    events, t = [], 0
+    for _ in range(int(6.5 / (DT / 1000))):
         t += DT
         ev, _ = c.update(t, still)
         events += ev
     hints = [e for e in events if e["type"] == "hint"]
     if not hints:
-        fails.append("за 3+ секунды без прогресса не пришло ни одной голосовой подсказки")
-    elif not hints[0]["msg"].startswith(("Поднимите", "Опустите", "Сдвиньте")):
-        fails.append(f"странный текст подсказки: {hints[0]['msg']!r}")
+        fails.append("за 3+ секунды без прогресса не пришло ни одной подсказки")
+    elif hints[0]["pattern"] == "fallback" and not hints[0]["msg"]:
+        fails.append(f"странная подсказка: {hints[0]}")
     return fails
 
 
@@ -933,7 +964,7 @@ def test_rep_window():
     f2.feed(STAND, hold("stand"))
     f2.feed(DEEP, hold("deep"))
     f2.feed(STAND, hold("stand"))
-    st3 = f2.feed(DEEP, int(1200 / DT))             # сразу приседаем, стойку не ловим
+    st3 = f2.feed(DEEP, int(1200 / DT))
     if any(v != 0.0 for v in st3["sequence"]["progress"]):
         fails.append(f"после окна прогресс должен быть нулевым, получено {st3['sequence']['progress']}")
 

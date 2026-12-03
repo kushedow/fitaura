@@ -33,6 +33,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import storage as shots_db
+import voice_guidance as voice
 
 APP_DIR = Path(__file__).resolve().parent
 MODEL_PATH = APP_DIR / "models" / "pose_landmarker_full.task"
@@ -360,21 +361,10 @@ METRIC_SPANS = {
 DEFAULT_SPAN = 0.25
 
 
-# --- эталонный скелет позы и подсказки по расхождению -----------------------
-# Порядок точек одинаков на сервере и в клиенте: по нему строится «эталонный» скелет.
-TARGET_JOINTS = ["head", "l_sho", "r_sho", "l_elb", "r_elb", "l_wri", "r_wri",
-                 "l_hip", "r_hip", "l_kne", "r_kne", "l_ank", "r_ank"]
-
-# Как называть точку в голосовой подсказке (винительный/родительный падеж)
-HINT_JOINTS = {
-    0: "голову",
-    1: "левого плеча", 2: "правого плеча",
-    3: "левого локтя", 4: "правого локтя",
-    5: "левого запястья", 6: "правого запястья",
-    7: "левого бедра", 8: "правого бедра",
-    9: "левого колена", 10: "правого колена",
-    11: "левой стопы", 12: "правой стопы",
-}
+# --- эталонный скелет позы ---------------------------------------------------
+# Порядок точек задаётся модулем голосовых подсказок, чтобы индексы совпадали
+# и при сравнении с эталоном, и при формулировке команды.
+TARGET_JOINTS = voice.JOINTS
 
 FIGURES_PATH = APP_DIR / "static" / "figures.json"
 _FIGURES_CACHE: dict = {}
@@ -464,41 +454,6 @@ def compare_with_target(metrics, figure_name):
     if mean_b < mean_a:
         return mirrored, err_b
     return target, err_a
-
-
-def pick_hint(errors, rank=0, min_error=0.18, head_min_error=0.45):
-    """Какая точка «промахнулась» сильнее всех (с учётом повторов подсказок)."""
-    if not errors:
-        return None
-    candidates = [e for e in errors if e[3] >= (head_min_error if e[0] == 0 else min_error)]
-    if not candidates:
-        return None
-    candidates.sort(key=lambda e: -e[3])
-    # повторные подсказки говорим про следующую по величине промаха точку, а не то же самое
-    return candidates[min(rank, len(candidates) - 1)]
-
-
-def build_hint(errors, min_error=0.18, head_min_error=0.45, rank=0):
-    """Голосовая подсказка по самой «промахнувшейся» точке эталонной позы.
-
-    Голова проверяется с большим порогом: её положение в иллюстрациях приблизительное
-    (при наклоне корпуса голова уходит сильно ниже линии плеч), и подсказка про голову
-    иначе вытесняла бы более важные команды про руки и ноги.
-    """
-    chosen = pick_hint(errors, rank, min_error, head_min_error)
-    if chosen is None:
-        return None
-    idx, dx, dy, dist = chosen
-    name = HINT_JOINTS.get(idx, "точки")
-    target_obj = name if idx == 0 else f"точку {name}"
-    # вертикаль важнее: «поднимите/опустите», иначе «сдвиньте вправо/влево»
-    if abs(dy) >= abs(dx) * 0.8:
-        verb = "Поднимите" if dy < 0 else "Опустите"
-        tail = "выше" if dy < 0 else "ниже"
-        return f"{verb} {target_obj} {tail}"
-    verb = "Сдвиньте"
-    tail = "правее" if dx < 0 else "левее"
-    return f"{verb} {target_obj} {tail}"
 
 
 # --- счётчики повторов: последовательность поз ------------------------------
@@ -678,16 +633,20 @@ class PoseSequenceCounter:
                 and (self.alignment(m, pose_now) or 0) < 85):
             pose = pose_now
             target, errors = compare_with_target(m, pose.get("figure"))
-            chosen = pick_hint(errors, self.hint_count)
-            text = build_hint(errors, rank=self.hint_count)
-            if text and chosen is not None:
+            # расхождения → паттерн → фраза (вся логика в voice_guidance)
+            hint = voice.describe(errors, self.hint_count)
+            if hint:
                 self.t_hint = t
                 self.hint_count += 1
+                # клиенту нужен текст в поле msg, остальное — для отладки
                 events.append({
-                    "type": "hint", "msg": text,
-                    "joint": TARGET_JOINTS[chosen[0]],
-                    "dx": round(chosen[1], 2),
-                    "dy": round(chosen[2], 2),
+                    "type": "hint",
+                    "msg": hint["phrase"],
+                    "phrase": hint["phrase"],
+                    "pattern": hint.get("pattern"),
+                    "joint": hint.get("joint"),
+                    "dx": hint.get("dx"),
+                    "dy": hint.get("dy"),
                 })
 
         # защита от «зависания» в промежуточной позе
