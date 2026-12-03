@@ -50,6 +50,23 @@ CREATE TABLE IF NOT EXISTS shots (
 CREATE INDEX IF NOT EXISTS idx_shots_training  ON shots (training_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_shots_exercise  ON shots (exercise_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_shots_created   ON shots (created_at);
+
+-- Записи повторов: то, что клиент присылает, если включена галочка «сохранять на сервере».
+-- frames — JSON-массив кадров {t, step, holding, alignment, target, points}.
+CREATE TABLE IF NOT EXISTS reps (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    exercise_id TEXT    NOT NULL,
+    training_id TEXT    NOT NULL,
+    rep         INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    aspect      REAL    NOT NULL DEFAULT 1.3333,
+    frames      TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL,
+    UNIQUE (exercise_id, training_id, rep)
+);
+
+CREATE INDEX IF NOT EXISTS idx_reps_lookup    ON reps (exercise_id, training_id, rep);
+CREATE INDEX IF NOT EXISTS idx_reps_training  ON reps (training_id, created_at);
 """
 
 # Стабильные uuid упражнений: uuid5(NAMESPACE, slug). Пересчитываются один раз при старте,
@@ -153,6 +170,81 @@ class Storage:
                 self.last_error = f"{type(exc).__name__}: {exc}"
                 return None
 
+    def add_rep(
+        self,
+        *,
+        exercise_id: str,
+        training_id: str,
+        rep: int,
+        frames: list,
+        duration_ms: int = 0,
+        aspect: float = 4 / 3,
+        created_at: str | None = None,
+    ) -> int | None:
+        """Сохраняет запись одного повтора.
+
+        Повторная отправка того же повтора (exercise_id, training_id, rep) не плодит
+        дубли: строка обновляется — клиент может переслать запись после сбоя сети.
+        """
+        if not self.enabled or self._conn is None:
+            return None
+        payload = json.dumps(frames, ensure_ascii=False, separators=(",", ":"))
+        with self.lock:
+            try:
+                self._conn.execute(
+                    "INSERT INTO reps (exercise_id, training_id, rep, duration_ms, aspect,"
+                    " frames, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                    " ON CONFLICT(exercise_id, training_id, rep) DO UPDATE SET"
+                    " duration_ms=excluded.duration_ms, aspect=excluded.aspect,"
+                    " frames=excluded.frames, created_at=excluded.created_at",
+                    (exercise_id, training_id, int(rep), int(duration_ms), float(aspect),
+                     payload, created_at or now_iso()),
+                )
+                self._conn.commit()
+                row = self._conn.execute(
+                    "SELECT id FROM reps WHERE exercise_id=? AND training_id=? AND rep=?",
+                    (exercise_id, training_id, int(rep)),
+                ).fetchone()
+                return int(row[0]) if row else None
+            except Exception as exc:  # noqa: BLE001
+                self.last_error = f"{type(exc).__name__}: {exc}"
+                return None
+
+    def get_rep(self, exercise_id: str, training_id: str, rep: int) -> dict | None:
+        """Читает запись повтора (или None)."""
+        if not self.enabled or self._conn is None:
+            return None
+        with self.lock:
+            row = self._conn.execute(
+                "SELECT exercise_id, training_id, rep, duration_ms, aspect, frames, created_at"
+                " FROM reps WHERE exercise_id=? AND training_id=? AND rep=?",
+                (exercise_id, training_id, int(rep)),
+            ).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        try:
+            item["frames"] = json.loads(item["frames"])
+        except json.JSONDecodeError:
+            return None
+        return item
+
+    def reps(self, limit: int = 20, training_id: str | None = None) -> list[dict]:
+        """Список повторов без кадров — для сводок."""
+        if not self.enabled or self._conn is None:
+            return []
+        sql = ("SELECT id, exercise_id, training_id, rep, duration_ms, created_at,"
+               " LENGTH(frames) AS bytes FROM reps")
+        params: tuple = ()
+        if training_id:
+            sql += " WHERE training_id = ?"
+            params = (training_id,)
+        sql += " ORDER BY id DESC LIMIT ?"
+        params += (int(limit),)
+        with self.lock:
+            rows = self._conn.execute(sql, params).fetchall()
+        return [dict(row) for row in rows]
+
     # --- чтение ---
     def stats(self) -> dict:
         if not self.enabled or self._conn is None:
@@ -163,6 +255,9 @@ class Storage:
             exercises = self._conn.execute("SELECT COUNT(DISTINCT exercise_id) FROM shots").fetchone()[0]
             full = self._conn.execute("SELECT COUNT(*) FROM shots WHERE has_fullbody=1").fetchone()[0]
             last = self._conn.execute("SELECT MAX(created_at) FROM shots").fetchone()[0]
+            reps = self._conn.execute("SELECT COUNT(*) FROM reps").fetchone()[0]
+            rep_bytes = self._conn.execute(
+                "SELECT COALESCE(SUM(LENGTH(frames)), 0) FROM reps").fetchone()[0]
         size = 0
         if self.path != ":memory:" and Path(self.path).exists():
             size = Path(self.path).stat().st_size
@@ -173,6 +268,8 @@ class Storage:
             "trainings": trainings,
             "exercises": exercises,
             "fullbody": full,
+            "reps": reps,
+            "reps_bytes": rep_bytes,
             "last_shot_at": last,
             "size_bytes": size,
         }
@@ -205,6 +302,7 @@ class Storage:
             return 0
         with self.lock:
             cur = self._conn.execute("DELETE FROM shots")
+            self._conn.execute("DELETE FROM reps")
             self._conn.commit()
             return int(cur.rowcount or 0)
 

@@ -1290,6 +1290,64 @@ def test_replay_url():
     return fails
 
 
+def test_replay_storage():
+    """Сохранение повторов на сервере: пишем, читаем, повторная отправка не плодит дубли."""
+    import os
+    import tempfile
+    fails = []
+
+    path = tempfile.mktemp(suffix=".db")
+    store = storage.Storage(path)
+    if not store.enabled:
+        return [f"не удалось открыть базу: {store.last_error}"]
+    try:
+        frames = [
+            {"t": 0, "step": 0, "holding": True, "alignment": 88,
+             "target": [[0.0, 1.2], [0.0, 0.0]], "points": [0.5] * 66},
+            {"t": 100, "step": 0, "holding": False, "alignment": None,
+             "target": None, "points": [0.51] * 66},
+        ]
+        rid = store.add_rep(exercise_id="u-1", training_id="t-1", rep=1,
+                            frames=frames, duration_ms=100, aspect=1.3333)
+        if not rid:
+            fails.append("повтор не сохранился")
+        got = store.get_rep("u-1", "t-1", 1)
+        if not got or len(got["frames"]) != 2:
+            fails.append(f"прочитано {got and len(got['frames'])} кадров вместо 2")
+        elif got["frames"][1]["holding"] is not False:
+            fails.append("флаг holding не сохранился")
+        if got and got["duration_ms"] != 100:
+            fails.append(f"длительность {got['duration_ms']} вместо 100")
+
+        # повторная отправка того же повтора обновляет строку, а не плодит новую
+        store.add_rep(exercise_id="u-1", training_id="t-1", rep=1,
+                      frames=frames, duration_ms=250, aspect=1.3333)
+        if store.stats()["reps"] != 1:
+            fails.append(f"после повторной отправки повторов {store.stats()['reps']}, ожидался 1")
+        if store.get_rep("u-1", "t-1", 1)["duration_ms"] != 250:
+            fails.append("повторная отправка не обновила запись")
+
+        # разные повторы — разные строки, поиск чужого возвращает None
+        store.add_rep(exercise_id="u-1", training_id="t-1", rep=2, frames=frames)
+        if len(store.reps(training_id="t-1")) != 2:
+            fails.append("второй повтор не появился")
+        if store.get_rep("u-1", "t-1", 9) is not None:
+            fails.append("нашёлся несуществующий повтор")
+
+        # сводка и очистка знают про повторы
+        if store.stats()["reps"] != 2:
+            fails.append("сводка не считает повторы")
+        store.clear()
+        if store.stats()["reps"] != 0:
+            fails.append("clear не очистил повторы")
+    finally:
+        store.close()
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(path + suffix):
+                os.unlink(path + suffix)
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1604,6 +1662,7 @@ def main():
         ("курсор у кликабельных", test_clickable_cursor),
         ("БЭМ-разметка", test_bem_markup),
         ("адрес повтора", test_replay_url),
+        ("повторы на сервере", test_replay_storage),
     ]
     total_fails = []
     for name, fn in tests:

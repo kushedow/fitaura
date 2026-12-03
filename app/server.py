@@ -40,6 +40,7 @@ MODEL_PATH = APP_DIR / "models" / "pose_landmarker_full.task"
 STATIC_DIR = APP_DIR / "static"
 EXERCISES_PATH = APP_DIR / "exercises.json"
 MAX_BODY = 8 * 1024 * 1024
+MAX_REPLAY_FRAMES = 200      # кадров в одной записи повтора
 DB_PATH = APP_DIR / "data" / "fitaura.db"
 
 # mediapipe тянет matplotlib и строит кэш шрифтов; без своего каталога это ~50 с при
@@ -1221,6 +1222,25 @@ class Handler(SimpleHTTPRequestHandler):
             })
         if self.path.startswith("/api/exercises"):
             return self._json({"exercises": list(EXERCISES.values())})
+        if self.path.startswith("/api/replay"):
+            from urllib.parse import parse_qs, urlparse
+
+            q = parse_qs(urlparse(self.path).query)
+            exercise_id = (q.get("exercise_id") or [""])[0]
+            training_id = (q.get("training_id") or [""])[0]
+            try:
+                rep = int((q.get("rep") or ["0"])[0])
+            except ValueError:
+                rep = 0
+            if DB is None or not DB.enabled:
+                return self._json({"error": "база выключена"}, 503)
+            if not exercise_id or not training_id or rep < 1:
+                rows = DB.reps(limit=50, training_id=training_id or None)
+                return self._json({"count": len(rows), "replays": rows})
+            item = DB.get_rep(exercise_id, training_id, rep)
+            if not item:
+                return self._json({"error": "запись не найдена"}, 404)
+            return self._json(item)
         if self.path.startswith("/api/shots"):
             from urllib.parse import parse_qs, urlparse
 
@@ -1275,7 +1295,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path not in ("/api/frame", "/api/reset"):
+        if path not in ("/api/frame", "/api/reset", "/api/replay"):
             return self._json({"error": "not found"}, 404)
         try:
             payload = self._body()
@@ -1283,6 +1303,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": str(exc)}, 413)
         except json.JSONDecodeError:
             return self._json({"error": "bad json"}, 400)
+
+        if path == "/api/replay":
+            return self._save_replay(payload)
 
         if path == "/api/reset":
             session = get_session(payload.get("session_id", "default"))
@@ -1292,6 +1315,35 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"ok": True})
 
         return self._handle_frame(payload)
+
+    def _save_replay(self, payload):
+        """Сохранить запись повтора (клиент присылает её, если включена галочка)."""
+        if DB is None or not DB.enabled:
+            return self._json({"error": "база выключена — повторы не сохраняются"}, 503)
+        exercise_id = str(payload.get("exercise_id") or "")
+        training_id = str(payload.get("training_id") or "")
+        frames = payload.get("frames")
+        if not exercise_id or not training_id:
+            return self._json({"error": "нужны exercise_id и training_id"}, 400)
+        if not isinstance(frames, list) or not (1 <= len(frames) <= MAX_REPLAY_FRAMES):
+            return self._json({"error": f"frames: ожидался список 1…{MAX_REPLAY_FRAMES}"}, 400)
+        try:
+            rep = int(payload.get("rep") or 0)
+        except (TypeError, ValueError):
+            rep = 0
+        if rep < 1:
+            return self._json({"error": "rep должен быть ≥ 1"}, 400)
+        try:
+            duration_ms = max(0, int(payload.get("duration_ms") or 0))
+            aspect = float(payload.get("aspect") or 4 / 3)
+        except (TypeError, ValueError):
+            return self._json({"error": "duration_ms/aspect должны быть числами"}, 400)
+
+        row_id = DB.add_rep(exercise_id=exercise_id, training_id=training_id, rep=rep,
+                            frames=frames, duration_ms=duration_ms, aspect=aspect)
+        if row_id is None:
+            return self._json({"error": f"не удалось сохранить: {DB.last_error}"}, 500)
+        return self._json({"ok": True, "id": row_id, "rep": rep, "frames": len(frames)})
 
     def _handle_frame(self, payload):
         eng = ENGINE

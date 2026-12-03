@@ -38,6 +38,7 @@ PROFILE=$(mktemp -d)
 LOG=$(mktemp)
 DOM=/tmp/fitaura-webtest-dom.html
 SERVER_LOG=$(mktemp)
+TEST_DB=$(mktemp -u).db
 
 cleanup() {
   if [ -n "$SERVER_PID" ]; then
@@ -45,14 +46,15 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  rm -rf "$PROFILE" "$LOG" "$DOM" "$SERVER_LOG"
+  rm -rf "$PROFILE" "$LOG" "$DOM" "$SERVER_LOG" "$TEST_DB" "$TEST_DB-wal" "$TEST_DB-shm"
 }
 trap cleanup EXIT
 
 started=0
 if ! curl -sf "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
   echo "поднимаю сервер на порту $PORT (это ~5 секунд на загрузку модели)…"
-  ( cd "$APP_DIR" && exec ./.venv/bin/python server.py --port "$PORT" --no-db ) \
+  # со своей временной базой: проверяем и сохранение повторов через API
+  ( cd "$APP_DIR" && exec ./.venv/bin/python server.py --port "$PORT" --db "$TEST_DB" ) \
     >"$SERVER_LOG" 2>&1 &
   SERVER_PID=$!
   started=1
@@ -138,7 +140,7 @@ check "/vue/" "Тренировки" "Утренняя зарядка" "Своб
 check "/vue/trainings/morning" "Порядок" "Приседания" "перерыв" "Начать тренировку"
 check "/vue/exercise" "камера выключена" "Упражнения"
 # экран упражнения внутри тренировки: справа список упражнений с прогрессом
-check "/vue/exercise?training=morning&item=0" "Упражнения" "Приседания" "Планка" "Сбросить тренировку"
+check "/vue/exercise?training=morning&item=0" "Упражнения" "Приседания" "Планка" "Сбросить тренировку" "сохранять повторы на сервере"
 # повтор открывается прямо по адресу: uuid упражнения и номер повтора в query
 UUID=$(curl -s "http://127.0.0.1:$PORT/api/exercises" \
   | "$APP_DIR/.venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin)["exercises"][0]["uuid"])')
@@ -149,6 +151,21 @@ check "/vue/exercise?training=morning&item=0&replay=$UUID&rep=2" "повтор 2
 # ракурс упражнения в списке и строка состояния звука в панели.
 check_absent "/vue/exercise" "Сброс счёта" "зеркало" "распознавание" "метрики" "Подход" "Профиль" "vue 3 · pinia" ">fitaura</h1>"
 check_absent "/vue/" "упражнений:" "перерывов:" "Тренировки лежат в" "Выберите тренировку"
+
+# сохранение повторов: POST кладёт запись, GET возвращает её же
+REPLAY_CODE=$(curl -s -o "$DOM" -w "%{http_code}" -X POST "http://127.0.0.1:$PORT/api/replay" \
+  -H 'Content-Type: application/json' \
+  -d '{"exercise_id":"31298eaf-3e52-53a4-af70-c695b2f87f87","training_id":"smoke-1","rep":1,"duration_ms":200,"aspect":1.3333,"frames":[{"t":0,"step":0,"holding":true,"alignment":90,"target":null,"points":[0.5]}]}')
+if [ "$REPLAY_CODE" = "200" ]; then
+  BACK=$(curl -s "http://127.0.0.1:$PORT/api/replay?exercise_id=31298eaf-3e52-53a4-af70-c695b2f87f87&training_id=smoke-1&rep=1")
+  case "$BACK" in
+    *'"rep": 1'*|*'"rep":1'*) echo "  ok    /api/replay (сохранил и прочитал)" ;;
+    *) echo "  ФЕЙЛ  /api/replay — запись не читается: $BACK"; FAILS=$((FAILS + 1)) ;;
+  esac
+else
+  echo "  ФЕЙЛ  /api/replay — POST вернул $REPLAY_CODE"
+  FAILS=$((FAILS + 1))
+fi
 
 # клиент один: корень уводит в Vue, «ванильного» больше нет
 root_code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/")

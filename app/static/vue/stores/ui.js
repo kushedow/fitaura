@@ -4,14 +4,35 @@
    автоматически по ширине таза. */
 import { defineStore } from 'pinia';
 
+const STORAGE_KEY = 'fitaura.ui';
+
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
 export const useUiStore = defineStore('ui', {
-  state: () => ({
-    toasts: [],              // {id, text, kind}
-    hintText: '',            // что сейчас написано поверх видео
-    hintUntil: 0,
-  }),
+  state: () => {
+    const saved = load();
+    return {
+      // галочка «сохранять на сервере»: каждый засчитанный повтор уходит на сервер
+      saveReplays: saved.saveReplays ?? false,
+      toasts: [],            // {id, text, kind}
+      hintText: '',          // что сейчас написано поверх видео
+      hintUntil: 0,
+    };
+  },
 
   actions: {
+    /** Галочка «сохранять на сервере» — переживает перезагрузку. */
+    toggleSaveReplays(value = null) {
+      this.saveReplays = value == null ? !this.saveReplays : Boolean(value);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ saveReplays: this.saveReplays }));
+    },
+
     /** Короткое сообщение справа сверху. */
     toast(text, kind = 'info', ms = 2600) {
       const id = Math.random().toString(36).slice(2);

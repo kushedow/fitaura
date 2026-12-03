@@ -25,7 +25,7 @@ export default defineComponent({
       router.push({ name: 'trainings' });
     }
 
-    return { training, resetTraining };
+    return { training, ui, resetTraining };
   },
   template: `
   <div class="panel grid gap-3">
@@ -37,6 +37,12 @@ export default defineComponent({
       <span>повторов <b class="text-slate-200 tabular-nums">{{ training.totalReps }}</b></span>
       <span class="tabular-nums">{{ training.durationLabel }}</span>
     </div>
+
+    <label class="panel__save flex items-center gap-2 px-1 text-[12px] text-slate-400 select-none cursor-pointer">
+      <input type="checkbox" class="panel__save-checkbox accent-emerald-500 cursor-pointer"
+             :checked="ui.saveReplays" @change="ui.toggleSaveReplays($event.target.checked)">
+      сохранять повторы на сервере
+    </label>
 
     <button @click="resetTraining"
             class="panel__reset cursor-pointer w-full px-3 py-2 rounded-xl bg-slate-800 border border-red-400/40

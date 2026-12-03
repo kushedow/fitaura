@@ -347,8 +347,32 @@ export const useExerciseStore = defineStore('exercise', {
       if (record.reps.length > MAX_REP_REPLAYS) {
         record.reps.splice(0, record.reps.length - MAX_REP_REPLAYS);
       }
+      const saved = record.reps[record.reps.length - 1];
       this.replays = { ...this.replays, [id]: record };
       this.replayBuffer = [];
+      this._sendReplay(id, record.reps.length, saved);
+    },
+
+    /**
+     * Отправить запись повтора на сервер — только если включена галочка
+     * «сохранять на сервере». Не блокирует цикл кадров: ошибка сети не должна
+     * останавливать тренировку, поэтому результат уходит в уведомление.
+     */
+    _sendReplay(exerciseId, repNumber, saved) {
+      const ui = useUiStore();
+      if (!ui.saveReplays || !saved) return;
+      const spec = this.exercises.find((e) => e.id === exerciseId);
+      const payload = {
+        exercise_id: spec ? spec.uuid : exerciseId,
+        training_id: useTrainingStore().trainingId,
+        rep: repNumber,
+        duration_ms: saved.durationMs || 0,
+        aspect: this.replays[exerciseId]?.aspect || 4 / 3,
+        frames: saved.frames,
+      };
+      api.saveReplay(payload).catch((err) => {
+        ui.toast(`повтор не сохранён на сервере: ${err.message}`, 'error');
+      });
     },
 
     /**

@@ -110,8 +110,33 @@ export default defineComponent({
       const id = spec.value?.id;
       return id ? exercise.replays[id] || null : null;
     });
-    const rep = computed(() => record.value?.reps[index.value] || null);
+    const localRep = computed(() => record.value?.reps[index.value] || null);
+    /** Запись с сервера — если локальной нет (страницу перезагрузили или другая сессия). */
+    const remoteRep = ref(null);
+    const remoteState = ref('idle');    // idle | loading | done | error
+    const rep = computed(() => localRep.value || remoteRep.value);
     const frames = computed(() => rep.value?.frames || []);
+
+    /** Локальной записи нет — спрашиваем сервер (если повторы туда сохранялись). */
+    async function loadRemote() {
+      if (localRep.value || !spec.value || remoteState.value === 'loading') return;
+      remoteState.value = 'loading';
+      try {
+        const data = await api.loadReplay({
+          exerciseId: props.uuid,
+          trainingId: training.trainingId,
+          rep: index.value + 1,
+        });
+        remoteRep.value = data && Array.isArray(data.frames)
+          ? { at: data.created_at, durationMs: data.duration_ms, frames: data.frames, aspect: data.aspect }
+          : null;
+        remoteState.value = 'done';
+      } catch {
+        remoteState.value = 'error';
+      }
+    }
+
+    onMounted(() => { loadRemote(); });
     const startT = computed(() => (frames.value.length ? frames.value[0].t : 0));
     const duration = computed(() => {
       const list = frames.value;
@@ -209,7 +234,7 @@ export default defineComponent({
       const current = list[frameIndex.value] || list[0];
       const points = current.points || [];
       // кадр писался в пропорциях камеры — вписываем его в холст с полями
-      const aspect = record.value?.aspect || 4 / 3;
+      const aspect = record.value?.aspect || remoteRep.value?.aspect || 4 / 3;
       let dw = w;
       let dh = w / aspect;
       if (dh > h) {
@@ -332,8 +357,10 @@ export default defineComponent({
       </div>
 
       <div v-if="!frames.length" class="replay__empty absolute inset-0 grid place-items-center text-center px-6">
-        <p class="text-[13px] text-slate-400">
-          для этого повтора запись не сохранилась —<br>она живёт только в текущей сессии
+        <p v-if="remoteState === 'loading'" class="text-[13px] text-slate-400">запрашиваю запись с сервера…</p>
+        <p v-else class="text-[13px] text-slate-400">
+          для этого повтора записи нет —<br>она была только в памяти сессии
+          <template v-if="remoteState === 'idle'">и на сервере её не сохраняли</template>
         </p>
       </div>
     </div>

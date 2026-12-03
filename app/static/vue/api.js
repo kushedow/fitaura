@@ -20,6 +20,15 @@ export const api = {
 
   frame: (payload) => call('/api/frame', { method: 'POST', body: JSON.stringify(payload) }),
 
+  /** Сохранить запись повтора на сервере (если включена галочка). */
+  saveReplay: (payload) => call('/api/replay', { method: 'POST', body: JSON.stringify(payload) }),
+
+  /** Прочитать сохранённый повтор: та же пара «упражнение + тренировка» и номер. */
+  loadReplay: ({ exerciseId, trainingId, rep }) => call(
+    `/api/replay?exercise_id=${encodeURIComponent(exerciseId)}`
+    + `&training_id=${encodeURIComponent(trainingId)}&rep=${rep}`,
+  ),
+
   /** Спрайт-лист поз: скелеты человечков для плиток и эталона. */
   figures: () => call('/figures.json'),
 };
