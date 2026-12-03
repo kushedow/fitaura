@@ -6,6 +6,7 @@ import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
 import { poseFreq, ruNumber } from './sound.js';
 import { accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy } from './accuracy.js';
+import { buildSegments } from './components/Replay.js';
 import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
 
 const results = [];
@@ -233,7 +234,34 @@ check('остановка камеры закрывает интервал', hol
 performance.now = clockBackup2;
 exercise.running = true;
 
-// 14. силуэт эталона: только когда видно голову, колени и руки
+// 14. таймлайн повтора: сегменты по позам, цвет по качеству, серое — без позы
+const repFrames = [
+  { t: 0, step: 0, alignment: 90 },
+  { t: 100, step: 0, alignment: 80 },
+  { t: 200, step: 1, alignment: 40 },
+  { t: 300, step: 1, alignment: 30 },
+  { t: 400, step: null, alignment: null },
+  { t: 500, step: 2, alignment: 70 },
+];
+const segs = buildSegments(repFrames, ['Стойка', 'Присед', 'Возврат']);
+check('четыре сегмента: три позы и кусок без позы', segs.length === 4, `сегментов ${segs.length}`);
+check('имена сегментов по порядку',
+      segs.map((s) => s.name).join('|') === 'Стойка|Присед|без позы|Возврат',
+      segs.map((s) => s.name).join('|'));
+check('качество сегмента — среднее по кадрам',
+      segs[0].quality === 85 && segs[1].quality === 35, `${segs[0].quality} / ${segs[1].quality}`);
+check('у сегмента без позы качества нет', segs[2].step === null && segs[2].quality === null,
+      `${segs[2].step} / ${segs[2].quality}`);
+check('длительности сегментов посчитаны',
+      segs[0].durationMs === 100 && segs[1].durationMs === 100 && segs[3].durationMs === 1,
+      segs.map((s) => s.durationMs).join(' / '));
+check('цвет сегмента берётся из точности',
+      accuracyStyle(segs[0].quality, 'bar') === 'bg-emerald-400'
+      && accuracyStyle(segs[1].quality, 'bar') === 'bg-red-500',
+      `${accuracyStyle(segs[0].quality, 'bar')} / ${accuracyStyle(segs[1].quality, 'bar')}`);
+check('пустая запись — пустой таймлайн', buildSegments([]).length === 0);
+
+// 15. силуэт эталона: только когда видно голову, колени и руки
 exercise.running = true;
 exercise.parts = { head: true, knees: true, arms: true, arm: true };
 check('голова, колени и руки видны — силуэт показываем', exercise.silhouetteVisible === true);
@@ -257,7 +285,7 @@ check('камера выключена — силуэт скрыт', exercise.si
 exercise.running = true;
 exercise.parts = {};
 
-// 15. точность: среднее, уровни, цвета — в одном модуле accuracy.js
+// 16. точность: среднее, уровни, цвета — в одном модуле accuracy.js
 check('среднее по кадрам', meanAccuracy(430, 5) === 86, String(meanAccuracy(430, 5)));
 check('среднее округляется', meanAccuracy(172, 2) === 86, String(meanAccuracy(172, 2)));
 check('без кадров точности нет', meanAccuracy(0, 0) === null && meanAccuracy(10, 0) === null,
@@ -281,7 +309,7 @@ check('заливка полоски ограничена 0…100',
 check('подпись «86%» и «—»', accuracyLabel(86) === '86%' && accuracyLabel(null) === '—',
       `${accuracyLabel(86)} / ${accuracyLabel(null)}`);
 
-// 16. счёт повторов голосом — по-русски, как и подсказки
+// 17. счёт повторов голосом — по-русски, как и подсказки
 check('1 → один', ruNumber(1) === 'один', ruNumber(1));
 check('2 → два', ruNumber(2) === 'два', ruNumber(2));
 check('11 → одиннадцать', ruNumber(11) === 'одиннадцать', ruNumber(11));
@@ -291,7 +319,7 @@ check('99 → девяносто девять', ruNumber(99) === 'девянос
 check('105 → сто пять', ruNumber(105) === 'сто пять', ruNumber(105));
 check('0 → ноль', ruNumber(0) === 'ноль', ruNumber(0));
 
-// 17. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
+// 18. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));
 check('тон позы растёт: 2 выше 1, 3 выше 2 и так далее',
       freqs.every((f, i) => i === 0 || f > freqs[i - 1]),
@@ -331,7 +359,7 @@ exercise.phase = 'done';
 exercise.sequence = { step: 0, progress: [1, 1, 1], total: 3, caught: [true, true, true], status: 'done' };
 check('асана принята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
 
-// 18. трекинг: время выполнения и доля точности по упражнениям
+// 19. трекинг: время выполнения и доля точности по упражнениям
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 500);
@@ -372,7 +400,7 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 19. качество каждого повтора считается отдельно (полоска по повторам)
+// 20. качество каждого повтора считается отдельно (полоска по повторам)
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 100);
@@ -401,7 +429,7 @@ check('оценки прошлого упражнения сохранились
       JSON.stringify(squatAgain.repScores) === JSON.stringify([90, 60, null]),
       JSON.stringify(squatAgain.repScores));
 
-// 20. каждый файл тренировки проходится по шагам целиком
+// 21. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;

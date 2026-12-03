@@ -1,13 +1,17 @@
 /* Повтор упражнения: вместо окна камеры — закольцованная анимация скелета
-   (движение точек, не видео) вместе с оценкой повтора и эталонными позами упражнения.
+   (движение точек, не видео) вместе с оценкой повтора и эталонными позами.
 
    Кадры пишет exercise store: пока повтор выполняется, скелет сохраняется ~10 раз
-   в секунду, а по событию «повтор засчитан» накопленное складывается в запись этого
-   повтора. Записи живут в памяти сессии — после перезагрузки страницы их нет. */
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+   в секунду вместе с временем от начала повтора, целевой позой и точностью кадра.
+   Записи живут в памяти сессии — после перезагрузки страницы их нет.
+
+   Управление: клик по картинке — пауза/продолжить, клик по таймлайну — перемотка.
+   Таймлайн разбит на позы: свой сегмент на каждую, цвет — качество выполнения,
+   серым остаётся то, что позой не было. */
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../api.js';
 import { figureToSvg } from '../draw.js';
-import { accuracyFill, accuracyStyle } from '../accuracy.js';
+import { accuracyFill, accuracyStyle, meanAccuracy } from '../accuracy.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
@@ -21,12 +25,53 @@ const LINKS = [
   [0, 11], [0, 12],
 ];
 const BIG_JOINTS = new Set([0, 11, 12, 23, 24, 25, 26, 27, 28]);
-const PLAY_FPS = 12;
-const PAUSE_MS = 320;          // пауза перед следующим проходом
 
 /* Цвета — из accuracy.js: те же пороги, что у списка и кольца на видео. */
 const scoreClass = (value) => accuracyStyle(value, 'text');
 const scoreStroke = (value) => accuracyStyle(value, 'stroke');
+
+/**
+ * Разбить кадры повтора на сегменты поз.
+ *
+ * Подряд идущие кадры с одинаковым `step` — один сегмент, его качество — средняя
+ * точность кадров внутри. Кадры без позы (`step` нет) дают серый сегмент: это
+ * и есть «остальное» на таймлайне.
+ */
+export function buildSegments(frames, poseNames = []) {
+  const list = frames || [];
+  if (!list.length) return [];
+  const out = [];
+  let current = null;
+  for (const frame of list) {
+    const step = typeof frame.step === 'number' ? frame.step : null;
+    if (!current || current.step !== step) {
+      current = {
+        key: out.length,
+        step,
+        name: step == null ? 'без позы' : poseNames[step] || `поза ${step + 1}`,
+        from: frame.t,
+        to: frame.t,
+        sum: 0,
+        count: 0,
+      };
+      out.push(current);
+    }
+    current.to = frame.t;
+    if (typeof frame.alignment === 'number') {
+      current.sum += frame.alignment;
+      current.count += 1;
+    }
+  }
+  return out.map((segment) => ({
+    key: segment.key,
+    step: segment.step,
+    name: segment.name,
+    from: segment.from,
+    to: segment.to,
+    durationMs: Math.max(1, segment.to - segment.from),
+    quality: meanAccuracy(segment.sum, segment.count),
+  }));
+}
 
 export default defineComponent({
   name: 'ReplayPanel',
@@ -38,6 +83,8 @@ export default defineComponent({
     const canvas = ref(null);
     const figures = ref(null);
     const frameIndex = ref(0);
+    const position = ref(0);        // мс от первого кадра записи
+    const playing = ref(true);
 
     onMounted(async () => {
       try {
@@ -54,25 +101,30 @@ export default defineComponent({
     });
     const rep = computed(() => record.value?.reps[current.value?.index] || null);
     const frames = computed(() => rep.value?.frames || []);
-    /** Кадр, который сейчас на экране: по нему показываем позу и точность. */
+    const startT = computed(() => (frames.value.length ? frames.value[0].t : 0));
+    const duration = computed(() => {
+      const list = frames.value;
+      if (list.length < 2) return 0;
+      return Math.max(1, list[list.length - 1].t - startT.value);
+    });
+
+    const spec = computed(() => (current.value ? exercise.byUuid(current.value.exerciseId) : null));
+    const poseNames = computed(() => (spec.value?.poses || []).map((pose) => pose.name));
+
+    /** Сегменты таймлайна: по одному на позу, цвет — качество выполнения. */
+    const segments = computed(() => buildSegments(frames.value, poseNames.value));
+
     const frame = computed(() => frames.value[frameIndex.value] || frames.value[0] || null);
-    /** Какая поза была целевой в этом кадре (номер и имя из спеки). */
     const framePose = computed(() => {
       const step = frame.value?.step;
       if (typeof step !== 'number') return null;
-      const poses = spec.value?.poses || [];
-      return { index: step, name: poses[step]?.name || `поза ${step + 1}` };
+      return { index: step, name: poseNames.value[step] || `поза ${step + 1}` };
     });
     const frameAccuracy = computed(() => (
       typeof frame.value?.alignment === 'number' ? frame.value.alignment : null
     ));
-    const durationLabel = computed(() => {
-      const ms = rep.value?.durationMs;
-      if (typeof ms !== 'number' || ms < 0) return '';
-      return `${(ms / 1000).toFixed(1)} с`;
-    });
 
-    /** Оценка этого повтора — из записей упражнения (там же, где красится полоска). */
+    /** Оценка повтора целиком — та же, что красит сегмент в списке. */
     const score = computed(() => {
       const id = current.value?.exerciseId;
       if (!id) return null;
@@ -81,12 +133,18 @@ export default defineComponent({
       return typeof value === 'number' ? value : null;
     });
 
-    const spec = computed(() => (current.value ? exercise.byUuid(current.value.exerciseId) : null));
+    const durationLabel = computed(() => (
+      duration.value ? `${(duration.value / 1000).toFixed(1)} с` : ''
+    ));
+    const positionLabel = computed(() => `${(position.value / 1000).toFixed(1)} с`);
+    const playheadLeft = computed(() => {
+      if (!duration.value) return '0%';
+      return `${(position.value / duration.value) * 100}%`;
+    });
 
     /** Эталонные позы упражнения — те же человечки, что в плитках. */
     const poses = computed(() => (spec.value?.poses || []).map((pose) => ({
       name: pose.name,
-      hint: pose.hint || '',
       svg: figureToSvg(figures.value?.[pose.figure]),
     })));
 
@@ -94,12 +152,38 @@ export default defineComponent({
       current.value ? `повтор ${current.value.index + 1}` : ''
     ));
 
-    // --- анимация: кадры листаются по кругу, в конце короткая пауза ---
+    /** Кадр по времени от начала записи. */
+    function indexAt(ms) {
+      const list = frames.value;
+      if (!list.length) return 0;
+      const target = startT.value + ms;
+      let index = 0;
+      for (let i = 0; i < list.length; i += 1) {
+        if (list[i].t <= target) index = i;
+        else break;
+      }
+      return index;
+    }
+
+    /** Перемотка кликом по таймлайну. */
+    function seek(event) {
+      if (!duration.value) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const fraction = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+      position.value = fraction * duration.value;
+      frameIndex.value = indexAt(position.value);
+    }
+
+    /** Пауза / продолжить — клик по картинке. */
+    function togglePlay() {
+      playing.value = !playing.value;
+    }
+
+    // --- отрисовка и ход времени ---
     let raf = 0;
-    let started = 0;
+    let last = 0;
 
     function draw() {
-      raf = requestAnimationFrame(draw);
       const el = canvas.value;
       if (!el) return;
       if (el.width !== el.clientWidth || el.height !== el.clientHeight) {
@@ -114,13 +198,7 @@ export default defineComponent({
       const list = frames.value;
       if (!list.length) return;
 
-      const total = list.length * (1000 / PLAY_FPS) + PAUSE_MS;
-      const elapsed = performance.now() - started;
-      const phase = elapsed % total;
-      const index = Math.min(list.length - 1, Math.floor(phase / (1000 / PLAY_FPS)));
-      // обновляем редко: смена индекса перерисовывает подписи позы и точности
-      if (frameIndex.value !== index) frameIndex.value = index;
-
+      const points = (list[frameIndex.value] || list[0]).points || [];
       // кадр писался в пропорциях камеры — вписываем его в холст с полями
       const aspect = record.value?.aspect || 4 / 3;
       let dw = w;
@@ -131,7 +209,6 @@ export default defineComponent({
       }
       const ox = (w - dw) / 2;
       const oy = (h - dh) / 2;
-      const points = list[index].points || list[index];
       const P = (i) => [ox + points[i * 2] * dw, oy + points[i * 2 + 1] * dh];
 
       // точки и лёгкие связи: движение читается, но не выглядит как видео
@@ -156,39 +233,40 @@ export default defineComponent({
       }
     }
 
-    function restart() {
-      started = performance.now();
-      frameIndex.value = 0;
+    function tick(now) {
+      raf = requestAnimationFrame(tick);
+      const dt = last ? Math.min(200, now - last) : 0;
+      last = now;
+      if (playing.value && duration.value) {
+        position.value = (position.value + dt) % duration.value;
+        const index = indexAt(position.value);
+        if (index !== frameIndex.value) frameIndex.value = index;
+      }
+      draw();
     }
 
-    watch(frames, restart, { immediate: true });
     onMounted(() => {
-      started = performance.now();
-      raf = requestAnimationFrame(draw);
+      last = 0;
+      raf = requestAnimationFrame(tick);
     });
     onBeforeUnmount(() => cancelAnimationFrame(raf));
-
-    const progress = computed(() => {
-      const total = frames.value.length || 1;
-      return ((frameIndex.value + 1) / total) * 100;
-    });
 
     const close = () => ui.closeReplay();
 
     return {
-      close, canvas, poses, score, repLabel, progress, frameIndex,
-      frames, framePose, frameAccuracy, durationLabel,
-      scoreClass, scoreStroke, accuracyFill,
+      close, canvas, poses, score, repLabel, frameIndex, frames, playing,
+      framePose, frameAccuracy, durationLabel, positionLabel, playheadLeft,
+      segments, togglePlay, seek, accuracyFill, accuracyStyle, scoreClass, scoreStroke,
     };
   },
   template: `
   <div class="relative rounded-2xl overflow-hidden border border-slate-700/70 bg-slate-950
               aspect-[4/3] grid grid-rows-[1fr_auto]">
 
-    <div class="relative">
+    <!-- клик по картинке — пауза/продолжить -->
+    <div class="relative cursor-pointer" @click="togglePlay">
       <canvas ref="canvas" class="absolute inset-0 w-full h-full"></canvas>
 
-      <!-- подпись и индикатор качества повтора -->
       <div class="absolute top-3 left-3 grid gap-1">
         <div class="flex items-center gap-2">
           <span class="px-2 py-0.5 rounded-lg bg-slate-900/80 border border-slate-700
@@ -206,6 +284,12 @@ export default defineComponent({
         </div>
       </div>
 
+      <!-- пауза: значок по центру -->
+      <div v-if="!playing" class="absolute inset-0 grid place-items-center pointer-events-none">
+        <span class="grid place-items-center w-16 h-16 rounded-full bg-slate-950/70
+                     border border-slate-600 text-slate-100 text-2xl">▶</span>
+      </div>
+
       <div class="absolute top-3 right-3 w-16 h-16 grid place-items-center">
         <svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full -rotate-90">
           <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="9"/>
@@ -220,18 +304,16 @@ export default defineComponent({
         </b>
       </div>
 
-      <div v-if="!frames.length"
-           class="absolute inset-0 grid place-items-center text-center px-6">
+      <div v-if="!frames.length" class="absolute inset-0 grid place-items-center text-center px-6">
         <p class="text-[13px] text-slate-400">
           для этого повтора запись не сохранилась —<br>она живёт только в текущей сессии
         </p>
       </div>
     </div>
 
-    <!-- низ окна: эталонные позы и кнопка закрыть -->
+    <!-- низ окна: позы упражнения, таймлайн и кнопка закрыть -->
     <div class="p-3 grid gap-2 bg-slate-900/80 border-t border-slate-700/70">
       <div class="flex items-center gap-2">
-        <span class="text-[11px] uppercase tracking-widest text-slate-500 font-bold shrink-0">эталон</span>
         <div class="flex gap-1.5 flex-1 min-w-0 overflow-x-auto">
           <div v-for="(pose, i) in poses" :key="pose.name"
                class="flex items-center gap-1.5 shrink-0 rounded-lg border px-1.5 py-1 transition-colors"
@@ -249,9 +331,31 @@ export default defineComponent({
         </button>
       </div>
 
-      <div class="h-1 rounded-full bg-slate-800 overflow-hidden">
-        <div class="h-full bg-sky-400/70 transition-[width] duration-100"
-             :style="{ width: progress + '%' }"></div>
+      <!-- таймлайн: сегмент на каждую позу, цвет — качество, серое — не поза -->
+      <div v-if="segments.length"
+           class="relative h-3 rounded-full bg-slate-800 overflow-hidden cursor-pointer"
+           title="клик — перемотка"
+           @click="seek">
+        <div class="absolute inset-0 flex gap-[2px]">
+          <div v-for="segment in segments" :key="segment.key"
+               class="h-full transition-colors"
+               :class="segment.step == null ? 'bg-slate-700' : accuracyStyle(segment.quality, 'bar')"
+               :style="{ flexGrow: segment.durationMs }"
+               :title="segment.step == null
+                 ? 'без позы'
+                 : segment.name + (segment.quality == null ? '' : ', ' + segment.quality + '%')"></div>
+        </div>
+        <div class="absolute top-0 bottom-0 w-0.5 bg-white/90 shadow-[0_0_6px_rgba(255,255,255,.8)]"
+             :style="{ left: playheadLeft }"></div>
+      </div>
+
+      <div v-if="segments.length"
+           class="flex items-center justify-between text-[11px] text-slate-500">
+        <span class="tabular-nums">{{ positionLabel }}</span>
+        <span class="truncate">
+          {{ playing ? 'клик по картинке — пауза' : 'пауза · клик по картинке — продолжить' }}
+        </span>
+        <span class="tabular-nums">{{ durationLabel }}</span>
       </div>
     </div>
   </div>`,
