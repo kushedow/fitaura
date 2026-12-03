@@ -8,7 +8,7 @@ import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import { timeLabel, useTrainingStore } from '../stores/training.js';
 import { useExerciseStore } from '../stores/exercise.js';
-import { accuracyFill, accuracyLabel, accuracyStyle } from '../accuracy.js';
+import { accuracyFill, accuracyLabel, accuracyStyle, repScoreFromFrames } from '../accuracy.js';
 
 /* Пороги и цвета — в accuracy.js, здесь только раскладка. */
 const accuracyClass = (value) => accuracyStyle(value, 'text');
@@ -123,10 +123,24 @@ export default defineComponent({
     /** Сколько сегментов в полоске: по числу повторов цели (у статики — один). */
     const segmentCount = (row) => Math.max(1, Math.min(row.targetReps || row.reps || 1, 40));
 
+    /**
+     * Оценка повтора: сначала из самой записи (кадры удержания по позам), иначе
+     * из стора. Запись — источник правды: по ней же считается кольцо в окне
+     * повтора, поэтому цвет сегмента и число в окне не расходятся.
+     */
+    function repScore(row, index) {
+      const record = exercise.replays[row.exerciseId];
+      const rep = record && record.reps ? record.reps[index] : null;
+      const fromFrames = rep ? repScoreFromFrames(rep.frames) : null;
+      if (fromFrames != null) return fromFrames;
+      const stored = (row.repScores || [])[index];
+      return typeof stored === 'number' ? stored : null;
+    }
+
     /** Цвет сегмента: качество конкретного повтора. Не сделано — тёмный. */
     function segmentClass(row, index) {
       if (index >= row.reps) return 'bg-slate-800';
-      const score = (row.repScores || [])[index];
+      const score = repScore(row, index);
       if (typeof score !== 'number') return 'bg-emerald-400/45';   // повтор был, оценки нет
       return barClass(score);
     }
@@ -139,6 +153,7 @@ export default defineComponent({
     return {
       rows, all, total, restCount, startedCount, plan, open, openRep, hasReplay,
       accuracyClass, barClass, accuracyLabel, accuracyFill, segmentCount, segmentClass, countLabel,
+      repScore,
     };
   },
   template: `

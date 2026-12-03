@@ -12,7 +12,7 @@ import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } fro
 import { useRouter } from 'vue-router';
 import { api } from '../api.js';
 import { drawReferenceSilhouette, figureToSvg, pointsToLandmarks } from '../draw.js';
-import { accuracyFill, accuracyStyle, meanAccuracy } from '../accuracy.js';
+import { accuracyFill, accuracyStyle, meanAccuracy, repScoreFromFrames } from '../accuracy.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useRoute } from 'vue-router';
@@ -175,31 +175,46 @@ export default defineComponent({
     ));
 
     /**
-     * Оценка повтора целиком: сначала из записей упражнения (та же, что красит сегмент
-     * в списке), а если запись пришла с сервера и локальных оценок нет — считаем
-     * среднюю по кадрам самой записи.
+     * Оценка повтора целиком — по самой записи: среднее по позам, и только по кадрам,
+     * где человек позу держал (`repScoreFromFrames`).
+     *
+     * Так кольцо совпадает с тем, что видно на таймлайне: зелёные сегменты — удержание,
+     * они и дают оценку, а серые (переходы, подходы, возврат) в неё не входят. Раньше
+     * здесь усреднялись **все** кадры записи, и повтор, где все позы взяты, показывал
+     * 21–28%: из 40 кадров 34 были переходами с точностью 0.
+     *
+     * Если кадров удержания в записи нет (старый формат или человек ни разу не вошёл
+     * в позу) — берём оценку из стора, ту же, что красит сегмент в списке.
      */
     const score = computed(() => {
+      const fromFrames = repScoreFromFrames(frames.value);
+      if (fromFrames != null) return fromFrames;
       const id = spec.value?.id;
-      if (id) {
-        const row = training.trackedExercises.find((r) => r.exerciseId === id);
-        const value = row?.repScores?.[index.value];
-        if (typeof value === 'number') return value;
-      }
-      let sum = 0;
-      let count = 0;
-      for (const frame of frames.value) {
-        if (typeof frame.alignment === 'number') {
-          sum += frame.alignment;
-          count += 1;
-        }
-      }
-      return count ? Math.round(sum / count) : null;
+      if (!id) return null;
+      const row = training.trackedExercises.find((r) => r.exerciseId === id);
+      const value = row?.repScores?.[index.value];
+      return typeof value === 'number' ? value : null;
     });
 
     const durationLabel = computed(() => (
       duration.value ? `${(duration.value / 1000).toFixed(1)} с` : ''
     ));
+
+    /**
+     * Сколько времени из записи человек реально держал позы, а сколько ушло на
+     * подходы, возвраты и переходы. Оценка считается только по позам, поэтому
+     * без этой подписи кольцо «100%» рядом с почти полностью серым таймлайном
+     * выглядит странно: серое — это не техника, это время.
+     */
+    const poseTimeMs = computed(() => segments.value
+      .filter((segment) => segment.step != null)
+      .reduce((sum, segment) => sum + segment.durationMs, 0));
+
+    const inPoseLabel = computed(() => {
+      if (!duration.value || !poseTimeMs.value) return '';
+      const share = Math.round((poseTimeMs.value / duration.value) * 100);
+      return `${(poseTimeMs.value / 1000).toFixed(1)} с из ${durationLabel.value} (${share}%)`;
+    });
     const positionLabel = computed(() => `${(position.value / 1000).toFixed(1)} с`);
     const playheadLeft = computed(() => {
       if (!duration.value) return '0%';
@@ -332,7 +347,8 @@ export default defineComponent({
 
     return {
       close, canvas, poses, score, repLabel, frameIndex, frames, playing,
-      framePose, frameAccuracy, durationLabel, positionLabel, playheadLeft, remoteState, remoteError,
+      framePose, frameAccuracy, durationLabel, inPoseLabel, positionLabel, playheadLeft,
+      remoteState, remoteError,
       segments, togglePlay, seek, accuracyFill, accuracyStyle, scoreClass, scoreStroke,
     };
   },
@@ -350,6 +366,10 @@ export default defineComponent({
                        text-[11px] uppercase tracking-widest font-bold text-sky-300">повтор</span>
           <span class="replay__rep text-[12px] text-slate-300">{{ repLabel }}</span>
           <span v-if="durationLabel" class="replay__duration text-[11px] text-slate-500">· {{ durationLabel }}</span>
+          <span v-if="inPoseLabel" class="replay__in-pose text-[11px] text-slate-500"
+                title="оценка считается по позам, серое на таймлайне — переходы и возвраты">
+            · в позах {{ inPoseLabel }}
+          </span>
         </div>
         <!-- v-if идёт первым, v-else — сразу за ним, иначе компилятор ругается -->
         <div v-if="framePose" class="replay__pose-line flex items-center gap-2 text-[11px] text-slate-400">

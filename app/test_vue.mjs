@@ -5,7 +5,9 @@ import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
 import { poseFreq, ruNumber } from './sound.js';
-import { accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy } from './accuracy.js';
+import {
+  accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
+} from './accuracy.js';
 import { buildSegments } from './components/Replay.js';
 import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
 
@@ -281,6 +283,40 @@ check('позы в своих сегментах', holdSegs[1].step === 0 && hol
       `${holdSegs[1].step} / ${holdSegs[3].step}`);
 check('качество только у поз', holdSegs[1].quality === 85 && holdSegs[0].quality === null,
       `${holdSegs[1].quality} / ${holdSegs[0].quality}`);
+
+// 15b. оценка повтора по записи: считаются только кадры удержания, позы весят одинаково.
+// Данные — как в настоящей записи: 5.7 с, 40 кадров, из них 6 кадров удержания.
+const slowRep = [
+  ...Array.from({ length: 14 }, () => ({ step: 1, holding: false, alignment: 0 })),
+  ...Array.from({ length: 12 }, () => ({ step: 0, holding: false, alignment: 27 })),
+  ...Array.from({ length: 8 }, () => ({ step: 2, holding: false, alignment: 44 })),
+  { step: 0, holding: true, alignment: 100 },
+  { step: 0, holding: true, alignment: 100 },
+  { step: 1, holding: true, alignment: 100 },
+  { step: 2, holding: true, alignment: 100 },
+  { step: 2, holding: true, alignment: 100 },
+  { step: 2, holding: true, alignment: 100 },
+];
+const plainMean = Math.round(
+  slowRep.reduce((sum, f) => sum + f.alignment, 0) / slowRep.length,
+);
+check('оценка «по всем кадрам» занижена переходами', plainMean <= 40, `среднее ${plainMean}%`);
+check('оценка повтора — только кадры удержания, по позам', repScoreFromFrames(slowRep) === 100,
+      `оценка ${repScoreFromFrames(slowRep)}% при ${plainMean}% по всем кадрам`);
+// позы весят одинаково: три кадра по 100 против одного кадра по 40
+const unequal = [
+  { step: 0, holding: true, alignment: 100 },
+  { step: 0, holding: true, alignment: 100 },
+  { step: 0, holding: true, alignment: 100 },
+  { step: 1, holding: true, alignment: 40 },
+];
+check('позы в оценке весят одинаково', repScoreFromFrames(unequal) === 70,
+      `${repScoreFromFrames(unequal)} (100 и 40 → 70)`);
+check('без кадров удержания оценки нет',
+      repScoreFromFrames([{ step: 0, holding: false, alignment: 0 }]) === null
+      && repScoreFromFrames([]) === null);
+check('кадры без поля holding считаются удержанием', repScoreFromFrames(repFrames) === 63,
+      `${repScoreFromFrames(repFrames)} (90/80 → 85, 40/30 → 35, 70 → 70)`);
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);

@@ -46,6 +46,31 @@ export function meanScores(values) {
   return Math.round(list.reduce((sum, v) => sum + v, 0) / list.length);
 }
 
+/**
+ * Оценка повтора по записанным кадрам: среднее по позам.
+ *
+ * Считаются только кадры, где человек **держал** позу (`holding`). Кадр перехода
+ * (идёт к позе, возвращается, стоит между позами) — это не техника, а «дорога»:
+ * сервер отдаёт за него 0…88% «насколько близко подошёл», и если такие кадры
+ * усреднять вместе с удержанием, правильно сделанный повтор выходит на 20–30%.
+ * Позы весят одинаково, даже если одну держали втрое дольше другой.
+ */
+export function repScoreFromFrames(frames) {
+  const perPose = new Map();
+  for (const frame of frames || []) {
+    if (!frame || frame.holding === false) continue;
+    const step = frame.step;
+    const value = frame.alignment;
+    if (typeof step !== 'number') continue;
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    const acc = perPose.get(step) || { sum: 0, count: 0 };
+    acc.sum += value;
+    acc.count += 1;
+    perPose.set(step, acc);
+  }
+  return meanScores([...perPose.values()].map((acc) => meanAccuracy(acc.sum, acc.count)));
+}
+
 /** Уровень точности: high / mid / low, либо none когда значения нет. */
 export function accuracyLevel(value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) return 'none';
