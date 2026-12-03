@@ -40,22 +40,22 @@ export function pointsToLandmarks(points) {
 }
 
 /**
- * Белый полупрозрачный силуэт эталонной позы.
+ * Система тела человека: начало в центре таза, `u` — по линии таза,
+ * `v` — поперёк неё вверх по торсу, `scale` — длина торса в тех же единицах.
  *
- * `joints` — 13 точек эталона в единицах торса (порядок как в server.py),
- * `landmarks` — точки человека: по ним строится система тела (начало в центре
- * таза, оси по линии таза, масштаб — торс), поэтому силуэт «прилипает» к человеку.
- * Рисуется одним путём и заливается один раз, иначе перекрытия капсул давали бы
- * тёмные пятна. Этой же функцией пользуется окно повтора.
+ * В ней живут и эталонный силуэт, и сравнение с ним: `toBody` переводит точку
+ * холста в единицы торса, `toCanvas` — точку эталона обратно на холст. Одной
+ * системой пользуются и живое видео, и окно повтора, поэтому силуэт с картинки
+ * и цвет скелета всегда про одно и то же.
  */
-export function drawReferenceSilhouette(ctx, joints, landmarks, w, h) {
-  if (!ctx || !joints || !joints.length || !landmarks || landmarks.length < 25) return;
+export function bodyFrame(landmarks, w = 1, h = 1) {
+  if (!landmarks || landmarks.length < 25) return null;
   const P = (i) => [landmarks[i][0] * w, landmarks[i][1] * h];
   const lhip = P(23), rhip = P(24), lsho = P(11), rsho = P(12);
-  const hip = [(lhip[0] + rhip[0]) / 2, (lhip[1] + rhip[1]) / 2];
-  const sho = [(lsho[0] + rsho[0]) / 2, (lsho[1] + rsho[1]) / 2];
+  const hip = mid(lhip, rhip);
+  const sho = mid(lsho, rsho);
   const scale = Math.hypot(sho[0] - hip[0], sho[1] - hip[1]);
-  if (!(scale > 4)) return;
+  if (!(scale > 0)) return null;
 
   let ux = rhip[0] - lhip[0];
   let uy = rhip[1] - lhip[1];
@@ -64,10 +64,39 @@ export function drawReferenceSilhouette(ctx, joints, landmarks, w, h) {
   let vx = -uy, vy = ux;
   if ((sho[0] - hip[0]) * vx + (sho[1] - hip[1]) * vy < 0) { vx = -vx; vy = -vy; }
 
-  const pts = joints.map(([tx, ty]) => [
-    hip[0] + scale * (tx * ux + ty * vx),
-    hip[1] + scale * (tx * uy + ty * vy),
-  ]);
+  return {
+    hip,
+    sho,
+    scale,
+    u: [ux, uy],
+    v: [vx, vy],
+    toBody: (p) => [
+      ((p[0] - hip[0]) * ux + (p[1] - hip[1]) * uy) / scale,
+      ((p[0] - hip[0]) * vx + (p[1] - hip[1]) * vy) / scale,
+    ],
+    toCanvas: (t) => [
+      hip[0] + scale * (t[0] * ux + t[1] * vx),
+      hip[1] + scale * (t[0] * uy + t[1] * vy),
+    ],
+  };
+}
+
+/**
+ * Белый полупрозрачный силуэт эталонной позы.
+ *
+ * `joints` — 13 точек эталона в единицах торса (порядок как в server.py),
+ * `landmarks` — точки человека: по ним строится система тела (см. `bodyFrame`),
+ * поэтому силуэт «прилипает» к человеку.
+ * Рисуется одним путём и заливается один раз, иначе перекрытия капсул давали бы
+ * тёмные пятна. Этой же функцией пользуется окно повтора.
+ */
+export function drawReferenceSilhouette(ctx, joints, landmarks, w, h) {
+  if (!ctx || !joints || !joints.length || !landmarks || landmarks.length < 25) return;
+  const frame = bodyFrame(landmarks, w, h);
+  if (!frame || !(frame.scale > 4)) return;
+  const scale = frame.scale;
+
+  const pts = joints.map((t) => frame.toCanvas(t));
   if (pts.length < 13) return;
 
   const body = new Path2D();

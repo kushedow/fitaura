@@ -8,8 +8,12 @@ import { poseFreq, ruNumber } from './sound.js';
 import {
   accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
 } from './accuracy.js';
-import { buildSegments } from './components/Replay.js';
+import {
+  buildSegments, poseLevels, linkLevel, headLevel, angleDeg,
+  TARGET_LANDMARKS,
+} from './components/Replay.js';
 import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
+import { bodyFrame, pointsToLandmarks } from './draw.js';
 
 const results = [];
 const check = (name, cond, extra = '') => {
@@ -345,6 +349,62 @@ exercise.replayBuffer = [{ t: 0, step: 2, holding: false, alignment: 10 }];
 check('чужая поза не помечается', exercise._markCaughtPose(1) === 0);
 exercise.replayBuffer = [];
 check('пустая запись — нечего помечать', exercise._markCaughtPose(0) === 0);
+
+// 15d. цвет скелета в повторе: точки и линии красятся по близости к эталону
+const bodyPoints = new Array(66).fill(0.5);
+const put = (i, x, y) => { bodyPoints[i * 2] = x; bodyPoints[i * 2 + 1] = y; };
+put(0, 0.5, 0.18);
+put(11, 0.44, 0.32); put(12, 0.56, 0.32);
+put(13, 0.40, 0.42); put(14, 0.60, 0.42);
+put(15, 0.38, 0.52); put(16, 0.62, 0.52);
+put(23, 0.46, 0.55); put(24, 0.54, 0.55);
+put(25, 0.45, 0.72); put(26, 0.55, 0.72);
+put(27, 0.45, 0.90); put(28, 0.55, 0.90);
+put(31, 0.44, 0.93); put(32, 0.56, 0.93);
+const bodyLms = pointsToLandmarks(bodyPoints);
+// эталон, построенный из самого человека: расхождения быть не должно
+const bf = bodyFrame(bodyLms, 640, 480);
+const sameTarget = TARGET_LANDMARKS.map((i) => bf.toBody([bodyLms[i][0] * 640, bodyLms[i][1] * 480]));
+const perfect = poseLevels({ target: sameTarget }, bodyLms, 640, 480);
+check('эталон совпал с человеком — все отрезки зелёные',
+      [...perfect.links.values()].every((l) => l === 'close'),
+      [...new Set(perfect.links.values())].join(','));
+check('эталон совпал — все 13 точек зелёные',
+      TARGET_LANDMARKS.every((i) => perfect.joints.get(i) === 'close'),
+      JSON.stringify([...perfect.joints.entries()].slice(0, 4)));
+check('точек вне эталона в карте нет', !perfect.joints.has(1) && !perfect.joints.has(31),
+      `${perfect.joints.has(1)} / ${perfect.joints.has(31)}`);
+
+// подняли правое запястье вверх (как в «руки вверх») — рука далеко от эталона,
+// ноги и таз при этом остаются зелёными
+const raised = bodyPoints.slice();
+raised[16 * 2 + 1] = 0.14;      // запястье выше плеча
+const raisedLms = pointsToLandmarks(raised);
+const off = poseLevels({ target: sameTarget }, raisedLms, 640, 480);
+check('ушедшая рука — красная', off.links.get('14-16') === 'far', off.links.get('14-16'));
+check('точка запястья — тоже красная', off.joints.get(16) === 'far', off.joints.get(16));
+check('ноги остались зелёными',
+      off.links.get('23-25') === 'close' && off.links.get('25-27') === 'close',
+      `${off.links.get('23-25')} / ${off.links.get('25-27')}`);
+check('чужая рука не испортила вторую', off.links.get('13-15') === 'close', off.links.get('13-15'));
+check('без эталона карты пустые',
+      poseLevels({}, bodyLms, 640, 480).links.size === 0
+      && poseLevels({ target: sameTarget }, null, 640, 480).joints.size === 0);
+
+// пороги и углы
+const rad = (d) => (d * Math.PI) / 180;
+check('угол через 0°: 10° и 350° — это 20°', Math.round(angleDeg(rad(10), rad(350))) === 20,
+      `${Math.round(angleDeg(rad(10), rad(350)))}°`);
+check('угол 0° и 350° — это 10°', Math.round(angleDeg(0, rad(350))) === 10,
+      `${Math.round(angleDeg(0, rad(350)))}°`);
+check('угол не больше 180°', Math.round(angleDeg(rad(0), rad(180))) === 180,
+      `${Math.round(angleDeg(rad(0), rad(180)))}°`);
+check('границы уровней: 20° зелёный, 21° жёлтый, 46° красный',
+      linkLevel(20) === 'close' && linkLevel(21) === 'mid' && linkLevel(46) === 'far',
+      `${linkLevel(20)}/${linkLevel(21)}/${linkLevel(46)}`);
+check('голова: 0.2 торса зелёная, 0.46 — красная',
+      headLevel(0.2) === 'close' && headLevel(0.46) === 'far',
+      `${headLevel(0.2)}/${headLevel(0.46)}`);
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);

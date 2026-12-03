@@ -1,6 +1,11 @@
 /* Повтор упражнения: вместо окна камеры — закольцованная анимация скелета
    (движение точек, не видео) вместе с оценкой повтора и эталонными позами.
 
+   Скелет раскрашен по близости к эталону: зелёные точки и линии — совпадают
+   с нужной позой, жёлтые — расходятся заметно, красные — сильно, синие — те
+   точки, которых в эталоне нет (лицо, кисти, носки стоп) и которые поэтому
+   не оцениваются.
+
    Кадры пишет exercise store: пока повтор выполняется, скелет сохраняется ~10 раз
    в секунду вместе с временем от начала повтора, целевой позой и точностью кадра.
    Записи живут в памяти сессии — после перезагрузки страницы их нет.
@@ -11,7 +16,7 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api.js';
-import { drawReferenceSilhouette, figureToSvg, pointsToLandmarks } from '../draw.js';
+import { bodyFrame, drawReferenceSilhouette, figureToSvg, pointsToLandmarks } from '../draw.js';
 import { accuracyFill, accuracyStyle, meanAccuracy, repScoreFromFrames } from '../accuracy.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
@@ -30,6 +35,94 @@ const BIG_JOINTS = new Set([0, 11, 12, 23, 24, 25, 26, 27, 28]);
 /* Цвета — из accuracy.js: те же пороги, что у списка и кольца на видео. */
 const scoreClass = (value) => accuracyStyle(value, 'text');
 const scoreStroke = (value) => accuracyStyle(value, 'stroke');
+
+/* ─── близость к эталону: цвет точек и линий скелета ─────────────────────────
+   Эталон — тот же силуэт, что рисуется белым: 13 точек из figures.json. Порядок
+   как в server.py (`voice.JOINTS`): голова, плечи, локти, запястья, таз, колени,
+   стопы; вот их номера в MediaPipe. Остальные точки (лицо, кисти, носки) в
+   сравнении не участвуют и остаются синими — их у эталона просто нет.
+
+   Сравниваем **направления отрезков**, а не позиции: у иллюстраций из
+   figures.json свои пропорции, поэтому запястья и стопы человека расходятся
+   с эталоном на 0.5–0.7 торса даже в идеально взятой позе (замерено на
+   записях повторов), а направления совпадают в пределах 10–20°. Позицией
+   сравниваем только голову: в эталоне это точка над плечами, и она точная. */
+export const TARGET_LANDMARKS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+/* Отрезки, у которых есть пара в эталоне: [точка A, точка B, A в эталоне, B в эталоне].
+   Торс, руки и ноги целиком — включая бока торса (плечо→бедро); рёбра 27–31 и
+   28–32 (стопа→носок) в эталоне не описаны, поэтому остаются синими. */
+const SCORED_LINKS = [
+  [11, 13, 1, 3], [13, 15, 3, 5], [12, 14, 2, 4], [14, 16, 4, 6],
+  [23, 25, 7, 9], [25, 27, 9, 11], [24, 26, 8, 10], [26, 28, 10, 12],
+  [11, 12, 1, 2], [23, 24, 7, 8],
+  [11, 23, 1, 7], [12, 24, 2, 8],
+];
+const CLOSE_DEG = 20;      // «близко»: направление разошлось не больше 20°
+const MID_DEG = 45;        // «средне»: до 45°, дальше — красный
+const HEAD_CLOSE = 0.2;    // голова: промах в долях торса (порог озвучки — 0.18)
+const HEAD_MID = 0.45;
+const LEVEL = {
+  close: { canvas: '#34d399', rank: 0 },
+  mid: { canvas: '#fbbf24', rank: 1 },
+  far: { canvas: '#f87171', rank: 2 },
+  /* не учитывается: точки, которых нет в эталоне (лицо, кисти, носки стоп) */
+  idle: { canvas: 'rgba(125, 211, 252, 0.55)', rank: -1 },
+};
+
+/** Угол между двумя направлениями в градусах (0…180, без учёта знака). */
+export function angleDeg(a1, a2) {
+  const d = Math.abs(a1 - a2) % (Math.PI * 2);
+  return ((d > Math.PI ? Math.PI * 2 - d : d) * 180) / Math.PI;
+}
+
+/** Уровень по расхождению направления отрезка с эталоном. */
+export function linkLevel(deg) {
+  if (deg <= CLOSE_DEG) return 'close';
+  return deg <= MID_DEG ? 'mid' : 'far';
+}
+
+/** Уровень по промаху головы (доли торса). */
+export function headLevel(offset) {
+  if (offset <= HEAD_CLOSE) return 'close';
+  return offset <= HEAD_MID ? 'mid' : 'far';
+}
+
+/**
+ * Уровни близости кадра к эталону: `Map` по точкам и по отрезкам.
+ *
+ * Точки и отрезки, которых нет в эталоне, в карты не попадают — при отрисовке
+ * они берут уровень `idle` (синий). Голова оценивается позицией, остальное —
+ * направлением отрезка; у точки берётся худший из её отрезков.
+ */
+export function poseLevels(frame, landmarks, w, h) {
+  const joints = new Map();
+  const links = new Map();
+  const target = frame && frame.target;
+  if (!target || target.length < 13 || !landmarks) return { joints, links };
+  const bf = bodyFrame(landmarks, w, h);
+  if (!bf || !(bf.scale > 1)) return { joints, links };
+
+  const P = (i) => [landmarks[i][0] * w, landmarks[i][1] * h];
+  const T = (j) => bf.toCanvas(target[j]);
+  const worse = (a, b) => (LEVEL[a].rank >= LEVEL[b].rank ? a : b);
+  const heading = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+
+  for (const [la, lb, ta, tb] of SCORED_LINKS) {
+    const level = linkLevel(angleDeg(heading(P(la), P(lb)), heading(T(ta), T(tb))));
+    links.set(`${la}-${lb}`, level);
+    joints.set(la, worse(joints.get(la) || 'close', level));
+    joints.set(lb, worse(joints.get(lb) || 'close', level));
+  }
+  // голова: в эталоне это точка над плечами, поэтому сравниваем позицией
+  const head = Math.hypot(P(0)[0] - T(0)[0], P(0)[1] - T(0)[1]) / bf.scale;
+  joints.set(0, headLevel(head));
+  links.set('0-11', joints.get(0));
+  links.set('0-12', joints.get(0));
+  return { joints, links };
+}
+
+/** Цвет для рисования на холсте: уровень → строка для ctx. */
+const canvasColour = (level) => (LEVEL[level] || LEVEL.idle).canvas;
 
 /**
  * Разбить кадры повтора на сегменты поз.
@@ -289,13 +382,19 @@ export default defineComponent({
       const oy = (h - dh) / 2;
       const P = (i) => [ox + points[i * 2] * dw, oy + points[i * 2 + 1] * dh];
 
-      // точки и лёгкие связи: движение читается, но не выглядит как видео
+      // цвет скелета — по близости к эталону: зелёный близко, жёлтый средне,
+      // красный далеко, синий — то, что в эталоне не участвует
+      const landmarks = pointsToLandmarks(points);
+      const levels = poseLevels(current, landmarks, dw, dh);
+
+      // линии
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.35)';
-      ctx.lineWidth = Math.max(1.5, w / 260);
       for (const [a, b] of LINKS) {
+        const level = levels.links.get(`${a}-${b}`);
         const [ax, ay] = P(a);
         const [bx, by] = P(b);
+        ctx.strokeStyle = canvasColour(level);
+        ctx.lineWidth = level ? Math.max(2, w / 190) : Math.max(1.5, w / 260);
         ctx.beginPath();
         ctx.moveTo(ax, ay);
         ctx.lineTo(bx, by);
@@ -305,15 +404,19 @@ export default defineComponent({
       if (current.target && current.holding !== false) {
         ctx.save();
         ctx.translate(ox, oy);
-        drawReferenceSilhouette(ctx, current.target, pointsToLandmarks(points), dw, dh);
+        drawReferenceSilhouette(ctx, current.target, landmarks, dw, dh);
         ctx.restore();
       }
 
       for (let i = 0; i < 33; i += 1) {
         const [x, y] = P(i);
-        const r = BIG_JOINTS.has(i) ? Math.max(3.5, w / 110) : Math.max(2, w / 220);
+        const level = levels.joints.get(i);
+        // точки эталона крупнее, «неучаствующие» — мельче и приглушённее
+        const r = level
+          ? (BIG_JOINTS.has(i) ? Math.max(4, w / 100) : Math.max(2.5, w / 200))
+          : Math.max(1.6, w / 280);
         ctx.beginPath();
-        ctx.fillStyle = BIG_JOINTS.has(i) ? 'rgba(224, 242, 254, 0.95)' : 'rgba(186, 230, 253, 0.75)';
+        ctx.fillStyle = canvasColour(level);
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
