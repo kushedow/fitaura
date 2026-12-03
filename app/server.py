@@ -1234,10 +1234,15 @@ class Handler(SimpleHTTPRequestHandler):
                 rep = 0
             if DB is None or not DB.enabled:
                 return self._json({"error": "база выключена"}, 503)
-            if not exercise_id or not training_id or rep < 1:
+            source = (q.get("source") or [""])[0]
+            if not exercise_id or rep < 1:
                 rows = DB.reps(limit=50, training_id=training_id or None)
                 return self._json({"count": len(rows), "replays": rows})
-            item = DB.get_rep(exercise_id, training_id, rep)
+            # сначала стабильный контекст из адреса: он переживает перезагрузку,
+            # когда uuid сессии уже другой; потом — прямая пара «сессия + повтор»
+            item = DB.get_rep_by_source(exercise_id, source, rep) if source else None
+            if not item and training_id:
+                item = DB.get_rep(exercise_id, training_id, rep)
             if not item:
                 return self._json({"error": "запись не найдена"}, 404)
             return self._json(item)
@@ -1339,11 +1344,14 @@ class Handler(SimpleHTTPRequestHandler):
         except (TypeError, ValueError):
             return self._json({"error": "duration_ms/aspect должны быть числами"}, 400)
 
+        source = str(payload.get("source") or "")[:120]
         row_id = DB.add_rep(exercise_id=exercise_id, training_id=training_id, rep=rep,
-                            frames=frames, duration_ms=duration_ms, aspect=aspect)
+                            frames=frames, source=source,
+                            duration_ms=duration_ms, aspect=aspect)
         if row_id is None:
             return self._json({"error": f"не удалось сохранить: {DB.last_error}"}, 500)
-        return self._json({"ok": True, "id": row_id, "rep": rep, "frames": len(frames)})
+        return self._json({"ok": True, "id": row_id, "rep": rep,
+                           "frames": len(frames), "source": source})
 
     def _handle_frame(self, payload):
         eng = ENGINE

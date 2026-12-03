@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS reps (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     exercise_id TEXT    NOT NULL,
     training_id TEXT    NOT NULL,
+    -- source — стабильный контекст из адреса («morning|0» или «free|squat»):
+    -- по нему запись находится после перезагрузки, когда uuid сессии уже другой
+    source      TEXT    NOT NULL DEFAULT '',
     rep         INTEGER NOT NULL,
     duration_ms INTEGER NOT NULL DEFAULT 0,
     aspect      REAL    NOT NULL DEFAULT 1.3333,
@@ -130,6 +133,7 @@ class Storage:
             conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             conn.commit()
             self._conn = conn
+            self.migrate()      # догоняем колонки, которых не было в старых базах
         except Exception as exc:  # noqa: BLE001 — база не должна валить всё приложение
             self.enabled = False
             self.last_error = f"{type(exc).__name__}: {exc}"
@@ -140,6 +144,23 @@ class Storage:
                 self._conn.commit()
                 self._conn.close()
                 self._conn = None
+
+    def migrate(self) -> None:
+        """Догоняющие правки схемы: колонка source появилась позже таблицы reps."""
+        if not self.enabled or self._conn is None:
+            return
+        with self.lock:
+            try:
+                cols = {row[1] for row in self._conn.execute("PRAGMA table_info(reps)")}
+                if "source" not in cols:
+                    self._conn.execute("ALTER TABLE reps ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+                    self._conn.commit()
+                # индекс по новой колонке — только после того, как она есть
+                self._conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_reps_source ON reps (exercise_id, source, rep)")
+                self._conn.commit()
+            except Exception as exc:  # noqa: BLE001
+                self.last_error = f"{type(exc).__name__}: {exc}"
 
     # --- запись ---
     def add_shot(
@@ -177,6 +198,7 @@ class Storage:
         training_id: str,
         rep: int,
         frames: list,
+        source: str = "",
         duration_ms: int = 0,
         aspect: float = 4 / 3,
         created_at: str | None = None,
@@ -192,13 +214,14 @@ class Storage:
         with self.lock:
             try:
                 self._conn.execute(
-                    "INSERT INTO reps (exercise_id, training_id, rep, duration_ms, aspect,"
-                    " frames, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                    "INSERT INTO reps (exercise_id, training_id, source, rep, duration_ms,"
+                    " aspect, frames, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
                     " ON CONFLICT(exercise_id, training_id, rep) DO UPDATE SET"
-                    " duration_ms=excluded.duration_ms, aspect=excluded.aspect,"
-                    " frames=excluded.frames, created_at=excluded.created_at",
-                    (exercise_id, training_id, int(rep), int(duration_ms), float(aspect),
-                     payload, created_at or now_iso()),
+                    " source=excluded.source, duration_ms=excluded.duration_ms,"
+                    " aspect=excluded.aspect, frames=excluded.frames,"
+                    " created_at=excluded.created_at",
+                    (exercise_id, training_id, source or "", int(rep), int(duration_ms),
+                     float(aspect), payload, created_at or now_iso()),
                 )
                 self._conn.commit()
                 row = self._conn.execute(
@@ -219,6 +242,30 @@ class Storage:
                 "SELECT exercise_id, training_id, rep, duration_ms, aspect, frames, created_at"
                 " FROM reps WHERE exercise_id=? AND training_id=? AND rep=?",
                 (exercise_id, training_id, int(rep)),
+            ).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        try:
+            item["frames"] = json.loads(item["frames"])
+        except json.JSONDecodeError:
+            return None
+        return item
+
+    def get_rep_by_source(self, exercise_id: str, source: str, rep: int) -> dict | None:
+        """Самая свежая запись для стабильного контекста из адреса.
+
+        Так ссылка на повтор работает и после перезагрузки, когда uuid сессии
+        (training_id) уже другой.
+        """
+        if not self.enabled or self._conn is None or not source:
+            return None
+        with self.lock:
+            row = self._conn.execute(
+                "SELECT exercise_id, training_id, rep, duration_ms, aspect, frames, created_at"
+                " FROM reps WHERE exercise_id=? AND source=? AND rep=?"
+                " ORDER BY id DESC LIMIT 1",
+                (exercise_id, source, int(rep)),
             ).fetchone()
         if not row:
             return None

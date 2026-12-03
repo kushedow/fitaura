@@ -24,9 +24,10 @@ export const api = {
   saveReplay: (payload) => call('/api/replay', { method: 'POST', body: JSON.stringify(payload) }),
 
   /** Прочитать сохранённый повтор: та же пара «упражнение + тренировка» и номер. */
-  loadReplay: ({ exerciseId, trainingId, rep }) => call(
+  loadReplay: ({ exerciseId, trainingId, source, rep }) => call(
     `/api/replay?exercise_id=${encodeURIComponent(exerciseId)}`
-    + `&training_id=${encodeURIComponent(trainingId)}&rep=${rep}`,
+    + `&training_id=${encodeURIComponent(trainingId)}`
+    + `&source=${encodeURIComponent(source || '')}&rep=${rep}`,
   ),
 
   /** Спрайт-лист поз: скелеты человечков для плиток и эталона. */

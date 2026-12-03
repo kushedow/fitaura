@@ -361,17 +361,26 @@ export const useExerciseStore = defineStore('exercise', {
     _sendReplay(exerciseId, repNumber, saved) {
       const ui = useUiStore();
       if (!ui.saveReplays || !saved) return;
+      const training = useTrainingStore();
       const spec = this.exercises.find((e) => e.id === exerciseId);
       const payload = {
         exercise_id: spec ? spec.uuid : exerciseId,
-        training_id: useTrainingStore().trainingId,
+        training_id: training.trainingId,
+        // стабильный контекст из адреса: план тренировки и номер пункта (или free|<id>).
+        // По нему запись находится после перезагрузки, когда uuid сессии уже другой.
+        source: training.run
+          ? `${training.run.id}|${training.run.index ?? 0}`
+          : `free|${exerciseId}`,
         rep: repNumber,
         duration_ms: saved.durationMs || 0,
         aspect: this.replays[exerciseId]?.aspect || 4 / 3,
         frames: saved.frames,
       };
       api.saveReplay(payload).catch((err) => {
-        ui.toast(`повтор не сохранён на сервере: ${err.message}`, 'error');
+        const hint = /404/.test(err.message)
+          ? 'сервер не знает /api/replay — он старой версии, перезапустите'
+          : err.message;
+        ui.toast(`повтор не сохранён на сервере: ${hint}`, 'error', 5000);
       });
     },
 

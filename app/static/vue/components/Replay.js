@@ -8,13 +8,14 @@
    Управление: клик по картинке — пауза/продолжить, клик по таймлайну — перемотка.
    Таймлайн разбит на позы: свой сегмент на каждую, цвет — качество выполнения,
    серым остаётся то, что позой не было. */
-import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '../api.js';
 import { drawReferenceSilhouette, figureToSvg, pointsToLandmarks } from '../draw.js';
 import { accuracyFill, accuracyStyle, meanAccuracy } from '../accuracy.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
+import { useRoute } from 'vue-router';
 
 // связи скелета MediaPipe — чтобы точки читались как фигура, а не как облако
 const LINKS = [
@@ -86,6 +87,7 @@ export default defineComponent({
   },
   setup(props) {
     const router = useRouter();
+    const route = useRoute();
     const exercise = useExerciseStore();
     const training = useTrainingStore();
 
@@ -113,7 +115,8 @@ export default defineComponent({
     const localRep = computed(() => record.value?.reps[index.value] || null);
     /** Запись с сервера — если локальной нет (страницу перезагрузили или другая сессия). */
     const remoteRep = ref(null);
-    const remoteState = ref('idle');    // idle | loading | done | error
+    const remoteState = ref('idle');    // idle | loading | done | empty | error
+    const remoteError = ref('');
     const rep = computed(() => localRep.value || remoteRep.value);
     const frames = computed(() => rep.value?.frames || []);
 
@@ -122,21 +125,33 @@ export default defineComponent({
       if (localRep.value || !spec.value || remoteState.value === 'loading') return;
       remoteState.value = 'loading';
       try {
+        // тот же контекст, что писал exercise store: план + пункт, иначе free|<id>
+        const q = route.query;
+        const source = q.training
+          ? `${q.training}|${Number(q.item) || 0}`
+          : `free|${spec.value.id}`;
         const data = await api.loadReplay({
           exerciseId: props.uuid,
           trainingId: training.trainingId,
+          source,
           rep: index.value + 1,
         });
-        remoteRep.value = data && Array.isArray(data.frames)
+        const hasFrames = Boolean(data && Array.isArray(data.frames) && data.frames.length);
+        remoteRep.value = hasFrames
           ? { at: data.created_at, durationMs: data.duration_ms, frames: data.frames, aspect: data.aspect }
           : null;
-        remoteState.value = 'done';
-      } catch {
-        remoteState.value = 'error';
+        remoteState.value = hasFrames ? 'done' : 'empty';
+      } catch (err) {
+        remoteError.value = err.message || 'ошибка';
+        // 404 — записи на сервере нет, остальное — сервер не ответил
+        remoteState.value = /404/.test(remoteError.value) ? 'empty' : 'error';
       }
     }
 
-    onMounted(() => { loadRemote(); });
+    // каталог и uuid могут появиться позже, чем смонтировалось окно (deep link + reload),
+    // поэтому пробуем ещё раз, когда появляется упражнение или меняется номер повтора
+    watch([() => props.uuid, () => props.repNumber, () => spec.value], () => { loadRemote(); },
+      { immediate: true });
     const startT = computed(() => (frames.value.length ? frames.value[0].t : 0));
     const duration = computed(() => {
       const list = frames.value;
@@ -159,13 +174,27 @@ export default defineComponent({
       typeof frame.value?.alignment === 'number' ? frame.value.alignment : null
     ));
 
-    /** Оценка повтора целиком — та же, что красит сегмент в списке. */
+    /**
+     * Оценка повтора целиком: сначала из записей упражнения (та же, что красит сегмент
+     * в списке), а если запись пришла с сервера и локальных оценок нет — считаем
+     * среднюю по кадрам самой записи.
+     */
     const score = computed(() => {
       const id = spec.value?.id;
-      if (!id) return null;
-      const row = training.trackedExercises.find((r) => r.exerciseId === id);
-      const value = row?.repScores?.[index.value];
-      return typeof value === 'number' ? value : null;
+      if (id) {
+        const row = training.trackedExercises.find((r) => r.exerciseId === id);
+        const value = row?.repScores?.[index.value];
+        if (typeof value === 'number') return value;
+      }
+      let sum = 0;
+      let count = 0;
+      for (const frame of frames.value) {
+        if (typeof frame.alignment === 'number') {
+          sum += frame.alignment;
+          count += 1;
+        }
+      }
+      return count ? Math.round(sum / count) : null;
     });
 
     const durationLabel = computed(() => (
@@ -303,7 +332,7 @@ export default defineComponent({
 
     return {
       close, canvas, poses, score, repLabel, frameIndex, frames, playing,
-      framePose, frameAccuracy, durationLabel, positionLabel, playheadLeft,
+      framePose, frameAccuracy, durationLabel, positionLabel, playheadLeft, remoteState, remoteError,
       segments, togglePlay, seek, accuracyFill, accuracyStyle, scoreClass, scoreStroke,
     };
   },
@@ -358,9 +387,12 @@ export default defineComponent({
 
       <div v-if="!frames.length" class="replay__empty absolute inset-0 grid place-items-center text-center px-6">
         <p v-if="remoteState === 'loading'" class="text-[13px] text-slate-400">запрашиваю запись с сервера…</p>
+        <p v-else-if="remoteState === 'error'" class="text-[13px] text-amber-300">
+          сервер не отдал запись: {{ remoteError }}
+        </p>
         <p v-else class="text-[13px] text-slate-400">
-          для этого повтора записи нет —<br>она была только в памяти сессии
-          <template v-if="remoteState === 'idle'">и на сервере её не сохраняли</template>
+          записи нет ни в памяти сессии, ни на сервере —<br>
+          значит повтор не сохранялся (галочка «сохранять повторы на сервере»)
         </p>
       </div>
     </div>
