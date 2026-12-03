@@ -15,6 +15,7 @@
       "requires_basis": "image",
       "angles_3d": "off",
       "sound": "blip",
+      "infer_fps": 12,
       "poses": [
         {
           "id": "stand",
@@ -80,6 +81,7 @@
       "requires_basis": "image",
       "angles_3d": "off",
       "sound": "blip",
+      "infer_fps": 0,
       "poses": [
         {
           "id": "stand",
@@ -166,6 +168,7 @@
       "requires_basis": "hip_line",
       "angles_3d": "off",
       "sound": "blip",
+      "infer_fps": 10,
       "recognition": [
         "head",
         "knees"
@@ -220,6 +223,7 @@
       "requires_basis": "hip_line",
       "angles_3d": "off",
       "sound": "chime",
+      "infer_fps": 5,
       "poses": [
         {
           "id": "one_leg",
@@ -279,6 +283,7 @@
       "requires_basis": "hip_line",
       "angles_3d": "off",
       "sound": "chime",
+      "infer_fps": 5,
       "recognition": [
         "head",
         "knees"
@@ -337,6 +342,7 @@
       "requires_basis": "image",
       "angles_3d": "off",
       "sound": "blip",
+      "infer_fps": 10,
       "recognition": [
         "head",
         "knee"
@@ -402,6 +408,7 @@
       "requires_basis": "image",
       "angles_3d": "off",
       "sound": "blip",
+      "infer_fps": 12,
       "recognition": [
         "head",
         "knee"
@@ -468,6 +475,7 @@
       "requires_basis": "image",
       "angles_3d": "off",
       "sound": "chime",
+      "infer_fps": 5,
       "recognition": [
         "head",
         "knee"
@@ -535,6 +543,7 @@
       "requires_basis": "hip_line",
       "angles_3d": "off",
       "sound": "blip",
+      "infer_fps": 0,
       "recognition": [
         "head",
         "knees"

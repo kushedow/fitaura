@@ -935,6 +935,64 @@ def test_target_and_hints():
     return fails
 
 
+def test_infer_rate():
+    """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
+    fails = []
+
+    for ex in SPECS.values():
+        name = ex["id"]
+        fps = ex.get("infer_fps")
+        if not isinstance(fps, int) or isinstance(fps, bool):
+            fails.append(f"{name}: нет infer_fps (или не целое)")
+            continue
+        if not (0 <= fps <= server.MAX_INFER_FPS):
+            fails.append(f"{name}: infer_fps={fps} вне 0…{server.MAX_INFER_FPS}")
+        if ex.get("kind") == "static_hold" and fps > 5:
+            fails.append(f"{name}: асане хватает 5 кадров в секунду, стоит {fps}")
+        if name in ("burpee", "jumps") and fps != 0:
+            fails.append(f"{name}: быстрому упражнению нужен максимум (0), стоит {fps}")
+
+    # асаны и статика не должны просить больше, чем медленное удержание требует
+    for name in ("tree", "side_bend", "plank"):
+        if SPECS[name]["infer_fps"] != 5:
+            fails.append(f"{name}: ожидалось 5 к/с, стоит {SPECS[name]['infer_fps']}")
+
+    # частота должна успевать взять хотя бы два кадра за самое короткое удержание,
+    # иначе поза физически не может быть поймана (0 — максимум, там ограничение не наше)
+    for ex in SPECS.values():
+        fps = ex.get("infer_fps") or 0
+        if fps == 0:
+            continue
+        for pose in ex["poses"]:
+            hold = pose.get("hold_ms") or ex.get("step_hold_ms", 130)
+            frames_per_hold = fps * hold / 1000.0
+            if frames_per_hold < 2:
+                fails.append(
+                    f"{ex['id']}/{pose['id']}: при {fps} к/с на удержание {hold} мс "
+                    f"приходится {frames_per_hold:.1f} кадра"
+                )
+
+    # слишком большие значения сервер приводит к потолку, отрицательные — к умолчанию
+    normalized = server.load_exercises()
+    for spec in normalized.values():
+        if spec["infer_fps"] < 0 or spec["infer_fps"] > server.MAX_INFER_FPS:
+            fails.append(f"{spec['id']}: infer_fps не нормирован ({spec['infer_fps']})")
+
+    # журнал SQLite пишется не чаще 10 кадров в секунду
+    class _S:
+        last_db_ms = None
+
+    sess = _S()
+    step = 1000.0 / server.DB_MAX_FPS
+    if not server._db_should_write(sess, 0):
+        fails.append("первый кадр не записался в журнал")
+    if server._db_should_write(sess, step * 0.5):
+        fails.append("кадр записался в журнал раньше шага прореживания")
+    if not server._db_should_write(sess, step * 1.1):
+        fails.append("кадр не записался после шага прореживания")
+    return fails
+
+
 def _palm_foot_skeleton(palm='up', hands_together=True, toes='down', vis_hands=0.95):
     """Скелет фронтально с заданным направлением ладоней и носков.
 
@@ -1181,6 +1239,7 @@ def main():
         ("допуск на дребезг", test_match_grace),
         ("окно после повтора", test_rep_window),
         ("ладони и стопы: метрики и подсказки", test_palms_and_feet),
+        ("частота инференса", test_infer_rate),
     ]
     total_fails = []
     for name, fn in tests:

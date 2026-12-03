@@ -7,7 +7,9 @@ import { sayHint, sayNumber, soundPose, soundRep, soundWarn } from '../sound.js'
 import { useTrainingStore } from './training.js';
 import { useUiStore } from './ui.js';
 
-const FPS_ACTIVE = 15;
+// Частота отправки кадров берётся из упражнения (infer_fps): асанам хватает 5 к/с,
+// берпи и прыжкам нужен максимум — тогда 0 и следующий кадр уходит сразу после ответа.
+const FPS_DEFAULT = 12;     // если в спеке частоты нет
 const FPS_IDLE = 1;
 const IDLE_AFTER_MISSES = 3;
 const HOLD_LAST_MS = 600;
@@ -33,6 +35,7 @@ export const useExerciseStore = defineStore('exercise', {
     video: null,
     t0: 0,
     frames: 0,
+    sentAt: [],             // когда ушли кадры: по ним считается фактическая частота
     inferMs: 0,
     mode: '',
     missStreak: 0,
@@ -66,6 +69,16 @@ export const useExerciseStore = defineStore('exercise', {
       || s.exercises.find((e) => e.id === uuid) || null,
     isHold() { return this.exercise?.kind === 'static_hold'; },
     live: (s) => s.running,
+    /** Целевая частота отправки кадров: 0 — «как можно чаще» (быстрые упражнения). */
+    inferFps() {
+      const spec = this.exercise?.infer_fps;
+      return typeof spec === 'number' ? spec : FPS_DEFAULT;
+    },
+    /** Фактическая частота за последнюю секунду — видно, догоняем ли цель. */
+    fpsNow: (s) => {
+      const now = performance.now();
+      return (s.sentAt || []).filter((t) => now - t < 1000).length;
+    },
     // плитки поз: имя, закрашена ли, прогресс, текущая ли
     poses() {
       const seq = this.sequence || {};
@@ -213,6 +226,12 @@ export const useExerciseStore = defineStore('exercise', {
       this._loop();
     },
 
+    /** Какую частоту держим сейчас: в экономном режиме — 1 к/с. */
+    currentFps() {
+      if (this.missStreak >= IDLE_AFTER_MISSES) return FPS_IDLE;
+      return this.inferFps;
+    },
+
     pause() {
       this.paused = true;
     },
@@ -272,6 +291,8 @@ export const useExerciseStore = defineStore('exercise', {
           view_override: ui.viewOverride,
         });
         this.frames += 1;
+        this.sentAt.push(performance.now());
+        if (this.sentAt.length > 60) this.sentAt.splice(0, this.sentAt.length - 60);
         this._apply(data);
       } catch (err) {
         this.error = `ошибка обработки: ${err.message}`;
@@ -280,10 +301,11 @@ export const useExerciseStore = defineStore('exercise', {
         return;
       }
       if (!this.running) return;
-      // экономим: пока человека нет — один кадр в секунду вместо пятнадцати
-      const fps = this.missStreak >= IDLE_AFTER_MISSES ? FPS_IDLE : FPS_ACTIVE;
+      // экономим: пока человека нет — один кадр в секунду
+      const fps = this.currentFps();
       const elapsed = performance.now() - started;
-      this._timer = setTimeout(() => this._loop(), Math.max(0, 1000 / fps - elapsed));
+      // fps = 0 — без паузы: следующий кадр сразу после ответа сервера
+      this._timer = setTimeout(() => this._loop(), fps > 0 ? Math.max(0, 1000 / fps - elapsed) : 0);
     },
 
     _apply(data) {

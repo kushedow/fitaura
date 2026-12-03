@@ -111,7 +111,9 @@ let stageHintUntil = 0;    // до какого момента держим го
 let poseHintText = '';     // инструкция текущей позы
 
 // частота отправки кадров: обычная и экономная (когда тело не распознано)
-const FPS_ACTIVE = 15;
+// Частота отправки кадров приходит из упражнения (infer_fps): у асан 5 к/с,
+// у берпи и прыжков 0 — «как можно чаще», темп задаёт инференс и сеть.
+const FPS_ACTIVE = 12;      // если в спеке частоты нет
 const FPS_IDLE = 1;
 const IDLE_AFTER_MISSES = 3;
 
@@ -468,6 +470,14 @@ function captureFrame() {
   return captureCanvas.toDataURL('image/jpeg', 0.7);
 }
 
+/** Сколько кадров в секунду отправлять сейчас: из спеки упражнения, 0 — максимум. */
+function targetFps() {
+  if (state.missStreak >= IDLE_AFTER_MISSES) return FPS_IDLE;
+  const ex = state.exercises.find((e) => e.id === state.exerciseId);
+  const spec = ex && typeof ex.infer_fps === 'number' ? ex.infer_fps : FPS_ACTIVE;
+  return spec;
+}
+
 async function loop() {
   if (!state.running) return;
   const started = performance.now();
@@ -500,10 +510,11 @@ async function loop() {
   }
   if (keepGoing) {
     // Экономим, когда человека не видно: после нескольких промахов подряд шлём
-    // 1 кадр в секунду вместо 15. Как только скелет вернулся — сразу обычная частота.
-    const fps = state.missStreak >= IDLE_AFTER_MISSES ? FPS_IDLE : FPS_ACTIVE;
+    // 1 кадр в секунду. Как только скелет вернулся — сразу частота из упражнения.
+    const fps = targetFps();
     const elapsed = performance.now() - started;
-    setTimeout(loop, Math.max(0, 1000 / fps - elapsed));
+    // fps = 0 — без паузы: следующий кадр сразу после ответа сервера
+    setTimeout(loop, fps > 0 ? Math.max(0, 1000 / fps - elapsed) : 0);
   }
 }
 
@@ -851,7 +862,9 @@ function render(data) {
   const now = performance.now();
   const recent = state.sentTimes.filter((t) => now - t < 1000).length;
   const idle = state.missStreak >= IDLE_AFTER_MISSES;
-  setCell('c-frames', `${state.frames} / ${recent} fps${idle ? ' · экономный режим' : ''}`,
+  const target = targetFps();
+  const targetText = target > 0 ? `цель ${target}` : 'цель максимум';
+  setCell('c-frames', `${state.frames} / ${recent} fps · ${targetText}${idle ? ' · экономный режим' : ''}`,
     idle ? 'warn' : '');
   const total = st.sequence ? st.sequence.total : 0;
   const phaseText = typeof st.phase === 'string' && st.phase.startsWith('pose:')

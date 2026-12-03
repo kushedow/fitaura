@@ -35,6 +35,7 @@ export default defineComponent({
         { label: 'сервер', value: exercise.health?.ready ? 'готов' : 'нет', cls: exercise.health?.ready ? 'text-emerald-400' : 'text-red-400' },
         { label: 'модель', value: exercise.health ? `${(exercise.health.model.bytes / 1048576).toFixed(1)} МБ` : '—', cls: 'text-slate-300' },
         { label: 'кадров', value: `${exercise.frames} · ${exercise.mode || '—'}`, cls: 'text-slate-300' },
+        { label: 'частота кадров', value: fpsLabel(), cls: fpsClass() },
         { label: 'инференс', value: exercise.inferMs ? `${Math.round(exercise.inferMs)} мс` : '—', cls: 'text-slate-300' },
         { label: 'скелет', value: exercise.detected ? 'найден' : 'нет', cls: exercise.detected ? 'text-emerald-400' : 'text-red-400' },
         { label: 'голова', value: fmt(m.vis_head), cls: okClass(m.vis_head) },
@@ -48,6 +49,18 @@ export default defineComponent({
 
     function fmt(v) {
       return typeof v === 'number' ? v.toFixed(2) : '—';
+    }
+
+    /** Частота отправки: фактическая за секунду и цель из упражнения. */
+    function fpsLabel() {
+      if (!exercise.running) return '—';
+      const target = exercise.inferFps;
+      return `${exercise.fpsNow} к/с · цель ${target > 0 ? target : 'максимум'}`;
+    }
+    function fpsClass() {
+      const target = exercise.inferFps;
+      if (!exercise.running || !target) return 'text-slate-300';
+      return exercise.fpsNow >= target - 1 ? 'text-emerald-400' : 'text-amber-400';
     }
 
     /** Ориентация ладони/носка: +1 — вверх, −1 — вниз. */

@@ -68,6 +68,11 @@ L_TOE, R_TOE = 31, 32       # носок стопы
 KEY_POINTS = (L_SHO, R_SHO, L_HIP, R_HIP, L_KNE, R_KNE, L_ANK, R_ANK)
 HEAD_POINTS = (NOSE, 1, 2, 3, 4, 5, 6, 7, 8)   # нос, глаза, уши
 MIN_VIS = 0.5
+# Частота отправки кадров клиентом (поле infer_fps в упражнении). 0 — «как можно
+# чаще»: следующий кадр уходит сразу после ответа, темп задаёт инференс и сеть.
+# Для асан 5 к/с достаточно (удержание), для берпи и прыжков нужен максимум.
+DEFAULT_INFER_FPS = 12
+MAX_INFER_FPS = 30
 # Кисти и стопы — мелкие точки: при плохой видимости их направление — шум,
 # поэтому по ним молчим, а не подсказываем «наугад».
 HAND_MIN_VIS = 0.45
@@ -946,6 +951,7 @@ class Session:
         self.smoother = MetricSmoother()
         self.training_id = None      # uuid тренировки: одна сессия = одна тренировка
         self.exercise_uuid = None    # uuid текущего упражнения (для журнала кадров)
+        self.last_db_ms = None       # когда последний раз писали кадр в SQLite
 
 
 SESSIONS: dict[str, Session] = {}
@@ -1115,7 +1121,13 @@ DB: "shots_db.Storage | None" = None
 
 
 def load_exercises():
+    """Спецификации упражнений. Частоту отправки кадров приводим к разумной."""
     data = json.loads(EXERCISES_PATH.read_text(encoding="utf-8"))
+    for spec in data["exercises"]:
+        fps = spec.get("infer_fps", DEFAULT_INFER_FPS)
+        if not isinstance(fps, (int, float)) or fps < 0:
+            fps = DEFAULT_INFER_FPS
+        spec["infer_fps"] = min(MAX_INFER_FPS, int(fps))
     return {e["id"]: e for e in data["exercises"]}
 
 
@@ -1141,6 +1153,18 @@ def shot_dots(metrics, lms):
 
 
 # --- HTTP ------------------------------------------------------------------
+DB_MAX_FPS = 10
+
+
+def _db_should_write(session, t_ms):
+    """Пора ли писать кадр в журнал SQLite (прореживание до DB_MAX_FPS)."""
+    step_ms = 1000.0 / DB_MAX_FPS
+    if session.last_db_ms is None or (t_ms - session.last_db_ms) >= step_ms:
+        session.last_db_ms = t_ms
+        return True
+    return False
+
+
 class Handler(SimpleHTTPRequestHandler):
     server_version = "fitaura-demo/0.1"
 
@@ -1349,8 +1373,10 @@ class Handler(SimpleHTTPRequestHandler):
             required = required_parts(spec)
             parts, recognized = recognition_state(metrics, required)
 
-            # журнал кадров: одна строка на кадр (см. storage.py)
-            if DB is not None:
+            # журнал кадров: пишем не чаще DB_MAX_FPS. На быстрых упражнениях клиент
+            # шлёт 30+ кадров в секунду, и «строка на кадр» раздувает базу втрое —
+            # для калибровки порогов 10 к/с достаточно.
+            if DB is not None and _db_should_write(session, t):
                 DB.add_shot(
                     exercise_id=session.exercise_uuid,
                     training_id=session.training_id,
