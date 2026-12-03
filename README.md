@@ -17,6 +17,8 @@ cd app && .venv/bin/python server.py     # → http://127.0.0.1:8765
 
 ## Документы
 
+- [`todo.md`](./todo.md) — баги и известные ограничения: заводим записи сюда.
+
 - [`fitaura-concept.md`](./fitaura-concept.md) — концепция продукта и архитектура.
 - [`fitaura-skeleton-format.md`](./fitaura-skeleton-format.md) — контракт данных:
   нормализация, формат записи сессии (`fitaura.skeleton/v1`), частота, метрики.
