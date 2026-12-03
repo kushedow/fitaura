@@ -15,6 +15,13 @@ const FPS_DEFAULT = 12;     // если в спеке частоты нет
 const FPS_IDLE = 1;
 const IDLE_AFTER_MISSES = 3;
 const HOLD_LAST_MS = 600;
+const RECORD_INTERVAL_MS = 100;   // пишем скелет ~10 раз в секунду
+const MAX_REP_FRAMES = 40;        // кадров на один повтор
+const MAX_REP_REPLAYS = 40;       // сколько повторов храним для одного упражнения
+
+// Служебные переменные записи: не в state, иначе каждое присваивание дёргало бы реактивность
+let recordAt = 0;                 // когда записали предыдущий кадр
+let recordAspect = 4 / 3;         // пропорции кадра, в которых писали скелет
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `s_${Date.now().toString(36)}`);
 
@@ -38,6 +45,10 @@ export const useExerciseStore = defineStore('exercise', {
     t0: 0,
     frames: 0,
     sentAt: [],             // когда ушли кадры: по ним считается фактическая частота
+    // записи повторов для окна replay: { [exerciseId]: { aspect, reps: [frames…] } }
+    // В localStorage не сохраняем — это память сессии, чтобы не раздувать хранилище.
+    replays: {},
+    replayBuffer: [],       // кадры текущего, ещё не засчитанного повтора
     lastFrameAt: 0,         // когда обработали предыдущий кадр — для времени выполнения
     inferMs: 0,
     mode: '',
@@ -197,6 +208,7 @@ export const useExerciseStore = defineStore('exercise', {
       this.exerciseId = id;
       const ex = this.exercises.find((e) => e.id === id);
       if (ex) useTrainingStore().selectExercise(ex);
+      this.replayBuffer = [];
       this.resetCounter();
     },
 
@@ -267,6 +279,45 @@ export const useExerciseStore = defineStore('exercise', {
       const step = this.holdToneStep;
       if (step == null) stopHoldTone();
       else holdTone(step);
+    },
+
+    /**
+     * Запомнить кадр скелета для будущего replay.
+     *
+     * Пишем не чаще 10 раз в секунду и не больше 40 кадров на повтор: этого хватает,
+     * чтобы движение читалось, а память остаётся в разумных пределах (точки
+     * округлены до тысячных, только x и y).
+     */
+    _recordFrame(landmarks, frame) {
+      if (!landmarks || landmarks.length < 33 || !this.exerciseId) return;
+      const now = performance.now();
+      if (now - recordAt < RECORD_INTERVAL_MS) return;
+      recordAt = now;
+      const points = new Array(66);
+      for (let i = 0; i < 33; i += 1) {
+        points[i * 2] = Math.round(landmarks[i][0] * 1000) / 1000;
+        points[i * 2 + 1] = Math.round(landmarks[i][1] * 1000) / 1000;
+      }
+      this.replayBuffer.push(points);
+      if (this.replayBuffer.length > MAX_REP_FRAMES) this.replayBuffer.shift();
+      if (frame && frame.w && frame.h) recordAspect = frame.w / frame.h;
+    },
+
+    /** Повтор засчитан: складываем накопленные кадры в запись упражнения. */
+    saveReplay() {
+      if (!this.exerciseId || this.replayBuffer.length < 2) {
+        this.replayBuffer = [];
+        return;
+      }
+      const id = this.exerciseId;
+      const record = this.replays[id] || { aspect: recordAspect, reps: [] };
+      record.reps.push(this.replayBuffer);
+      record.aspect = recordAspect || record.aspect;
+      if (record.reps.length > MAX_REP_REPLAYS) {
+        record.reps.splice(0, record.reps.length - MAX_REP_REPLAYS);
+      }
+      this.replays = { ...this.replays, [id]: record };
+      this.replayBuffer = [];
     },
 
     pause() {
@@ -365,6 +416,7 @@ export const useExerciseStore = defineStore('exercise', {
       if (data.landmarks) {
         this.landmarks = data.landmarks;
         this.lastSeenAt = performance.now();
+        this._recordFrame(data.landmarks, data.frame);
       }
 
       const st = data.state || {};
@@ -393,7 +445,7 @@ export const useExerciseStore = defineStore('exercise', {
             soundRep();
             sayNumber(ev.n);
           }
-          training.recordRep(ev.n);
+          if (training.recordRep(ev.n)) this.saveReplay();
           training.log(`повтор №${ev.n}`, 'rep');
         } else if (ev.type === 'pose') {
           if (this.recognized) soundPose(ev.index);

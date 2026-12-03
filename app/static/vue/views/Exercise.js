@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router';
 import CameraStage from '../components/Stage.js';
 import PoseSteps from '../components/Poses.js';
 import SidePanel from '../components/Panel.js';
+import ReplayPanel from '../components/Replay.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
@@ -14,7 +15,7 @@ import { isItemComplete, itemTarget } from '../trainings/index.js';
 
 export default defineComponent({
   name: 'ExerciseView',
-  components: { CameraStage, PoseSteps, SidePanel },
+  components: { CameraStage, PoseSteps, SidePanel, ReplayPanel },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -158,7 +159,7 @@ export default defineComponent({
     });
 
     return {
-      exercise, training, run, isRest, restLeft, nextLabel, next, leaveToTraining,
+      exercise, training, ui, run, isRest, restLeft, nextLabel, next, leaveToTraining,
     };
   },
   template: `
@@ -192,8 +193,13 @@ export default defineComponent({
           <div class="text-[12px] text-slate-400">дальше: {{ nextLabel }}</div>
         </div>
 
-        <camera-stage />
-        <pose-steps />
+        <!-- повтор выбранного упражнения показываем вместо камеры.
+             Камера при этом остаётся смонтированной (v-show), иначе Stage при
+             размонтировании останавливает поток и после закрытия повтора его
+             пришлось бы включать заново. -->
+        <replay-panel v-if="ui.replay" />
+        <div v-show="!ui.replay"><camera-stage /></div>
+        <pose-steps v-if="!ui.replay" />
       </section>
 
       <aside class="rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">

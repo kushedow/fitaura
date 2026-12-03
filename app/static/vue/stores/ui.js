@@ -6,12 +6,21 @@ import { defineStore } from 'pinia';
 
 export const useUiStore = defineStore('ui', {
   state: () => ({
+    replay: null,            // {exerciseId, index} — какой повтор сейчас смотрим
     toasts: [],              // {id, text, kind}
     hintText: '',            // что сейчас написано поверх видео
     hintUntil: 0,
   }),
 
   actions: {
+    /** Открыть / закрыть окно повтора (вместо камеры). */
+    openReplay(exerciseId, index) {
+      this.replay = { exerciseId, index };
+    },
+    closeReplay() {
+      this.replay = null;
+    },
+
     /** Короткое сообщение справа сверху. */
     toast(text, kind = 'info', ms = 2600) {
       const id = Math.random().toString(36).slice(2);

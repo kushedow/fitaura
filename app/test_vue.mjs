@@ -130,7 +130,46 @@ check('удержания — секундами с родительным па�
 check('состав не пустой у всех тренировок',
       training.trainings.every((t) => compositionLabel(t, (uuid) => byUuid.get(uuid)).length > 0));
 
-// 12. силуэт эталона: только когда видно голову, колени и руки
+// 12. запись повтора для окна replay
+training.leaveRun();
+exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);
+const lms = Array.from({ length: 33 }, (_, i) => [i / 33, i / 66, 0, 0.9]);
+
+// подменяем часы, чтобы пройти интервал записи (100 мс)
+const clockBackup = performance.now;
+let clock = 0;
+performance.now = () => { clock += 120; return clock; };
+
+exercise._recordFrame(lms, { w: 640, h: 480 });
+exercise._recordFrame(lms, { w: 640, h: 480 });
+exercise._recordFrame(lms, { w: 640, h: 480 });
+performance.now = clockBackup;
+
+check('кадры пишутся с прореживанием', exercise.replayBuffer.length === 3,
+      `кадров ${exercise.replayBuffer.length}`);
+check('кадр — 33 точки, только x и y', exercise.replayBuffer[0].length === 66,
+      `чисел в кадре ${exercise.replayBuffer[0].length}`);
+
+exercise.saveReplay();
+const lungeReps = exercise.replays.lunge;
+check('повтор сохранён в записи упражнения',
+      Boolean(lungeReps && lungeReps.reps[0] && lungeReps.reps[0].length === 3),
+      `записей ${lungeReps ? lungeReps.reps.length : 0}`);
+check('пропорции кадра запомнены', Math.abs(lungeReps.aspect - 4 / 3) < 0.01, `${lungeReps.aspect}`);
+check('после сохранения буфер пуст', exercise.replayBuffer.length === 0);
+
+// один-два кадра — не повтор: запись не создаётся
+exercise._recordFrame(lms, { w: 640, h: 480 });
+exercise.saveReplay();
+check('обрезанная запись не попадает в список', exercise.replays.lunge.reps.length === 1,
+      `записей ${exercise.replays.lunge.reps.length}`);
+
+// смена упражнения чистит недописанный буфер
+exercise._recordFrame(lms, { w: 640, h: 480 });
+exercise.selectByUuid(catalog.find((e) => e.id === 'plank').uuid, true);
+check('смена упражнения чистит буфер', exercise.replayBuffer.length === 0);
+
+// 13. силуэт эталона: только когда видно голову, колени и руки
 exercise.running = true;
 exercise.parts = { head: true, knees: true, arms: true, arm: true };
 check('голова, колени и руки видны — силуэт показываем', exercise.silhouetteVisible === true);
@@ -154,7 +193,7 @@ check('камера выключена — силуэт скрыт', exercise.si
 exercise.running = true;
 exercise.parts = {};
 
-// 13. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
+// 14. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));
 check('тон позы растёт: 2 выше 1, 3 выше 2 и так далее',
       freqs.every((f, i) => i === 0 || f > freqs[i - 1]),
@@ -194,7 +233,7 @@ exercise.phase = 'done';
 exercise.sequence = { step: 0, progress: [1, 1, 1], total: 3, caught: [true, true, true], status: 'done' };
 check('асана принята — тишина', exercise.holdToneStep === null, `holdToneStep=${exercise.holdToneStep}`);
 
-// 14. трекинг: время выполнения и доля точности по упражнениям
+// 15. трекинг: время выполнения и доля точности по упражнениям
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 500);
@@ -235,7 +274,7 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 15. качество каждого повтора считается отдельно (полоска по повторам)
+// 16. качество каждого повтора считается отдельно (полоска по повторам)
 training.leaveRun();
 exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
 training.track(90, 100);
@@ -264,7 +303,7 @@ check('оценки прошлого упражнения сохранились
       JSON.stringify(squatAgain.repScores) === JSON.stringify([90, 60, null]),
       JSON.stringify(squatAgain.repScores));
 
-// 16. каждый файл тренировки проходится по шагам целиком
+// 17. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;

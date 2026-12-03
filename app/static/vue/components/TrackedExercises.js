@@ -8,6 +8,7 @@ import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import { timeLabel, useTrainingStore } from '../stores/training.js';
 import { useExerciseStore } from '../stores/exercise.js';
+import { useUiStore } from '../stores/ui.js';
 
 /** Цвет доли точности: 80+ — уверенно, 50+ — терпимо, ниже — надо поправить. */
 function accuracyClass(value) {
@@ -34,6 +35,7 @@ export default defineComponent({
     const router = useRouter();
     const training = useTrainingStore();
     const exercise = useExerciseStore();
+    const ui = useUiStore();
 
     /** План текущей тренировки (в свободном режиме — пустой). */
     const plan = computed(() => training.runItems);
@@ -107,6 +109,15 @@ export default defineComponent({
       exercise.select(row.exerciseId);
     }
 
+    /** Клик по сегменту: показываем повтор упражнения вместо окна камеры. */
+    function openRep(row, index) {
+      if (index >= row.reps) return;                              // повтор ещё не сделан
+      const record = exercise.replays[row.exerciseId];
+      const frames = record && record.reps ? record.reps[index] : null;
+      if (!frames || !frames.length) return;                      // записи не сохранилось
+      ui.openReplay(row.exerciseId, index);
+    }
+
     /** Сколько сегментов в полоске: по числу повторов цели (у статики — один). */
     const segmentCount = (row) => Math.max(1, Math.min(row.targetReps || row.reps || 1, 40));
 
@@ -124,7 +135,7 @@ export default defineComponent({
     );
 
     return {
-      rows, all, total, restCount, startedCount, plan, open,
+      rows, all, total, restCount, startedCount, plan, open, openRep,
       accuracyClass, barClass, segmentCount, segmentClass, countLabel,
     };
   },
@@ -142,15 +153,17 @@ export default defineComponent({
     </p>
 
     <div v-else class="grid gap-1">
-      <button v-for="(row, index) in rows" :key="row.exerciseId"
-              type="button"
-              @click="open(row)"
-              :title="row.name"
-              class="cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
-                     hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
-              :class="row.active
-                ? 'bg-emerald-500/10 border-emerald-400/60'
-                : 'bg-slate-900/60 border-transparent hover:bg-slate-900'">
+      <div v-for="(row, index) in rows" :key="row.exerciseId"
+           role="button"
+           tabindex="0"
+           @click="open(row)"
+           @keydown.enter="open(row)"
+           :title="row.name"
+           class="cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
+                  hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
+           :class="row.active
+             ? 'bg-emerald-500/10 border-emerald-400/60'
+             : 'bg-slate-900/60 border-transparent hover:bg-slate-900'">
 
         <div class="flex items-baseline gap-2">
           <span class="shrink-0 w-4 text-right text-[11px] tabular-nums font-semibold"
@@ -165,17 +178,22 @@ export default defineComponent({
         </div>
 
         <div class="flex items-center gap-2 pl-6">
-          <!-- полоска по числу повторов: каждый сегмент — свой повтор и своё качество -->
+          <!-- полоска по числу повторов: сегмент = повтор, клик открывает его повтор -->
           <div class="flex-1 flex gap-[2px] h-2">
-            <span v-for="s in segmentCount(row)" :key="s"
-                  class="flex-1 rounded-[1px] transition-colors duration-300"
-                  :class="segmentClass(row, s - 1)"></span>
+            <button v-for="s in segmentCount(row)" :key="s"
+                    type="button"
+                    @click.stop="openRep(row, s - 1)"
+                    :disabled="s - 1 >= row.reps || !exercise.replays[row.exerciseId]?.reps[s - 1]"
+                    :title="s - 1 < row.reps ? 'посмотреть повтор ' + s : 'повтор ещё не сделан'"
+                    class="flex-1 rounded-[1px] transition-colors duration-300
+                           disabled:cursor-default cursor-pointer"
+                    :class="segmentClass(row, s - 1)"></button>
           </div>
           <span class="shrink-0 text-[11px] text-slate-400 tabular-nums font-semibold">
             {{ countLabel(row) }}
           </span>
         </div>
-      </button>
+      </div>
 
       <div v-if="restCount" class="text-[11px] text-slate-500 pl-2">и ещё {{ restCount }}…</div>
 
