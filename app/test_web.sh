@@ -139,27 +139,19 @@ check "/vue/trainings/morning" "Порядок" "Приседания" "пере
 check "/vue/exercise" "камера выключена" "Упражнения"
 # экран упражнения внутри тренировки: справа список упражнений с прогрессом
 check "/vue/exercise?training=morning&item=0" "Упражнения" "Приседания" "Планка"
-check_absent_placeholder=
-check "/" "Включить камеру" "Приседания"
 
 # удалённых настроек на экранах быть не должно.
 # «фронтально» и «звук» в проверку не берём: они законно остались как справка —
 # ракурс упражнения в списке и строка состояния звука в панели.
 check_absent "/vue/exercise" "Сброс счёта" "зеркало" "распознавание" "метрики"
 
-# в исходной разметке ванильного клиента не должно остаться самих элементов
-: > "$DOM"
-curl -sf "http://127.0.0.1:$PORT/" > "$DOM" || true
-gone_found=0
-for gone in 'id="resetBtn"' 'id="viewSeg"' 'data-view=' 'id="mirror"' 'id="sound"'; do
-  if grep -qF -- "$gone" "$DOM"; then
-    echo "  ФЕЙЛ  / — в разметке остался $gone"
-    gone_found=1
-  fi
-done
-if [ "$gone_found" -eq 0 ]; then
-  echo "  ok    / (настроек нет в разметке)"
+# клиент один: корень уводит в Vue, «ванильного» больше нет
+root_code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/")
+root_to=$(curl -s -o /dev/null -w "%{redirect_url}" "http://127.0.0.1:$PORT/")
+if [ "$root_code" = "301" ] && [ "${root_to%/}" = "http://127.0.0.1:$PORT/vue" ]; then
+  echo "  ok    / → /vue/"
 else
+  echo "  ФЕЙЛ  / — ожидался редирект на /vue/, получено: $root_code $root_to"
   FAILS=$((FAILS + 1))
 fi
 

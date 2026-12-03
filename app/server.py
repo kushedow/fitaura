@@ -1232,6 +1232,13 @@ class Handler(SimpleHTTPRequestHandler):
             training = q.get("training_id", [None])[0]
             rows = DB.recent(limit, training) if DB is not None else []
             return self._json({"count": len(rows), "shots": rows})
+        if self.path.split("?", 1)[0].rstrip("/") == "":
+            # клиент один — Vue; старый «ванильный» удалён
+            self.send_response(301)
+            self.send_header("Location", "/vue/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
         if self._vue_index():
             return
         return super().do_GET()
