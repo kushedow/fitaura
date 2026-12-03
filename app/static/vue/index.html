@@ -35,9 +35,11 @@
 <style>
   :root { color-scheme: dark; }
   html, body { margin: 0; background: #0b0f14; }
-  /* камера и оверлей лежат в одном контейнере, поэтому зеркалятся вместе */
-  .media-frame video, .media-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .media-frame.mirrored { transform: scaleX(-1); }
+  /* Камера и оверлей лежат в одном контейнере, поэтому отражаются вместе.
+     Класс `mirrored` ставится в Stage.js на этот контейнер — селектор обязан
+     совпадать с ним один в один, иначе отражение молча не работает (так и было:
+     в разметке класс был, а правило висело на другом селекторе). */
+  .mirrored { transform: scaleX(-1); }
 </style>
 </head>
 <body class="min-h-screen antialiased text-slate-100">

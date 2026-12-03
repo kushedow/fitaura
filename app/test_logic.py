@@ -1084,6 +1084,40 @@ def test_hidden_without_skeleton():
     return fails
 
 
+def test_mirror():
+    """Видео зеркалится: класс в разметке и селектор в CSS должны совпадать.
+
+    Баг был именно в рассинхроне: в Stage.js на контейнере стоял класс `mirrored`,
+    а правило висело на `.media-frame.mirrored` — зеркало молча не работало.
+    """
+    import re as _re
+    fails = []
+    html = (server.STATIC_DIR / "vue" / "index.html").read_text("utf-8")
+    stage = (server.STATIC_DIR / "vue" / "components" / "Stage.js").read_text("utf-8")
+
+    # 1. правило зеркала есть и относится к тому же классу, что в разметке
+    if not _re.search(r"\.mirrored\s*\{[^}]*scaleX\(-1\)", html):
+        fails.append("в index.html нет правила .mirrored { transform: scaleX(-1) }")
+    # именно селектор (строка начинается с точки), а не упоминание в комментарии
+    if _re.search(r"^\s*\.media-frame[\s,{]", html, _re.M):
+        fails.append("остался селектор .media-frame — с ним класс из разметки не совпадёт")
+
+    # 2. контейнер в Stage.js зеркалится и держит видео вместе с оверлеем
+    block = _re.search(r'<div class="([^"]*mirrored[^"]*)">(.*?)</div>', stage, _re.S)
+    if not block:
+        fails.append("в Stage.js нет контейнера с классом mirrored")
+    else:
+        if "<video" not in block.group(2):
+            fails.append("зеркалится контейнер без <video>")
+        if "<canvas" not in block.group(2):
+            fails.append("зеркалится контейнер без <canvas> — оверлей разъедется с видео")
+
+    # 3. зеркало не должно зависеть от настройки: галочки больше нет
+    if "ui.mirror" in stage:
+        fails.append("зеркало снова управляется настройкой")
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1393,6 +1427,7 @@ def main():
         ("силуэт эталонной позы", test_target_silhouette),
         ("экраны собраны из компонентов", test_components_split),
         ("без скелета нет точности и подсказок", test_hidden_without_skeleton),
+        ("зеркало видео", test_mirror),
     ]
     total_fails = []
     for name, fn in tests:
