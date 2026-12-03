@@ -31,7 +31,7 @@ export default defineComponent({
     <!-- уведомления -->
     <div class="fixed top-4 right-4 grid gap-2 z-50">
       <div v-for="toast in ui.toasts" :key="toast.id"
-           class="px-3.5 py-2 rounded-xl bg-slate-950/90 border backdrop-blur text-[13px] font-medium"
+           class="px-3.5 py-2 rounded-xl bg-slate-950/90 border backdrop-blur text-[13px] font-medium cursor-pointer "
            :class="toastClass(toast.kind)"
            @click="ui.dismiss(toast.id)">
         {{ toast.text }}

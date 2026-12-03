@@ -44,7 +44,7 @@ export default defineComponent({
       </div>
       <button @click="openFree"
               class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm
-                     font-semibold text-slate-200 hover:border-emerald-500/60 hover:text-emerald-200 transition">
+                     font-semibold text-slate-200 hover:border-emerald-500/60 hover:text-emerald-200 transition cursor-pointer ">
         Свободный режим
       </button>
     </header>

@@ -17,7 +17,7 @@ export default defineComponent({
       <span class="text-slate-400 text-sm pb-1">секунд</span>
       <button @click="$emit('skip')"
               class="ml-auto px-3 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/50
-                     text-sky-100 text-[13px] font-semibold hover:bg-sky-500/30 transition">
+                     text-sky-100 text-[13px] font-semibold hover:bg-sky-500/30 transition cursor-pointer ">
         пропустить
       </button>
     </div>

@@ -106,7 +106,7 @@ export default defineComponent({
         {{ exercise.error || 'камера выключена — включите, чтобы начать' }}
       </span>
       <button class="px-7 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950
-                     font-bold text-base shadow-lg shadow-emerald-500/25 transition"
+                     font-bold text-base shadow-lg shadow-emerald-500/25 transition cursor-pointer "
               @click="exercise.startCamera()">
         Включить камеру
       </button>
@@ -117,7 +117,7 @@ export default defineComponent({
     <button v-if="exercise.running"
             class="absolute top-6 right-6 flex items-center gap-2 px-4 py-2 rounded-full
                    border border-red-400/60 bg-slate-950/80 text-red-200 text-sm font-semibold
-                   backdrop-blur hover:bg-red-950/80 transition"
+                   backdrop-blur hover:bg-red-950/80 transition cursor-pointer "
             @click="exercise.stopCamera()">
       <i class="w-2.5 h-2.5 rounded-sm bg-red-500"></i>Стоп
     </button>

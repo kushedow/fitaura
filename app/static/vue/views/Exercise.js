@@ -169,7 +169,7 @@ export default defineComponent({
     <header class="max-w-[1400px] mx-auto px-4 pt-4 flex items-center gap-3">
       <button @click="leaveToTraining"
               class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700
-                     text-[13px] text-slate-300 hover:border-slate-600 hover:text-slate-100 transition">
+                     text-[13px] text-slate-300 hover:border-slate-600 hover:text-slate-100 transition cursor-pointer ">
         ← Назад
       </button>
       <h1 class="text-base font-bold truncate">{{ exercise.exercise?.name || '—' }}</h1>

@@ -326,7 +326,7 @@ export default defineComponent({
         </div>
         <button @click="close"
                 class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600
-                       text-slate-200 text-[13px] font-semibold hover:border-slate-400 transition">
+                       text-slate-200 text-[13px] font-semibold hover:border-slate-400 transition cursor-pointer ">
           Закрыть
         </button>
       </div>

@@ -41,7 +41,7 @@ export default defineComponent({
     <button @click="resetTraining"
             class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-red-400/40
                    text-red-200 text-[13px] font-semibold hover:bg-red-950/60
-                   hover:border-red-400/70 transition">
+                   hover:border-red-400/70 transition cursor-pointer ">
       Сбросить тренировку
     </button>
   </div>`,

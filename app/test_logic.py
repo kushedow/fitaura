@@ -1154,6 +1154,41 @@ def test_template_bindings():
     return fails
 
 
+def test_clickable_cursor():
+    """Каждый кликабельный элемент показывает курсор-указатель.
+
+    В Tailwind 4 preflight ставит `button { cursor: default }` — то есть нативная
+    кнопка курсор не меняет, и `cursor-pointer` нужен явно (проверено в браузере:
+    button → default, div[role=button] → auto, только класс даёт pointer).
+    """
+    import re as _re
+    fails = []
+    tag_re = _re.compile(r'<([a-zA-Z][\w-]*)((?:[^<>"\']|"[^"]*"|\'[^\']*\')*?)/?>', _re.S)
+    files = sorted((server.STATIC_DIR / "vue" / "components").glob("*.js")) + \
+        sorted((server.STATIC_DIR / "vue" / "views").glob("*.js")) + \
+        [server.STATIC_DIR / "vue" / "App.js"]
+
+    total = 0
+    for path in files:
+        src = path.read_text("utf-8")
+        m = _re.search(r"template:\s*`(.*?)`,\s*\n\}\)", src, _re.S)
+        if not m:
+            continue
+        for tag_match in tag_re.finditer(m.group(1)):
+            tag, attrs = tag_match.group(1), tag_match.group(2)
+            if "@click" not in attrs and "v-on:click" not in attrs:
+                continue
+            total += 1
+            cls = _re.search(r'class="([^"]*)"', attrs)
+            has_class = bool(cls and "cursor-pointer" in cls.group(1))
+            if not has_class and tag.lower() != "a":
+                fails.append(f"{path.name}: <{tag}> с @click без cursor-pointer")
+
+    if total == 0:
+        fails.append("не нашёл ни одного кликабельного элемента — проверка сломалась")
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1465,6 +1500,7 @@ def main():
         ("без скелета нет точности и подсказок", test_hidden_without_skeleton),
         ("зеркало видео", test_mirror),
         ("привязки шаблонов", test_template_bindings),
+        ("курсор у кликабельных", test_clickable_cursor),
     ]
     total_fails = []
     for name, fn in tests:

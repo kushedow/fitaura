@@ -70,7 +70,7 @@ export default defineComponent({
   template: `
   <div class="max-w-[900px] mx-auto px-4 py-6 grid gap-5">
 
-    <button @click="back" class="justify-self-start text-[13px] text-slate-400 hover:text-slate-200 transition">
+    <button @click="back" class="justify-self-start text-[13px] text-slate-400 hover:text-slate-200 transition cursor-pointer ">
       ← все тренировки
     </button>
 
@@ -93,7 +93,7 @@ export default defineComponent({
         <div class="flex flex-wrap items-center gap-2 pt-1">
           <button @click="start"
                   class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950
-                         text-sm font-bold transition">Начать тренировку</button>
+                         text-sm font-bold transition cursor-pointer ">Начать тренировку</button>
           <span v-if="live" class="text-[12px] text-emerald-300">
             идёт · шаг {{ (run.index ?? 0) + 1 }} из {{ rows.length }}
           </span>
@@ -118,7 +118,7 @@ export default defineComponent({
 
           <!-- упражнение -->
           <button v-else @click="openItem(row.index)"
-                  class="text-left flex items-center gap-3 px-3 py-3 rounded-xl border bg-slate-900/50 transition"
+                  class="text-left flex items-center gap-3 px-3 py-3 rounded-xl border bg-slate-900/50 transition cursor-pointer "
                   :class="row.missing ? 'border-red-400/50'
                           : row.current ? 'border-emerald-400/60'
                           : 'border-slate-700/70 hover:border-slate-500'">
