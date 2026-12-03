@@ -159,10 +159,11 @@ export default defineComponent({
         return;
       }
 
-      // свободный режим
+      // свободный режим: упражнение — из адреса, из повтора или первое в каталоге
       stopRest();
       if (training.run) training.leaveRun();
       if (query.exercise) exercise.selectByUuid(String(query.exercise));
+      else if (query.replay) exercise.selectByUuid(String(query.replay));
       else if (!exercise.exerciseId && exercise.exercises.length) exercise.select(exercise.exercises[0].id);
     }
 
@@ -172,9 +173,15 @@ export default defineComponent({
     watch(() => route.fullPath, () => {
       const q = route.query;
       const key = [q.training || '', q.item || '', q.exercise || ''].join('|');
-      if (key === appliedKey) return;
+      const samePlace = key === appliedKey;
       appliedKey = key;
-      applyRoute(q);
+      if (!samePlace) {
+        applyRoute(q);
+        return;
+      }
+      // сменился только повтор: пункт тренировки не трогаем, но в свободном режиме
+      // подтягиваем упражнение того повтора, который открыли
+      if (!q.training && q.replay) exercise.selectByUuid(String(q.replay));
     }, { immediate: true });
     onBeforeUnmount(() => {
       stopRest();
