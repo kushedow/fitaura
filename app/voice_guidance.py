@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """Голосовые подсказки: из расхождения скелета с эталоном — короткая команда.
 
-Алгоритм:
+Алгоритм — от самого точного источника к самому общему:
 
-1. **какие точки расходятся** — берём смещения точек пользователя относительно
-   эталонной позы (`dist` в долях торса) и отбрасываем те, что в пределах шума;
+0. **какое условие позы не выполняется** — сервер передаёт `failed`: проваленные
+   пороги из `exercises.json` (`palm_up_min`, `hand_span_max`, `foot_reach_max`…).
+   Это откалиброванные числа, поэтому фразы из `CONDITION_HINTS` точнее всего:
+   «Разверните ладони пальцами вверх», «Сведите ладони вместе», «Прижмите стопу
+   ближе к бедру», «Опустите носок поднятой стопы». Положение ладоней и стоп
+   описывается именно здесь: по 33 точкам MediaPipe видно направление кисти
+   (запястье → указательный и мизинец) и стопы (голеностоп → носок), но не
+   «ладонь вверх» как таковую — это метрики `palm_*`, `toe_*`, `hand_span`;
+1. **какие точки расходятся** — смещения точек пользователя относительно
+   эталонной позы (`dist` в долях торса), отбрасываем то, что в пределах шума;
 2. **какой это паттерн** — прогоняем расхождения по таблице `PATTERNS`: каждая
    запись описывает узнаваемую ситуацию («обе кисти ниже цели», «колени ниже
    цели, стопы на месте», «стопы ближе друг к другу, чем в эталоне») и даёт
    короткую фразу;
-3. **фраза** — берём самый приоритетный паттерн (при повторных подсказках —
-   следующий по приоритету), а если ни один не подошёл, отдаём запасную фразу
-   про самую «промахнувшуюся» точку.
+3. **фраза позы** — если ни условие, ни паттерн не подошли, берём авторский
+   `hint` из `exercises.json` (он написан под конкретную позу);
+4. **запасная фраза** — про самую «промахнувшуюся» точку, если нет ничего.
+
+При повторных подсказках берётся следующий по приоритету вариант, чтобы одно и
+то же не повторялось дважды подряд.
 
 Система координат — как в нормализации fitaura: `dx > 0` значит «пользователь
 правее цели» (точку нужно левее), `dy > 0` — «выше цели» (точку нужно ниже),
@@ -21,7 +32,8 @@
 Сервер только передаёт ему список ошибок и получает готовую строку.
 
     from voice_guidance import describe
-    hint = describe(errors, rank=0)      # {"phrase": "Ноги шире", ...} или None
+    hint = describe(errors, rank=0, failed=failed, pose_hint=pose["hint"])
+    # {"phrase": "Ноги шире", "pattern": "legs_wider", ...} или None
 """
 
 from __future__ import annotations
@@ -29,9 +41,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-# Порядок точек задаётся сервером при сравнении с эталоном и повторяется здесь.
+# Порядок точек — часть контракта: по этим индексам сервер собирает скелет
+# пользователя и сравнивает его с эталоном. Имена и индексы MediaPipe лежат рядом,
+# чтобы нельзя было поменять одно и забыть другое.
 JOINTS = ["head", "l_sho", "r_sho", "l_elb", "r_elb", "l_wri", "r_wri",
           "l_hip", "r_hip", "l_kne", "r_kne", "l_ank", "r_ank"]
+
+# Индексы тех же точек в MediaPipe Pose (33 точки). Длина обязана совпадать с JOINTS.
+MP_INDEX = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
+
+assert len(MP_INDEX) == len(JOINTS), "JOINTS и MP_INDEX разъехались"
 
 # Минимальный промах, который стоит озвучивать (в долях торса).
 THRESHOLD = 0.18
@@ -236,6 +255,90 @@ PATTERNS: list[Pattern] = [
 ]
 
 
+# --- подсказки по невыполненным условиям позы -------------------------------
+# Расхождение с эталоном отвечает на вопрос «где рука», но не на вопрос «куда
+# смотрит ладонь»: намасте, ладони на полу, носок поднятой стопы — это пороги
+# в условиях позы, откалиброванные по живым людям. Поэтому у voice_guidance два
+# входа: ошибки по точкам (ниже) и проваленные условия (здесь).
+#
+# Метрики ориентации: +1 — «вверх», −1 — «вниз»; _out — наружу от тела.
+
+
+@dataclass(frozen=True)
+class ConditionHint:
+    """Фраза для невыполненного условия позы."""
+
+    metric: str          # имя метрики из exercises.json (без _min/_max)
+    op: str              # "min" — не хватает, "max" — перебор
+    code: str
+    phrase: str
+
+
+CONDITION_HINTS: list[ConditionHint] = [
+    # ---------- ладони ----------
+    ConditionHint("hand_span", "max", "palms_together", "Сведите ладони вместе"),
+    ConditionHint("hand_span", "min", "palms_apart", "Разведите ладони в стороны"),
+    ConditionHint("palm_up", "min", "palms_face_up", "Разверните ладони пальцами вверх"),
+    ConditionHint("palm_up", "max", "palms_face_down", "Разверните ладони пальцами вниз"),
+    ConditionHint("palm_l_up", "min", "palm_l_up", "Разверните левую ладонь пальцами вверх"),
+    ConditionHint("palm_l_up", "max", "palm_l_down", "Разверните левую ладонь пальцами вниз"),
+    ConditionHint("palm_r_up", "min", "palm_r_up", "Разверните правую ладонь пальцами вверх"),
+    ConditionHint("palm_r_up", "max", "palm_r_down", "Разверните правую ладонь пальцами вниз"),
+    ConditionHint("palm_l_out", "max", "palm_l_in", "Поверните левую кисть к центру"),
+    ConditionHint("palm_l_out", "min", "palm_l_out", "Разверните левую кисть в сторону"),
+    ConditionHint("palm_r_out", "max", "palm_r_in", "Поверните правую кисть к центру"),
+    ConditionHint("palm_r_out", "min", "palm_r_out", "Разверните правую кисть в сторону"),
+
+    # ---------- стопы ----------
+    ConditionHint("foot_lift", "min", "foot_lift", "Поднимите стопу выше"),
+    ConditionHint("foot_reach", "max", "foot_reach", "Прижмите стопу ближе к бедру"),
+    ConditionHint("foot_reach", "min", "foot_reach_far", "Отведите стопу от таза"),
+    ConditionHint("toe_lift_up", "max", "toe_lift_down", "Опустите носок поднятой стопы"),
+    ConditionHint("toe_lift_up", "min", "toe_lift_up", "Поднимите носок поднятой стопы"),
+    ConditionHint("toe_lift_out", "max", "toe_lift_in", "Разверните носок поднятой стопы внутрь"),
+    ConditionHint("toe_lift_out", "min", "toe_lift_out", "Разверните носок поднятой стопы наружу"),
+    ConditionHint("toe_up", "min", "toes_down", "Опустите носки"),
+    ConditionHint("toe_up", "max", "toes_up", "Поднимите носки"),
+    ConditionHint("toe_l_up", "min", "toe_l_down", "Опустите левый носок"),
+    ConditionHint("toe_l_up", "max", "toe_l_up", "Поднимите левый носок"),
+    ConditionHint("toe_r_up", "min", "toe_r_down", "Опустите правый носок"),
+    ConditionHint("toe_r_up", "max", "toe_r_up", "Поднимите правый носок"),
+    ConditionHint("toe_l_out", "max", "toe_l_in", "Поверните левый носок внутрь"),
+    ConditionHint("toe_l_out", "min", "toe_l_out", "Разверните левый носок наружу"),
+    ConditionHint("toe_r_out", "max", "toe_r_in", "Поверните правый носок внутрь"),
+    ConditionHint("toe_r_out", "min", "toe_r_out", "Разверните правый носок наружу"),
+]
+
+_BY_CONDITION = {(h.metric, h.op): h for h in CONDITION_HINTS}
+
+
+def condition_hint(failed, rank: int = 0) -> dict | None:
+    """Шаг 0: невыполненное условие позы → готовая фраза.
+
+    `failed` — список словарей из сервера: {"metric", "op", "value", "limit", "miss"}.
+    Берём самое большое расхождение, при повторных подсказках — следующее, чтобы
+    не повторять одну и ту же фразу.
+    """
+    if not failed:
+        return None
+    candidates = []
+    for item in failed:
+        h = _BY_CONDITION.get((item.get("metric"), item.get("op")))
+        if h is not None:
+            candidates.append((item, h))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda pair: -(pair[0].get("miss") or 0.0))
+    item, h = candidates[min(max(rank, 0), len(candidates) - 1)]
+    return {
+        "phrase": h.phrase,
+        "pattern": h.code,
+        "metric": item.get("metric"),
+        "value": item.get("value"),
+        "limit": item.get("limit"),
+    }
+
+
 def diverging(errors) -> list[tuple[str, float, float, float]]:
     """Шаг 1: какие точки реально расходятся с эталоном."""
     d = Deltas(errors)
@@ -272,15 +375,22 @@ def fallback_phrase(errors, rank: int = 0) -> tuple[str, str, float, float] | No
     return f"{verb} {obj} {tail}", name, dx, dy
 
 
-def describe(errors, rank: int = 0) -> dict | None:
-    """Шаги 1–3 целиком: расхождения → паттерн → готовая фраза.
+def describe(errors, rank: int = 0, failed=None, pose_hint: str | None = None) -> dict | None:
+    """Подсказка целиком, от самого точного источника к самому общему.
+
+    0. проваленное условие позы — откалиброванные пороги: ладони, стопы, колени;
+    1–3. расхождения скелета с эталоном → паттерн → фраза;
+    4. авторская фраза позы из exercises.json;
+    5. запасная фраза про самую «промахнувшуюся» точку.
 
     `rank` — номер подсказки по счёту для текущей позы: первый раз берём самый
-    приоритетный паттерн, второй — следующий по приоритету, чтобы не повторять
-    одно и то же.
+    приоритетный вариант, второй — следующий, чтобы не повторять одно и то же.
     """
+    by_condition = condition_hint(failed, rank)
+    if by_condition:
+        return by_condition
     if not errors:
-        return None
+        return {"phrase": pose_hint, "pattern": "pose_hint"} if pose_hint else None
     matched = detect(errors)
     if matched:
         pattern = matched[min(rank, len(matched) - 1)]
@@ -293,6 +403,8 @@ def describe(errors, rank: int = 0) -> dict | None:
             "dx": round(main[1], 2) if main else None,
             "dy": round(main[2], 2) if main else None,
         }
+    if pose_hint:
+        return {"phrase": pose_hint, "pattern": "pose_hint"}
     fb = fallback_phrase(errors, rank)
     if fb is None:
         return None
@@ -306,9 +418,9 @@ def describe(errors, rank: int = 0) -> dict | None:
     }
 
 
-def phrase_for(errors, rank: int = 0) -> str | None:
+def phrase_for(errors, rank: int = 0, failed=None, pose_hint: str | None = None) -> str | None:
     """Только текст подсказки — удобно для тестов и для голоса."""
-    hint = describe(errors, rank)
+    hint = describe(errors, rank, failed=failed, pose_hint=pose_hint)
     return hint["phrase"] if hint else None
 
 
@@ -325,7 +437,25 @@ if __name__ == "__main__":  # небольшая демонстрация: pytho
         ("голова не туда", [(0, 0.05, -0.60, 0.60)]),
         ("рука вниз и колено согнуто", [(5, 0.02, -0.50, 0.50), (9, 0.0, 0.40, 0.40)]),
     ]
-    print(f"паттернов: {len(PATTERNS)}")
+    print(f"паттернов по расхождению скелета: {len(PATTERNS)}")
     for title, errors in demo:
         got = describe(errors)
         print(f"  {title:24s} -> {got['phrase'] if got else '—'}  [{got['pattern'] if got else '-'}]")
+
+    # условия позы: ладони и стопы — то, чего не видно по расхождению точек
+    conditions = [
+        ("ладони смотрят вниз",
+         [{"metric": "palm_up", "op": "min", "value": -0.8, "limit": 0.3, "miss": 1.8}]),
+        ("ладони разведены",
+         [{"metric": "hand_span", "op": "max", "value": 1.1, "limit": 0.5, "miss": 1.5}]),
+        ("стопа далеко от бедра",
+         [{"metric": "foot_reach", "op": "max", "value": 0.9, "limit": 0.55, "miss": 1.2}]),
+        ("носок поднятой стопы вверх",
+         [{"metric": "toe_lift_up", "op": "max", "value": 0.8, "limit": 0.3, "miss": 0.8}]),
+        ("левая ладонь смотрит вниз",
+         [{"metric": "palm_l_up", "op": "min", "value": -0.5, "limit": 0.3, "miss": 1.3}]),
+    ]
+    print(f"\nфраз для невыполненных условий: {len(CONDITION_HINTS)}")
+    for title, failed in conditions:
+        got = describe(None, 0, failed=failed)
+        print(f"  {title:26s} -> {got['phrase'] if got else '—'}  [{got['pattern'] if got else '-'}]")

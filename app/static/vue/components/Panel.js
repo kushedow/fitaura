@@ -49,6 +49,17 @@ export default defineComponent({
     function fmt(v) {
       return typeof v === 'number' ? v.toFixed(2) : '—';
     }
+
+    /** Ориентация ладони/носка: +1 — вверх, −1 — вниз. */
+    function dirLabel(v) {
+      if (typeof v !== 'number') return '—';
+      const where = Math.abs(v) < 0.35 ? 'вбок' : v > 0 ? 'вверх' : 'вниз';
+      return `${v > 0 ? '+' : ''}${v.toFixed(2)} · ${where}`;
+    }
+    function togetherLabel(v) {
+      if (typeof v !== 'number') return '—';
+      return v <= 0.5 ? `${v.toFixed(2)} · вместе` : v.toFixed(2);
+    }
     function soundLabel() {
       if (!ui.sound) return 'выключен';
       if (!exercise.running) return 'камера выключена';
@@ -61,7 +72,7 @@ export default defineComponent({
       return 'text-emerald-400';
     }
 
-    return { exercise, training, ui, profile, tabs, rows, vis };
+    return { exercise, training, ui, profile, tabs, rows, vis, dirLabel, togetherLabel, fmt };
   },
   template: `
   <div class="grid gap-3">
@@ -99,6 +110,14 @@ export default defineComponent({
       <dd class="text-right font-semibold tabular-nums">{{ vis.wrist_span?.toFixed(2) ?? '—' }}</dd>
       <dt class="text-slate-500">размах стоп</dt>
       <dd class="text-right font-semibold tabular-nums">{{ vis.ankle_span?.toFixed(2) ?? '—' }}</dd>
+      <dt class="text-slate-500">ладони</dt>
+      <dd class="text-right font-semibold tabular-nums">{{ dirLabel(vis.palm_up) }}</dd>
+      <dt class="text-slate-500">ладони вместе</dt>
+      <dd class="text-right font-semibold tabular-nums">{{ togetherLabel(vis.hand_span) }}</dd>
+      <dt class="text-slate-500">носок поднятой стопы</dt>
+      <dd class="text-right font-semibold tabular-nums">{{ dirLabel(vis.toe_lift_up) }}</dd>
+      <dt class="text-slate-500">видно кисти / носки</dt>
+      <dd class="text-right font-semibold tabular-nums">{{ fmt(vis.vis_hands) }} / {{ fmt(vis.vis_feet) }}</dd>
       <dt class="text-slate-500">высота таза</dt>
       <dd class="text-right font-semibold tabular-nums">{{ vis.hip_height?.toFixed(2) ?? '—' }}</dd>
       <dt class="text-slate-500">точность позы</dt>

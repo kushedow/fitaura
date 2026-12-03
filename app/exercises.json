@@ -237,7 +237,8 @@
           "hint": "Прижмите стопу поднятой ноги к внутренней стороне бедра",
           "when": {
             "foot_lift_min": 0.6,
-            "foot_reach_max": 0.55
+            "foot_reach_max": 0.55,
+            "toe_lift_up_max": 0.3
           },
           "figure": "foot",
           "hold_ms": 2000
@@ -250,20 +251,13 @@
             "foot_lift_min": 0.6,
             "foot_reach_max": 0.55,
             "hands_overhead_min": 0.05,
-            "wrist_span_max": 0.45
+            "wrist_span_max": 0.45,
+            "palm_up_min": 0.3,
+            "hand_span_max": 0.5,
+            "toe_lift_up_max": 0.3
           },
           "figure": "arms",
           "hold_ms": 3000
-        }
-      ],
-      "checkpoints": [
-        {
-          "metric": "foot",
-          "msg": "Стопу выше: прижмите её к бедру опорной ноги"
-        },
-        {
-          "metric": "hands",
-          "msg": "Сведите ладони над головой"
         }
       ],
       "note": "hold_ms у позы — сколько держать позу, чтобы она закрасилась",

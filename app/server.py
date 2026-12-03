@@ -59,10 +59,19 @@ L_WRI, R_WRI = 15, 16
 L_HIP, R_HIP = 23, 24
 L_KNE, R_KNE = 25, 26
 L_ANK, R_ANK = 27, 28
+L_PNK, R_PNK = 17, 18       # мизинец — задаёт ширину ладони
+L_IND, R_IND = 19, 20       # указательный — задаёт направление пальцев
+L_THM, R_THM = 21, 22       # большой палец
+L_HEE, R_HEE = 29, 30       # пятка
+L_TOE, R_TOE = 31, 32       # носок стопы
 
 KEY_POINTS = (L_SHO, R_SHO, L_HIP, R_HIP, L_KNE, R_KNE, L_ANK, R_ANK)
 HEAD_POINTS = (NOSE, 1, 2, 3, 4, 5, 6, 7, 8)   # нос, глаза, уши
 MIN_VIS = 0.5
+# Кисти и стопы — мелкие точки: при плохой видимости их направление — шум,
+# поэтому по ним молчим, а не подсказываем «наугад».
+HAND_MIN_VIS = 0.45
+TOE_MIN_VIS = 0.40
 # hip_width/torso: фронтально ~0.6, под 45° ~0.35, сбоку ~0.1
 HIP_LINE_MIN_RATIO = 0.30
 
@@ -85,6 +94,15 @@ def angle_deg(a, b, c):
 
 def mid(a, b):
     return ((a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0)
+
+
+def unit_vec(a, b):
+    """Единичный вектор из a в b (None, если точки слиплись)."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    n = math.hypot(dx, dy)
+    if n < 1e-6:
+        return None
+    return (dx / n, dy / n)
 
 
 def clamp(v, lo, hi):
@@ -157,6 +175,55 @@ def compute_metrics(lms, width, height, view_override="auto"):
     wrist_span = abs(pts[L_WRI][0] - pts[R_WRI][0]) / torso_px
     ankle_span = abs(pts[L_ANK][0] - pts[R_ANK][0]) / torso_px
 
+    # --- кисти и стопы: куда смотрят пальцы и носки -------------------------
+    # Поза дерева, намасте, ладони на полу в наклоне — всё это про ориентацию
+    # кисти, а не про положение запястья. Из 33 точек кисть задаётся тремя:
+    # запястье, мизинец и указательный — их разность и есть «куда смотрит ладонь».
+    def hand_dir(wri, ind, pnk):
+        c = mid(norm[ind], norm[pnk])
+        return unit_vec(norm[wri], c)
+
+    def out_sign(index):
+        # «кнаружи» — это влево для левой конечности и вправо для правой
+        return -1.0 if index in (L_WRI, L_IND, L_ANK, L_TOE) else 1.0
+
+    vis_hand_l = min(vis[L_IND], vis[L_PNK])
+    vis_hand_r = min(vis[R_IND], vis[R_PNK])
+    vis_foot_l = min(vis[L_TOE], vis[L_ANK])
+    vis_foot_r = min(vis[R_TOE], vis[R_ANK])
+
+    palm_l = hand_dir(L_WRI, L_IND, L_PNK)
+    palm_r = hand_dir(R_WRI, R_IND, R_PNK)
+    toe_l = unit_vec(norm[L_ANK], norm[L_TOE])
+    toe_r = unit_vec(norm[R_ANK], norm[R_TOE])
+
+    def axis_metrics(vec, sign, visible):
+        """(вверх, кнаружи) единичного вектора; None, если точку не видно."""
+        if vec is None or not visible:
+            return None, None
+        return round(vec[1], 3), round(vec[0] * sign, 3)
+
+    palm_l_up, palm_l_out = axis_metrics(palm_l, out_sign(L_WRI), vis_hand_l >= HAND_MIN_VIS)
+    palm_r_up, palm_r_out = axis_metrics(palm_r, out_sign(R_WRI), vis_hand_r >= HAND_MIN_VIS)
+    toe_l_up, toe_l_out = axis_metrics(toe_l, out_sign(L_ANK), vis_foot_l >= TOE_MIN_VIS)
+    toe_r_up, toe_r_out = axis_metrics(toe_r, out_sign(R_ANK), vis_foot_r >= TOE_MIN_VIS)
+
+    # ладони вместе (намасте): расстояние между центрами кистей
+    hand_span = None
+    if vis_hand_l >= HAND_MIN_VIS and vis_hand_r >= HAND_MIN_VIS:
+        hand_span = round(dist(mid(norm[L_IND], norm[L_PNK]), mid(norm[R_IND], norm[R_PNK])), 3)
+
+    # поднятая стопа (поза дерева): носок поднятой ноги — отдельная метрика
+    lift_toe = R_TOE if lifted == L_ANK else L_TOE
+    lift_ank = lifted
+    lift_vis = min(vis[lift_toe], vis[lift_ank])
+    lift_up, lift_out = axis_metrics(unit_vec(norm[lift_ank], norm[lift_toe]),
+                                     out_sign(lift_ank), lift_vis >= TOE_MIN_VIS)
+
+    # «обе» — для условий вида palm_up_min: обе ладони должны смотреть вверх
+    palm_up = None if palm_l_up is None or palm_r_up is None else min(palm_l_up, palm_r_up)
+    toe_up = None if toe_l_up is None or toe_r_up is None else min(toe_l_up, toe_r_up)
+
     return {
         "basis": basis,
         "hip_ratio": round(hip_width / torso_px, 3),
@@ -178,6 +245,18 @@ def compute_metrics(lms, width, height, view_override="auto"):
         "hands_overhead": round(wrists_above_head, 3),
         "wrist_span": round(wrist_span, 3),
         "ankle_span": round(ankle_span, 3),
+        # кисти: +1 — пальцы вверх, -1 — вниз; out — +1 кнаружи от тела
+        "palm_l_up": palm_l_up, "palm_r_up": palm_r_up, "palm_up": palm_up,
+        "palm_l_out": palm_l_out, "palm_r_out": palm_r_out,
+        "hand_span": hand_span,
+        # стопы: +1 — носок вверх, -1 — вниз; out — +1 кнаружи от тела
+        "toe_l_up": toe_l_up, "toe_r_up": toe_r_up, "toe_up": toe_up,
+        "toe_l_out": toe_l_out, "toe_r_out": toe_r_out,
+        "toe_lift_up": lift_up, "toe_lift_out": lift_out,
+        "vis_hand_l": round(vis_hand_l, 3), "vis_hand_r": round(vis_hand_r, 3),
+        "vis_hands": round(min(vis_hand_l, vis_hand_r), 3),
+        "vis_foot_l": round(vis_foot_l, 3), "vis_foot_r": round(vis_foot_r, 3),
+        "vis_feet": round(min(vis_foot_l, vis_foot_r), 3),
         "vis_min": round(min(vis[i] for i in KEY_POINTS), 3),
         "origin_px": [round(hip_c[0], 1), round(hip_c[1], 1)],
         "scale_px": round(torso_px, 1),
@@ -273,11 +352,22 @@ RECOGNITION_PARTS = {
     "arms": "vis_arms",      # обе руки
     "hips": "vis_hips",
     "ankles": "vis_ankles",
+    "hands": "vis_hands",    # обе кисти целиком (для панели; не обязательны)
+    "feet": "vis_feet",      # обе стопы целиком (для панели; не обязательны)
 }
 DEFAULT_RECOGNITION = ("head", "knees")
 
 # Метрики, для которых нужны руки: если поза на них опирается, руки должны быть видны.
 ARM_METRICS = {"wrist_span", "hands_overhead", "elbow", "elbow_l", "elbow_r"}
+# Ориентация ладоней и стоп: считаются по мелким точкам (пальцы, носки), поэтому
+# без видимости этих точек честнее сказать «не видно кистей», чем гадать.
+HAND_METRICS = {"palm_up", "palm_l_up", "palm_r_up", "palm_l_out", "palm_r_out", "hand_span"}
+TOE_METRICS = {"toe_up", "toe_l_up", "toe_r_up", "toe_l_out", "toe_r_out",
+               "toe_lift_up", "toe_lift_out"}
+# Эти метрики могут быть None (кисть или стопа не видны). В условиях позы они
+# проверяются только когда есть число: иначе человек с руками за краем кадра
+# никогда не смог бы засчитать асану.
+OPTIONAL_METRICS = HAND_METRICS | TOE_METRICS
 
 
 def required_parts(spec):
@@ -287,19 +377,20 @@ def required_parts(spec):
     иначе человек уносит руки за край кадра, и счётчик продолжает считать по мусору.
     """
     parts = list(spec.get("recognition") or DEFAULT_RECOGNITION)
-    uses_arms = any(
-        key.rsplit("_", 1)[0] in ARM_METRICS
+    metrics_used = {
+        key.rsplit("_", 1)[0]
         for pose in (spec.get("poses") or [])
         for key in (pose.get("when") or {})
-    )
-    if uses_arms:
+    }
+    if metrics_used & ARM_METRICS or metrics_used & HAND_METRICS:
         # сбоку дальняя рука закрыта корпусом — хватает одной
         part = "arm" if spec.get("requires_basis") == "image" else "arms"
         if part not in parts:
             parts.append(part)
     return tuple(parts)
 PART_LABELS = {"head": "головы", "knees": "коленей", "knee": "колена",
-               "arm": "руки", "arms": "рук", "hips": "таза", "ankles": "стоп"}
+               "arm": "руки", "arms": "рук", "hips": "таза", "ankles": "стоп",
+               "hands": "кистей", "feet": "носков стоп"}
 
 
 def recognition_state(metrics, required=DEFAULT_RECOGNITION):
@@ -386,6 +477,12 @@ METRIC_SPANS = {
     "trunk": 15.0,
     "hip_height": 0.40, "foot_lift": 0.30, "foot_reach": 0.30,
     "hands_overhead": 0.40, "wrist_span": 0.50, "ankle_span": 0.50,
+    "palm_up": 0.60, "palm_l_up": 0.60, "palm_r_up": 0.60,
+    "palm_l_out": 0.60, "palm_r_out": 0.60,
+    "hand_span": 0.40,
+    "toe_up": 0.60, "toe_l_up": 0.60, "toe_r_up": 0.60,
+    "toe_l_out": 0.60, "toe_r_out": 0.60,
+    "toe_lift_up": 0.60, "toe_lift_out": 0.60,
 }
 DEFAULT_SPAN = 0.25
 
@@ -453,8 +550,7 @@ def user_joints(metrics):
     norm = (metrics or {}).get("norm")
     if not norm or len(norm) < 33:
         return None
-    idx = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
-    return [[norm[i][0], norm[i][1]] for i in idx]
+    return [[norm[i][0], norm[i][1]] for i in voice.MP_INDEX]
 
 
 def compare_with_target(metrics, figure_name):
@@ -548,12 +644,44 @@ class PoseSequenceCounter:
                 continue
             value = metrics.get(metric)
             if value is None:
+                if metric in OPTIONAL_METRICS:
+                    continue          # точку не видно — судить не берёмся
                 return False
             if cmp == "min" and value < limit:
                 return False
             if cmp == "max" and value > limit:
                 return False
         return True
+
+    @staticmethod
+    def failed_conditions(pose, metrics):
+        """Какие условия позы не выполняются — по убыванию промаха.
+
+        Поза задана порогами («колено ≤ 100»), поэтому по ней можно сказать не только
+        «не совпало», но и *что именно* поправить. Метрику, которой сейчас не видно
+        (None), пропускаем: советовать про невидимую ладонь — гадание.
+        """
+        out = []
+        for key, limit in (pose.get("when") or {}).items():
+            if key.endswith("_min"):
+                metric, op = key[:-4], "min"
+            elif key.endswith("_max"):
+                metric, op = key[:-4], "max"
+            else:
+                continue
+            value = (metrics or {}).get(metric)
+            if not isinstance(value, (int, float)):
+                continue
+            miss = (limit - value) if op == "min" else (value - limit)
+            if miss <= 0:
+                continue
+            span = METRIC_SPANS.get(metric, DEFAULT_SPAN) or DEFAULT_SPAN
+            out.append({
+                "metric": metric, "op": op, "value": round(float(value), 3),
+                "limit": limit, "miss": round(miss / span, 3),
+            })
+        out.sort(key=lambda c: -c["miss"])
+        return out
 
     def _advance(self, t):
         """Текущая поза поймана: перейти к следующей или засчитать повтор."""
@@ -662,8 +790,13 @@ class PoseSequenceCounter:
                 and (self.alignment(m, pose_now) or 0) < 85):
             pose = pose_now
             target, errors = compare_with_target(m, pose.get("figure"))
-            # расхождения → паттерн → фраза (вся логика в voice_guidance)
-            hint = voice.describe(errors, self.hint_count)
+            # Порядок в voice_guidance: невыполненное условие позы (это откалиброванные
+            # пороги — ладони, стопы, колени) → расхождение с эталоном → фраза позы.
+            hint = voice.describe(
+                errors, self.hint_count,
+                failed=self.failed_conditions(pose, m),
+                pose_hint=pose.get("hint"),
+            )
             if hint:
                 self.t_hint = t
                 self.hint_count += 1
@@ -674,6 +807,9 @@ class PoseSequenceCounter:
                     "phrase": hint["phrase"],
                     "pattern": hint.get("pattern"),
                     "joint": hint.get("joint"),
+                    "metric": hint.get("metric"),
+                    "value": hint.get("value"),
+                    "limit": hint.get("limit"),
                     "dx": hint.get("dx"),
                     "dy": hint.get("dy"),
                 })
@@ -711,6 +847,8 @@ class PoseSequenceCounter:
                 continue
             actual = m.get(metric)
             if not isinstance(actual, (int, float)):
+                if metric in OPTIONAL_METRICS:
+                    continue          # ладонь или носок не видно — не учитываем
                 return None
             span = METRIC_SPANS.get(metric, DEFAULT_SPAN)
             # +0.5 при точном попадании в порог

@@ -935,6 +935,163 @@ def test_target_and_hints():
     return fails
 
 
+def _palm_foot_skeleton(palm='up', hands_together=True, toes='down', vis_hands=0.95):
+    """Скелет фронтально с заданным направлением ладоней и носков.
+
+    Возвращает массив 33 точек в долях кадра (y вниз, как у MediaPipe).
+    Кисть задаётся тремя точками: запястье + мизинец + указательный — их разность
+    и есть направление ладони; стопа — запястье-аналог: голеностоп + носок.
+    """
+    lm = [[0.5, 0.4, 0.0, 0.99] for _ in range(33)]
+    lm[0] = [0.50, 0.20, 0.0, 0.99]
+    lm[11], lm[12] = [0.47, 0.30, 0.0, 0.99], [0.53, 0.30, 0.0, 0.99]
+    lm[13], lm[14] = [0.45, 0.44, 0.0, 0.99], [0.55, 0.44, 0.0, 0.99]
+    # кисти: вверх — пальцы выше запястья (меньше y), вниз — ниже
+    dy = -0.06 if palm == 'up' else 0.06
+    wl, wr = (0.48, 0.52) if hands_together else (0.30, 0.70)
+    lm[15], lm[16] = [wl, 0.56, 0.0, 0.99], [wr, 0.56, 0.0, 0.99]
+    lm[17], lm[18] = [wl - 0.005, 0.56 + dy, 0.0, vis_hands], [wr + 0.005, 0.56 + dy, 0.0, vis_hands]
+    lm[19], lm[20] = [wl + 0.005, 0.56 + dy, 0.0, vis_hands], [wr - 0.005, 0.56 + dy, 0.0, vis_hands]
+    lm[21], lm[22] = [wl, 0.56 + dy / 2, 0.0, vis_hands], [wr, 0.56 + dy / 2, 0.0, vis_hands]
+    lm[23], lm[24] = [0.48, 0.52, 0.0, 0.99], [0.52, 0.52, 0.0, 0.99]
+    lm[25], lm[26] = [0.47, 0.72, 0.0, 0.99], [0.53, 0.72, 0.0, 0.99]
+    lm[27], lm[28] = [0.46, 0.92, 0.0, 0.99], [0.54, 0.92, 0.0, 0.99]
+    # носки: вниз — носок ниже голеностопа, вверх — выше
+    ty = 0.05 if toes == 'down' else -0.05
+    lm[29], lm[30] = [0.46, 0.94, 0.0, 0.99], [0.54, 0.94, 0.0, 0.99]
+    lm[31], lm[32] = [0.455, 0.92 + ty, 0.0, 0.99], [0.545, 0.92 + ty, 0.0, 0.99]
+    return lm
+
+
+def test_palms_and_feet():
+    """Ладони и стопы: метрики ориентации, гейт по видимости и фразы подсказок."""
+    import voice_guidance as vg
+    fails = []
+
+    # 1. метрики ориентации считаются по точкам кисти и стопы
+    m_up = server.compute_metrics(_palm_foot_skeleton(palm='up', toes='down'), 600, 800)
+    if m_up.get("palm_up") is None or m_up["palm_up"] < 0.9:
+        fails.append(f"ладонь вверх: palm_up={m_up.get('palm_up')}, ожидалось ~1")
+    if m_up.get("toe_up") is None or m_up["toe_up"] > -0.9:
+        fails.append(f"носок вниз: toe_up={m_up.get('toe_up')}, ожидалось ~-1")
+    if not (m_up.get("hand_span") is not None and m_up["hand_span"] < 0.3):
+        fails.append(f"ладони вместе: hand_span={m_up.get('hand_span')}")
+    if not (m_up.get("vis_hands", 0) > 0.9):
+        fails.append(f"видимость кистей: {m_up.get('vis_hands')}")
+
+    m_down = server.compute_metrics(_palm_foot_skeleton(palm='down', toes='up'), 600, 800)
+    if m_down.get("palm_up") is None or m_down["palm_up"] > -0.9:
+        fails.append(f"ладонь вниз: palm_up={m_down.get('palm_up')}, ожидалось ~-1")
+    if m_down.get("toe_up") is None or m_down["toe_up"] < 0.9:
+        fails.append(f"носок вверх: toe_up={m_down.get('toe_up')}, ожидалось ~1")
+
+    m_wide = server.compute_metrics(_palm_foot_skeleton(hands_together=False), 600, 800)
+    if not (m_wide.get("hand_span") or 0) > 1.0:
+        fails.append(f"ладони разведены: hand_span={m_wide.get('hand_span')}")
+
+    # 2. невидимые кисти и стопы: метрик нет (None), а не мусорные числа
+    m_hidden = server.compute_metrics(_palm_foot_skeleton(vis_hands=0.1), 600, 800)
+    for key in ("palm_up", "palm_l_up", "palm_r_up", "hand_span"):
+        if m_hidden.get(key) is not None:
+            fails.append(f"при невидимых кистях {key}={m_hidden.get(key)}, ожидалось None")
+    if not m_hidden.get("vis_hands", 1) < 0.5:
+        fails.append(f"видимость кистей при плохой детекции: {m_hidden.get('vis_hands')}")
+
+    # 3. необязательные метрики не мешают поймать позу, когда их не видно
+    # обычное условие в позе нужно, чтобы alignment вообще считался
+    pose = {"when": {"palm_up_min": 0.3, "hand_span_max": 0.5, "knee_min": 150}, "hold_ms": 100}
+    good = server.compute_metrics(_palm_foot_skeleton(palm='up'), 600, 800)
+    bad = server.compute_metrics(_palm_foot_skeleton(palm='down'), 600, 800)
+    if not server.PoseSequenceCounter.pose_matches(pose, good):
+        fails.append("правильные ладони: поза не поймана")
+    if server.PoseSequenceCounter.pose_matches(pose, bad):
+        fails.append("ладони вниз: поза не должна ловиться")
+    if not server.PoseSequenceCounter.pose_matches(pose, m_hidden):
+        fails.append("не видно кистей: поза должна ловиться (условие пропускается)")
+    if server.PoseSequenceCounter.alignment(m_hidden, pose) is None:
+        fails.append("не видно кистей: alignment не должен становиться None")
+
+    # 4. невыполненные условия перечисляются с промахом
+    failed = server.PoseSequenceCounter.failed_conditions(pose, bad)
+    if not failed or failed[0]["metric"] != "palm_up" or failed[0]["op"] != "min":
+        fails.append(f"failed_conditions при ладонях вниз: {failed}")
+    if server.PoseSequenceCounter.failed_conditions(pose, m_hidden):
+        fails.append("невидимые кисти не должны попадать в failed_conditions")
+
+    # 5. фразы для ладоней и стоп
+    cases = [
+        ({"metric": "palm_up", "op": "min", "value": -0.8, "limit": 0.3, "miss": 1.8},
+         "Разверните ладони пальцами вверх", "palms_face_up"),
+        ({"metric": "palm_up", "op": "max", "value": 0.9, "limit": -0.3, "miss": 2.0},
+         "Разверните ладони пальцами вниз", "palms_face_down"),
+        ({"metric": "hand_span", "op": "max", "value": 1.2, "limit": 0.5, "miss": 1.7},
+         "Сведите ладони вместе", "palms_together"),
+        ({"metric": "palm_l_up", "op": "min", "value": -0.5, "limit": 0.3, "miss": 1.3},
+         "Разверните левую ладонь пальцами вверх", "palm_l_up"),
+        ({"metric": "foot_lift", "op": "min", "value": 0.2, "limit": 0.6, "miss": 1.3},
+         "Поднимите стопу выше", "foot_lift"),
+        ({"metric": "foot_reach", "op": "max", "value": 0.9, "limit": 0.55, "miss": 1.2},
+         "Прижмите стопу ближе к бедру", "foot_reach"),
+        ({"metric": "toe_lift_up", "op": "max", "value": 0.8, "limit": 0.3, "miss": 0.8},
+         "Опустите носок поднятой стопы", "toe_lift_down"),
+        ({"metric": "toe_r_out", "op": "min", "value": -0.6, "limit": 0.2, "miss": 1.3},
+         "Разверните правый носок наружу", "toe_r_out"),
+    ]
+    for condition, phrase, code in cases:
+        got = vg.describe(None, 0, failed=[condition])
+        if not got:
+            fails.append(f"{code}: подсказка не сгенерирована")
+            continue
+        if got["phrase"] != phrase:
+            fails.append(f"{code}: получено «{got['phrase']}», ожидалось «{phrase}»")
+        if got["pattern"] != code:
+            fails.append(f"{code}: сработал {got['pattern']}")
+
+    # 6. условие важнее расхождения с эталоном и меняется при повторной подсказке
+    many = [{"metric": "palm_up", "op": "min", "value": -0.8, "limit": 0.3, "miss": 1.8},
+            {"metric": "hand_span", "op": "max", "value": 1.2, "limit": 0.5, "miss": 1.7}]
+    first = vg.describe([(5, 0.0, -0.5, 0.5), (6, 0.0, -0.5, 0.5)], 0, failed=many)
+    second = vg.describe([(5, 0.0, -0.5, 0.5), (6, 0.0, -0.5, 0.5)], 1, failed=many)
+    if first["pattern"] != "palms_face_up":
+        fails.append(f"условие про ладони должно быть важнее эталона, получено {first['pattern']}")
+    if second["pattern"] != "palms_together":
+        fails.append(f"повторная подсказка не сменилась: {second['pattern']}")
+
+    # 7. авторская фраза позы — запасной вариант, когда ни условия, ни паттерны не помогли
+    got = vg.describe([(5, 0.02, -0.30, 0.30)], 0, pose_hint="Сведите ладони над головой")
+    if not got or got["pattern"] not in ("pose_hint", "arm_l_up"):
+        fails.append(f"фраза позы не подхватилась: {got}")
+    got2 = vg.describe(None, 0, pose_hint="Держите спину прямо")
+    if not got2 or got2["phrase"] != "Держите спину прямо":
+        fails.append(f"фраза позы без расхождений: {got2}")
+
+    # 8. имена точек и индексы MediaPipe не разъехались
+    if len(vg.MP_INDEX) != len(vg.JOINTS):
+        fails.append(f"JOINTS={len(vg.JOINTS)}, MP_INDEX={len(vg.MP_INDEX)}")
+    if len(server.user_joints(good)) != len(vg.JOINTS):
+        fails.append("user_joints отдаёт не столько точек, сколько в JOINTS")
+
+    # 9. сквозная проверка: счётчик асаны говорит про ладони, когда они не те
+    spec = dict(SPECS["tree"])
+    spec["poses"] = [dict(p) for p in spec["poses"]]
+    spec["poses"][0]["when"] = {"palm_up_min": 0.3}
+    spec["poses"][0]["hold_ms"] = 500
+    spec["poses"] = spec["poses"][:1]
+    spec["hint_after_ms"] = 1000
+    c = server.PoseSequenceCounter(spec)
+    bad_metrics = dict(bad, knee=175, trunk=2, hip_height=1.8, foot_lift=0.9,
+                       foot_reach=0.2, hands_overhead=0.5, wrist_span=0.2)
+    events, _ = run(c, frames(2000, bad_metrics))
+    hints = [e for e in events if e["type"] == "hint"]
+    if not hints:
+        fails.append("асана с неверными ладонями: подсказки нет")
+    elif hints[0]["pattern"] != "palms_face_up":
+        fails.append(f"асана с неверными ладонями: подсказка {hints[0]['pattern']}, ожидалось palms_face_up")
+    elif "ладон" not in hints[0]["msg"]:
+        fails.append(f"асана с неверными ладонями: текст «{hints[0]['msg']}»")
+    return fails
+
+
 def test_rep_window():
     """После повтора плитки остаются закрашенными, потом прогресс сбрасывается."""
     fails = []
@@ -1023,6 +1180,7 @@ def main():
         ("спецификации упражнений", test_exercise_specs),
         ("допуск на дребезг", test_match_grace),
         ("окно после повтора", test_rep_window),
+        ("ладони и стопы: метрики и подсказки", test_palms_and_feet),
     ]
     total_fails = []
     for name, fn in tests:
