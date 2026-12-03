@@ -151,7 +151,6 @@ const state = {
   book: null,               // эталонные скелеты из figures.json
   db: null,                 // журнал кадров в IndexedDB
   journalEnabled: true,
-  lastBody: null,
 };
 
 const video = $('video');
@@ -446,6 +445,7 @@ async function startCamera() {
   $('startBtn').disabled = true;
   $('stopBtn').disabled = false;
   $('stopOverlayBtn').hidden = false;
+  $('stage').dataset.live = '1';       // показываем счётчик и кольцо точности
   $('resetBtn').disabled = false;
   const ac = audioCtx();
   if (ac && ac.state === 'suspended') {
@@ -470,6 +470,7 @@ function stopCamera() {
   $('startBtn').disabled = false;
   $('stopBtn').disabled = true;
   $('stopOverlayBtn').hidden = true;
+  delete $('stage').dataset.live;      // прячем счётчик и кольцо точности
   setBadge('камера выключена');
   $('frame').hidden = true;
   setAlignment(null);
@@ -527,8 +528,8 @@ async function loop() {
     stopCamera();
   }
   if (keepGoing) {
-    // Экономим, когда человека не видно: после нескольких промахов подряд считаем
-    // 1 кадр в секунду вместо обычной частоты. Как только скелет вернулся — сразу она.
+    // Экономим, когда человека не видно: после нескольких промахов подряд шлём
+    // 1 кадр в секунду вместо 15. Как только скелет вернулся — сразу обычная частота.
     const fps = state.missStreak >= IDLE_AFTER_MISSES ? FPS_IDLE : FPS_ACTIVE;
     const elapsed = performance.now() - started;
     setTimeout(loop, Math.max(0, 1000 / fps - elapsed));
@@ -944,7 +945,7 @@ $('sound').onchange = (e) => {
 
 $('soundTestBtn').onclick = () => { state.soundOn = $('sound').checked; testSound(); };
 
-// журнал кадров в IndexedDB: 15 строк в секунду — за час это десятки мегабайт,
+// журнал кадров в IndexedDB: на 24 кадрах в секунду это десятки мегабайт за час,
 // поэтому его можно выключить или очистить прямо из интерфейса
 $('journal').onchange = (e) => {
   state.journalEnabled = e.target.checked;
