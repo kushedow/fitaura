@@ -8,6 +8,17 @@ const STORAGE_KEY = 'fitaura.training';
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `t_${Date.now().toString(36)}`);
 const nowIso = () => new Date().toISOString();
 
+/** Миллисекунды → «м:сс» (для времени выполнения). */
+export function timeLabel(ms) {
+  const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** Пустая запись трекинга упражнения: время под телом и сумма точности по кадрам. */
+function emptyTracked() {
+  return { timeMs: 0, alignSum: 0, alignCount: 0 };
+}
+
 function load() {
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -93,6 +104,55 @@ export const useTrainingStore = defineStore('training', {
       return exerciseNumber(this.runTraining, this.run.index);
     },
     runTotal: (s) => itemsOf(getTraining(s.run?.id)).filter((i) => i.kind === 'exercise').length,
+    /**
+     * Список отслеженных упражнений: время выполнения и доля точности.
+     * Сверху — то, что идёт сейчас, дальше по убыванию времени.
+     */
+    trackedExercises: (s) => s.entries
+      .map((entry) => {
+        const tracked = entry.tracked || emptyTracked();
+        const reps = entry.sets.reduce((sum, set) => sum + (set.reps || 0), 0)
+          + (entry.active ? s.currentReps : 0);
+        return {
+          exerciseId: entry.exerciseId,
+          name: entry.name,
+          unit: entry.unit,
+          active: Boolean(entry.active),
+          timeMs: tracked.timeMs,
+          timeLabel: timeLabel(tracked.timeMs),
+          accuracy: tracked.alignCount
+            ? Math.round(tracked.alignSum / tracked.alignCount)
+            : null,
+          frames: tracked.alignCount,
+          reps,
+          sets: entry.sets.length,
+        };
+      })
+      .filter((row) => row.timeMs > 0 || row.sets > 0)
+      .sort((a, b) => (Number(b.active) - Number(a.active)) || (b.timeMs - a.timeMs)),
+
+    /** Итог по всем отслеженным: общее время и средняя точность. */
+    trackedTotal: (s) => {
+      const rows = s.trackedExercises;
+      const timeMs = rows.reduce((sum, row) => sum + row.timeMs, 0);
+      const weighted = s.entries.reduce(
+        (acc, entry) => {
+          const tracked = entry.tracked || emptyTracked();
+          return {
+            sum: acc.sum + tracked.alignSum,
+            count: acc.count + tracked.alignCount,
+          };
+        },
+        { sum: 0, count: 0 },
+      );
+      return {
+        rows: rows.length,
+        timeMs,
+        timeLabel: timeLabel(timeMs),
+        accuracy: weighted.count ? Math.round(weighted.sum / weighted.count) : null,
+      };
+    },
+
     /** Сколько упражнений уже отмечено сделанными. */
     runDone: (s) => Object.keys(s.run?.done || {}).length,
   },
@@ -141,9 +201,20 @@ export const useTrainingStore = defineStore('training', {
     selectExercise(exercise) {
       if (!exercise) return;
       this.closeActive();
+      // записи из прошлых версий приходят без блока трекинга
+      for (const item of this.entries) {
+        if (!item.tracked) item.tracked = emptyTracked();
+      }
       let entry = this.entries.find((e) => e.exerciseId === exercise.id);
       if (!entry) {
-        entry = { exerciseId: exercise.id, name: exercise.name, unit: exercise.kind === 'static_hold' ? 'hold' : 'reps', sets: [], active: true };
+        entry = {
+          exerciseId: exercise.id,
+          name: exercise.name,
+          unit: exercise.kind === 'static_hold' ? 'hold' : 'reps',
+          sets: [],
+          active: true,
+          tracked: emptyTracked(),
+        };
         this.entries.push(entry);
       }
       entry.active = true;
@@ -158,6 +229,26 @@ export const useTrainingStore = defineStore('training', {
     },
 
     /** Сервер засчитал повтор — пишем в текущий подход. */
+    /**
+     * Кадр обработан: копим время под телом и точность позы.
+     *
+     * `dtMs` — сколько прошло с предыдущего кадра, поэтому в «время выполнения»
+     * попадает только то время, когда приложение действительно видело человека
+     * (камера выключена или тело потеряно — счётчик стоит). Точность — средняя
+     * по кадрам, в которых она вообще считалась.
+     */
+    track(alignment, dtMs) {
+      const entry = this.currentEntry;
+      if (!entry) return;
+      if (!entry.tracked) entry.tracked = emptyTracked();
+      const dt = Math.max(0, Math.min(Number(dtMs) || 0, 1000));
+      entry.tracked.timeMs += dt;
+      if (typeof alignment === 'number' && Number.isFinite(alignment)) {
+        entry.tracked.alignSum += alignment;
+        entry.tracked.alignCount += 1;
+      }
+    },
+
     recordRep(n) {
       if (this.currentReps >= n) return false;
       this.currentReps = n;

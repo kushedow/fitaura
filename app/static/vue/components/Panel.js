@@ -4,6 +4,7 @@ import { useExerciseStore } from '../stores/exercise.js';
 import { useProfileStore } from '../stores/profile.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
+import TrackedExercises from './TrackedExercises.js';
 
 const okClass = (value, limit = 0.5) => (
   value == null ? 'text-slate-500'
@@ -12,6 +13,7 @@ const okClass = (value, limit = 0.5) => (
 
 export default defineComponent({
   name: 'SidePanel',
+  components: { TrackedExercises },
   setup() {
     const exercise = useExerciseStore();
     const training = useTrainingStore();
@@ -164,6 +166,9 @@ export default defineComponent({
           </span>
         </div>
       </div>
+
+      <!-- отслеженные упражнения: время выполнения и доля точности -->
+      <tracked-exercises class="mt-2 pt-2 border-t border-slate-700/60" />
 
       <div class="mt-1 max-h-40 overflow-y-auto grid gap-0.5 text-[11px] font-mono text-slate-500">
         <div v-for="(ev, i) in training.events.slice(-30).reverse()" :key="i"

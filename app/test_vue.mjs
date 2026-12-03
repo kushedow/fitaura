@@ -89,7 +89,48 @@ check('упражнение выбрано по uuid напрямую', exercise
 check('неизвестный uuid не ломает выбор',
       exercise.selectByUuid('нет-такого') === null && exercise.exerciseId === 'tree');
 
-// 10. каждый файл тренировки проходится по шагам целиком
+// 10. трекинг: время выполнения и доля точности по упражнениям
+training.leaveRun();
+exercise.selectByUuid(catalog.find((e) => e.id === 'squat').uuid, true);
+training.track(90, 500);
+training.track(70, 500);
+let rows = training.trackedExercises;
+check('время выполнения копится по кадрам', rows[0].timeMs === 1000, `timeMs=${rows[0].timeMs}`);
+check('доля точности — среднее по кадрам', rows[0].accuracy === 80, `accuracy=${rows[0].accuracy}`);
+check('время подписано как м:сс', rows[0].timeLabel === '0:01', rows[0].timeLabel);
+
+// переключились на другое упражнение — у него своя строка
+exercise.selectByUuid(catalog.find((e) => e.id === 'pushup').uuid, true);
+training.track(50, 1000);
+rows = training.trackedExercises;
+check('два упражнения — две строки', rows.length === 2, `строк ${rows.length}`);
+check('активное упражнение сверху', rows[0].exerciseId === 'pushup' && rows[0].active,
+      `${rows[0].exerciseId}/${rows[0].active}`);
+check('у прошлого упражнения свои цифры', rows[1].exerciseId === 'squat' && rows[1].timeMs === 1000,
+      `${rows[1].exerciseId}/${rows[1].timeMs}`);
+check('точность второго упражнения', rows[0].accuracy === 50, `accuracy=${rows[0].accuracy}`);
+
+// мусорные dt не ломают счётчики: отрицательное не уменьшает, огромное режется секундой
+const beforeMs = rows[0].timeMs;
+training.track(null, -5000);
+check('отрицательный dt не уменьшает время', training.trackedExercises[0].timeMs === beforeMs,
+      `${training.trackedExercises[0].timeMs}`);
+training.track(null, 60000);
+check('слишком большой dt режется секундой', training.trackedExercises[0].timeMs === beforeMs + 1000,
+      `${training.trackedExercises[0].timeMs}`);
+
+const total = training.trackedTotal;
+check('итог: общее время', total.timeMs === 3000 && total.timeLabel === '0:03',
+      `${total.timeMs}/${total.timeLabel}`);
+check('итог: средняя точность по всем кадрам', total.accuracy === 70, `accuracy=${total.accuracy}`);
+check('итог: число строк', total.rows === 2, `rows=${total.rows}`);
+
+// сброс тренировки очищает и трекинг
+training.reset();
+check('после сброса список пуст', training.trackedExercises.length === 0,
+      `строк ${training.trackedExercises.length}`);
+
+// 11. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;

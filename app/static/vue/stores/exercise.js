@@ -36,6 +36,7 @@ export const useExerciseStore = defineStore('exercise', {
     t0: 0,
     frames: 0,
     sentAt: [],             // когда ушли кадры: по ним считается фактическая частота
+    lastFrameAt: 0,         // когда обработали предыдущий кадр — для времени выполнения
     inferMs: 0,
     mode: '',
     missStreak: 0,
@@ -220,6 +221,7 @@ export const useExerciseStore = defineStore('exercise', {
       this.error = '';
       this.running = true;
       this.frames = 0;
+      this.lastFrameAt = 0;
       this.missStreak = 0;
       this.t0 = performance.now();
       ui.toast('камера включена', 'ok');
@@ -243,6 +245,7 @@ export const useExerciseStore = defineStore('exercise', {
     stopCamera() {
       this.running = false;
       this.paused = false;
+      this.lastFrameAt = 0;
       clearTimeout(this._timer);
       if (this.stream) {
         for (const track of this.stream.getTracks()) track.stop();
@@ -334,6 +337,14 @@ export const useExerciseStore = defineStore('exercise', {
       if (st.phase) this.phase = st.phase;
       this.warn = st.warn || null;
       if (typeof st.reps === 'number') this.reps = st.reps;
+
+      // Время выполнения и доля точности: копим только пока тело распознано —
+      // иначе пауза «в кадре никого» накручивала бы упражнению лишние минуты.
+      // Поток кадров идёт подряд, поэтому разница времён и есть время под телом.
+      const nowMs = performance.now();
+      const dt = this.lastFrameAt ? nowMs - this.lastFrameAt : 0;
+      this.lastFrameAt = nowMs;
+      if (this.recognized) training.track(this.alignment, dt);
 
       for (const ev of data.events || []) {
         if (ev.type === 'rep') {
