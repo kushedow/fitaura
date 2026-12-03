@@ -260,37 +260,37 @@ export default defineComponent({
     };
   },
   template: `
-  <div class="relative rounded-2xl overflow-hidden border border-slate-700/70 bg-slate-950
+  <div class="replay relative rounded-2xl overflow-hidden border border-slate-700/70 bg-slate-950
               aspect-[4/3] grid grid-rows-[1fr_auto]">
 
     <!-- клик по картинке — пауза/продолжить -->
-    <div class="relative cursor-pointer" @click="togglePlay">
-      <canvas ref="canvas" class="absolute inset-0 w-full h-full"></canvas>
+    <div class="replay__stage relative cursor-pointer" @click="togglePlay">
+      <canvas ref="canvas" class="replay__canvas absolute inset-0 w-full h-full"></canvas>
 
-      <div class="absolute top-3 left-3 grid gap-1">
+      <div class="replay__header absolute top-3 left-3 grid gap-1">
         <div class="flex items-center gap-2">
-          <span class="px-2 py-0.5 rounded-lg bg-slate-900/80 border border-slate-700
+          <span class="replay__badge px-2 py-0.5 rounded-lg bg-slate-900/80 border border-slate-700
                        text-[11px] uppercase tracking-widest font-bold text-sky-300">повтор</span>
-          <span class="text-[12px] text-slate-300">{{ repLabel }}</span>
-          <span v-if="durationLabel" class="text-[11px] text-slate-500">· {{ durationLabel }}</span>
+          <span class="replay__rep text-[12px] text-slate-300">{{ repLabel }}</span>
+          <span v-if="durationLabel" class="replay__duration text-[11px] text-slate-500">· {{ durationLabel }}</span>
         </div>
-        <div v-if="framePose" class="flex items-center gap-2 text-[11px] text-slate-400">
-          <span class="px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700">
+        <div v-if="framePose" class="replay__pose-line flex items-center gap-2 text-[11px] text-slate-400">
+          <span class="replay__pose px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700">
             поза {{ framePose.index + 1 }}: {{ framePose.name }}
           </span>
-          <span v-if="frameAccuracy != null" class="tabular-nums" :class="scoreClass(frameAccuracy)">
+          <span v-if="frameAccuracy != null" class="replay__accuracy tabular-nums" :class="scoreClass(frameAccuracy)">
             точность {{ frameAccuracy }}
           </span>
         </div>
       </div>
 
       <!-- пауза: значок по центру -->
-      <div v-if="!playing" class="absolute inset-0 grid place-items-center pointer-events-none">
+      <div v-if="!playing" class="replay__paused absolute inset-0 grid place-items-center pointer-events-none">
         <span class="grid place-items-center w-16 h-16 rounded-full bg-slate-950/70
                      border border-slate-600 text-slate-100 text-2xl">▶</span>
       </div>
 
-      <div class="absolute top-3 right-3 w-16 h-16 grid place-items-center">
+      <div class="replay__score absolute top-3 right-3 w-16 h-16 grid place-items-center">
         <svg viewBox="0 0 100 100" class="absolute inset-0 w-full h-full -rotate-90">
           <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="9"/>
           <circle cx="50" cy="50" r="42" fill="none" :stroke="scoreStroke(score)" stroke-width="9"
@@ -299,12 +299,12 @@ export default defineComponent({
                   :stroke-dashoffset="264 - 264 * (accuracyFill(score) / 100)"
                   class="transition-all duration-300"/>
         </svg>
-        <b class="relative text-lg font-extrabold tabular-nums" :class="scoreClass(score)">
+        <b class="replay__score-value relative text-lg font-extrabold tabular-nums" :class="scoreClass(score)">
           {{ score == null ? '—' : score }}
         </b>
       </div>
 
-      <div v-if="!frames.length" class="absolute inset-0 grid place-items-center text-center px-6">
+      <div v-if="!frames.length" class="replay__empty absolute inset-0 grid place-items-center text-center px-6">
         <p class="text-[13px] text-slate-400">
           для этого повтора запись не сохранилась —<br>она живёт только в текущей сессии
         </p>
@@ -312,20 +312,20 @@ export default defineComponent({
     </div>
 
     <!-- низ окна: позы упражнения, таймлайн и кнопка закрыть -->
-    <div class="p-3 grid gap-2 bg-slate-900/80 border-t border-slate-700/70">
+    <div class="replay__footer p-3 grid gap-2 bg-slate-900/80 border-t border-slate-700/70">
       <div class="flex items-center gap-2">
-        <div class="flex gap-1.5 flex-1 min-w-0 overflow-x-auto">
+        <div class="replay__refs flex gap-1.5 flex-1 min-w-0 overflow-x-auto">
           <div v-for="(pose, i) in poses" :key="pose.name"
-               class="flex items-center gap-1.5 shrink-0 rounded-lg border px-1.5 py-1 transition-colors"
+               class="replay__ref flex items-center gap-1.5 shrink-0 rounded-lg border px-1.5 py-1 transition-colors"
                :class="framePose && framePose.index === i
-                 ? 'border-sky-400 bg-sky-100 ring-2 ring-sky-400/40'
+                 ? 'replay__ref--active border-sky-400 bg-sky-100 ring-2 ring-sky-400/40'
                  : 'border-slate-700 bg-amber-50'">
-            <svg viewBox="0 0 100 100" class="w-8 h-8" v-html="pose.svg"></svg>
-            <span class="text-[10px] leading-tight text-amber-900/80 max-w-[86px]">{{ pose.name }}</span>
+            <svg viewBox="0 0 100 100" class="replay__ref-figure w-8 h-8" v-html="pose.svg"></svg>
+            <span class="replay__ref-name text-[10px] leading-tight text-amber-900/80 max-w-[86px]">{{ pose.name }}</span>
           </div>
         </div>
         <button @click="close"
-                class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600
+                class="replay__close shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600
                        text-slate-200 text-[13px] font-semibold hover:border-slate-400 transition cursor-pointer ">
           Закрыть
         </button>
@@ -333,29 +333,29 @@ export default defineComponent({
 
       <!-- таймлайн: сегмент на каждую позу, цвет — качество, серое — не поза -->
       <div v-if="segments.length"
-           class="relative h-3 rounded-full bg-slate-800 overflow-hidden cursor-pointer"
+           class="replay__timeline relative h-3 rounded-full bg-slate-800 overflow-hidden cursor-pointer"
            title="клик — перемотка"
            @click="seek">
-        <div class="absolute inset-0 flex gap-[2px]">
+        <div class="replay__segments absolute inset-0 flex gap-[2px]">
           <div v-for="segment in segments" :key="segment.key"
-               class="h-full transition-colors"
+               class="replay__segment h-full transition-colors"
                :class="segment.step == null ? 'bg-slate-700' : accuracyStyle(segment.quality, 'bar')"
                :style="{ flexGrow: segment.durationMs }"
                :title="segment.step == null
                  ? 'без позы'
                  : segment.name + (segment.quality == null ? '' : ', ' + segment.quality + '%')"></div>
         </div>
-        <div class="absolute top-0 bottom-0 w-0.5 bg-white/90 shadow-[0_0_6px_rgba(255,255,255,.8)]"
+        <div class="replay__playhead absolute top-0 bottom-0 w-0.5 bg-white/90 shadow-[0_0_6px_rgba(255,255,255,.8)]"
              :style="{ left: playheadLeft }"></div>
       </div>
 
       <div v-if="segments.length"
-           class="flex items-center justify-between text-[11px] text-slate-500">
-        <span class="tabular-nums">{{ positionLabel }}</span>
+           class="replay__controls flex items-center justify-between text-[11px] text-slate-500">
+        <span class="replay__time replay__time--current tabular-nums">{{ positionLabel }}</span>
         <span class="truncate">
           {{ playing ? 'клик по картинке — пауза' : 'пауза · клик по картинке — продолжить' }}
         </span>
-        <span class="tabular-nums">{{ durationLabel }}</span>
+        <span class="replay__time replay__time--total tabular-nums">{{ durationLabel }}</span>
       </div>
     </div>
   </div>`,

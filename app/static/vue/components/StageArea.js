@@ -17,8 +17,8 @@ export default defineComponent({
     return { replaying };
   },
   template: `
-  <div class="grid gap-3 content-start">
-    <replay-panel v-if="replaying" />
-    <div v-show="!replaying"><camera-stage /></div>
+  <div class="stage-area grid gap-3 content-start">
+    <replay-panel v-if="replaying" class="stage-area__replay" />
+    <div v-show="!replaying" class="stage-area__camera"><camera-stage /></div>
   </div>`,
 });

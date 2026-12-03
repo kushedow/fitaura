@@ -163,21 +163,21 @@ export default defineComponent({
     };
   },
   template: `
-  <div class="min-h-screen">
+  <div class="exercise min-h-screen">
 
     <!-- шапка: только назад и название упражнения -->
-    <header class="max-w-[1400px] mx-auto px-4 pt-4 flex items-center gap-3">
+    <header class="exercise__header max-w-[1400px] mx-auto px-4 pt-4 flex items-center gap-3">
       <button @click="leaveToTraining"
-              class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700
+              class="exercise__back cursor-pointer shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700
                      text-[13px] text-slate-300 hover:border-slate-600 hover:text-slate-100 transition cursor-pointer ">
         ← Назад
       </button>
-      <h1 class="text-base font-bold truncate">{{ exercise.exercise?.name || '—' }}</h1>
+      <h1 class="exercise__title text-base font-bold truncate">{{ exercise.exercise?.name || '—' }}</h1>
     </header>
 
-    <div class="max-w-[1400px] mx-auto px-4 py-4 grid gap-4 lg:grid-cols-[minmax(360px,1fr)_360px]">
+    <div class="exercise__body max-w-[1400px] mx-auto px-4 py-4 grid gap-4 lg:grid-cols-[minmax(360px,1fr)_360px]">
 
-      <section class="grid gap-3 content-start">
+      <section class="exercise__main grid gap-3 content-start">
         <!-- перерыв между упражнениями -->
         <rest-card v-if="isRest" :left="restLeft" :next="nextLabel" @skip="next" />
 
@@ -189,7 +189,7 @@ export default defineComponent({
         <pose-steps v-if="!ui.replay" />
       </section>
 
-      <aside class="rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">
+      <aside class="exercise__aside rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">
         <side-panel />
       </aside>
     </div>

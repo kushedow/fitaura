@@ -264,6 +264,42 @@ cd app && .venv/bin/python voice_guidance.py
 максимальной частоте «строка на кадр» раздувала бы базу втрое, а для калибровки порогов
 10 к/с достаточно.
 
+### БЭМ-разметка: адреса для JS и ИИ
+
+Стили в клиенте — Tailwind-утилиты, а поверх них в разметку добавлены **БЭМ-классы**.
+Они нужны не для оформления, а как устойчивые адреса: по ним скрипты, тесты и
+ассистенты находят нужный узел, не полагаясь на порядок `div`‑ов и не читая портянку
+утилит.
+
+Правила простые:
+
+- у каждого компонента **один корневой блок** в `kebab-case` (`stage`, `replay`, `tracked`),
+  он же первый класс корневого элемента;
+- элементы — `блок__элемент` (`replay__timeline`, `tracked__row`);
+- состояния — модификатор `--`: `tracked__row--active`, `replay__ref--active`,
+  `training__status--live`, `stage__frame-side--top`;
+- имена уникальны между файлами, элемент не переиспользуется в другом блоке —
+  это проверяет линт «БЭМ-разметка» в `test_logic.py`;
+- утилиты Tailwind остаются рядом и по-прежнему делают всю вёрстку.
+
+| блок | компонент | что можно адресовать |
+|---|---|---|
+| `app` | `App.js` | `app__toasts`, `app__toast` |
+| `stage` | `components/Stage.js` | `stage__video`, `stage__overlay`, `stage__media`, `stage__frame-side--top|bottom|left|right`, `stage__start`, `stage__start-button`, `stage__stop`, `stage__ring`, `stage__ring-value`, `stage__counter`, `stage__counter-value`, `stage__hint` |
+| `stage-area` | `StageArea.js` | `stage-area__camera`, `stage-area__replay` |
+| `poses` | `Poses.js` | `poses__item`, `poses__figure`, `poses__name`, `poses__check`, `poses__fill` |
+| `replay` | `Replay.js` | `replay__canvas`, `replay__header`, `replay__rep`, `replay__pose`, `replay__accuracy`, `replay__paused`, `replay__score`, `replay__ref` (+`--active`), `replay__timeline`, `replay__segment`, `replay__playhead`, `replay__time`, `replay__close` |
+| `rest` | `RestCard.js` | `rest__seconds`, `rest__unit`, `rest__skip`, `rest__next` |
+| `tracked` | `TrackedExercises.js` | `tracked__row` (+`--active`), `tracked__index`, `tracked__name`, `tracked__time`, `tracked__segment`, `tracked__counter`, `tracked__total`, `tracked__total-accuracy` |
+| `panel` | `Panel.js` | `panel__summary`, `panel__reset` |
+| `trainings` | `views/Trainings.js` | `trainings__card` (+`--active`), `trainings__card-title`, `trainings__level`, `trainings__composition`, `trainings__minutes`, `trainings__status`, `trainings__open`, `trainings__free` |
+| `training` | `views/Training.js` | `training__back`, `training__title`, `training__meta`, `training__start`, `training__row`, `training__rest`, `training__number`, `training__name`, `training__target` |
+| `exercise` | `views/Exercise.js` | `exercise__back`, `exercise__title`, `exercise__main`, `exercise__aside` |
+
+Примеры для скриптов: `.tracked__segment` — сегменты полоски (клик открывает повтор),
+`.replay__timeline` — таймлайн для перемотки, `.stage__stop` — кнопка «Стоп»,
+`.trainings__card` — карточка тренировки.
+
 ### Расчёт точности в клиенте: `accuracy.js`
 
 Всё, что связано с точностью на клиенте, собрано в `static/vue/accuracy.js` — раньше

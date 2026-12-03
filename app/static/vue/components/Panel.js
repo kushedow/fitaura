@@ -28,10 +28,10 @@ export default defineComponent({
     return { training, resetTraining };
   },
   template: `
-  <div class="grid gap-3">
+  <div class="panel grid gap-3">
     <tracked-exercises />
 
-    <div class="flex items-baseline justify-between gap-2 pt-2 border-t border-slate-700/60
+    <div class="panel__summary flex items-baseline justify-between gap-2 pt-2 border-t border-slate-700/60
                 text-[12px] text-slate-400">
       <span>подходов <b class="text-slate-200 tabular-nums">{{ training.totalSets }}</b></span>
       <span>повторов <b class="text-slate-200 tabular-nums">{{ training.totalReps }}</b></span>
@@ -39,7 +39,7 @@ export default defineComponent({
     </div>
 
     <button @click="resetTraining"
-            class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-red-400/40
+            class="panel__reset cursor-pointer w-full px-3 py-2 rounded-xl bg-slate-800 border border-red-400/40
                    text-red-200 text-[13px] font-semibold hover:bg-red-950/60
                    hover:border-red-400/70 transition cursor-pointer ">
       Сбросить тренировку

@@ -33,27 +33,27 @@ export default defineComponent({
     return { poses };
   },
   template: `
-  <div v-if="poses.length" class="flex gap-2">
+  <div v-if="poses.length" class="poses flex gap-2">
     <div v-for="pose in poses" :key="pose.index"
-         class="relative flex-1 min-w-[70px] overflow-hidden rounded-xl border px-1.5 pt-1.5 pb-1
+         class="poses__item relative flex-1 min-w-[70px] overflow-hidden rounded-xl border px-1.5 pt-1.5 pb-1
                 grid justify-items-center gap-0.5 transition-colors duration-200"
          :class="pose.done
            ? 'border-emerald-500 bg-emerald-50'
            : pose.active
              ? 'border-sky-400 bg-white ring-2 ring-sky-400/40'
              : 'border-amber-200 bg-amber-50'">
-      <div class="absolute inset-y-0 left-0 bg-emerald-700/30 transition-all duration-150"
+      <div class="poses__fill absolute inset-y-0 left-0 bg-emerald-700/30 transition-all duration-150"
            :style="{ width: pose.fill + '%' }"></div>
 
-      <svg viewBox="0 0 100 100" class="relative w-12 h-12" v-html="pose.svg"></svg>
+      <svg viewBox="0 0 100 100" class="poses__figure relative w-12 h-12" v-html="pose.svg"></svg>
 
-      <div class="relative text-[11px] leading-tight text-center font-medium"
+      <div class="poses__name relative text-[11px] leading-tight text-center font-medium"
            :class="pose.done ? 'text-emerald-800' : pose.active ? 'text-sky-800' : 'text-amber-900/70'">
         {{ pose.name }}
       </div>
 
       <span v-if="pose.done"
-            class="absolute top-0.5 right-1.5 text-emerald-600 text-xs font-black">✓</span>
+            class="poses__check absolute top-0.5 right-1.5 text-emerald-600 text-xs font-black">✓</span>
     </div>
   </div>`,
 });

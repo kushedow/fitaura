@@ -135,56 +135,56 @@ export default defineComponent({
     };
   },
   template: `
-  <section class="grid gap-2">
-    <div class="flex items-baseline justify-between">
-      <h3 class="text-[11px] uppercase tracking-widest text-slate-500 font-bold">Упражнения</h3>
-      <span class="text-[11px] text-slate-500 tabular-nums">
+  <section class="tracked grid gap-2">
+    <div class="tracked__header flex items-baseline justify-between">
+      <h3 class="tracked__title text-[11px] uppercase tracking-widest text-slate-500 font-bold">Упражнения</h3>
+      <span class="tracked__count text-[11px] text-slate-500 tabular-nums">
         {{ startedCount }} / {{ all.length }}
       </span>
     </div>
 
-    <p v-if="!rows.length" class="text-[12px] text-slate-500 leading-snug">
+    <p v-if="!rows.length" class="tracked__empty text-[12px] text-slate-500 leading-snug">
       список пуст — каталог упражнений ещё не загрузился
     </p>
 
-    <div v-else class="grid gap-1">
+    <div v-else class="tracked__list grid gap-1">
       <div v-for="(row, index) in rows" :key="row.exerciseId"
            role="button"
            tabindex="0"
            @click="open(row)"
            @keydown.enter="open(row)"
            :title="row.name"
-           class="cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
+           class="tracked__row cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
                   hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
            :class="row.active
-             ? 'bg-emerald-500/10 border-emerald-400/60'
+             ? 'tracked__row--active bg-emerald-500/10 border-emerald-400/60'
              : 'bg-slate-900/60 border-transparent hover:bg-slate-900'">
 
         <div class="flex items-baseline gap-2">
-          <span class="shrink-0 w-4 text-right text-[11px] tabular-nums font-semibold"
+          <span class="tracked__index shrink-0 w-4 text-right text-[11px] tabular-nums font-semibold"
                 :class="row.active ? 'text-emerald-300' : 'text-slate-600'">{{ index + 1 }}</span>
-          <span class="truncate text-[13px] font-semibold"
+          <span class="tracked__name truncate text-[13px] font-semibold"
                 :class="row.active ? 'text-emerald-200'
                         : row.started ? 'text-slate-300' : 'text-slate-500'">{{ row.name }}</span>
-          <span class="ml-auto shrink-0 text-[13px] font-bold tabular-nums"
+          <span class="tracked__time ml-auto shrink-0 text-[13px] font-bold tabular-nums"
                 :class="row.started ? 'text-slate-200' : 'text-slate-600'">
             {{ row.timeLabel }}
           </span>
         </div>
 
-        <div class="flex items-center gap-2 pl-6">
+        <div class="tracked__progress flex items-center gap-2 pl-6">
           <!-- полоска по числу повторов: сегмент = повтор, клик открывает его повтор -->
-          <div class="flex-1 flex gap-[2px] h-2">
+          <div class="tracked__bar flex-1 flex gap-[2px] h-2">
             <button v-for="s in segmentCount(row)" :key="s"
                     type="button"
                     @click.stop="openRep(row, s - 1)"
                     :disabled="!hasReplay(row, s - 1)"
                     :title="s - 1 < row.reps ? 'посмотреть повтор ' + s : 'повтор ещё не сделан'"
-                    class="flex-1 rounded-[1px] transition-colors duration-300
+                    class="tracked__segment flex-1 rounded-[1px] transition-colors duration-300
                            disabled:cursor-default cursor-pointer"
                     :class="segmentClass(row, s - 1)"></button>
           </div>
-          <span class="shrink-0 text-[11px] text-slate-400 tabular-nums font-semibold">
+          <span class="tracked__counter shrink-0 text-[11px] text-slate-400 tabular-nums font-semibold">
             {{ countLabel(row) }}
           </span>
         </div>
@@ -192,13 +192,13 @@ export default defineComponent({
 
       <div v-if="restCount" class="text-[11px] text-slate-500 pl-2">и ещё {{ restCount }}…</div>
 
-      <div class="flex items-center gap-2 px-2 pt-1 mt-0.5 border-t border-slate-700/60
+      <div class="tracked__total flex items-center gap-2 px-2 pt-1 mt-0.5 border-t border-slate-700/60
                   text-[11px] text-slate-400">
         <span>всего</span>
         <span class="tabular-nums font-semibold text-slate-200">{{ total.timeLabel }}</span>
         <span class="ml-auto tabular-nums">
           средняя точность
-          <b :class="accuracyClass(total.accuracy)">{{ accuracyLabel(total.accuracy) }}</b>
+          <b class="tracked__total-accuracy" :class="accuracyClass(total.accuracy)">{{ accuracyLabel(total.accuracy) }}</b>
         </span>
       </div>
     </div>

@@ -1069,15 +1069,15 @@ def test_hidden_without_skeleton():
     elif "recognized" not in hint.group(1):
         fails.append(f"инструкция показывается при {hint.group(1)}")
 
-    # счётчик повторов
-    counter = _re.search(r'v-if="([^"]*)"\s*\n\s*class="absolute right-6 bottom-4', stage)
+    # счётчик повторов: класс БЭМ идёт первым в атрибуте, ищем по нему
+    counter = _re.search(r'v-if="([^"]*)"\s*\n\s*class="stage__counter', stage)
     if not counter:
         fails.append("не нашёл блок счётчика повторов")
     elif "recognized" not in counter.group(1):
         fails.append(f"счётчик показывается при {counter.group(1)}")
 
     # ни один из блоков не должен зависеть только от «камера включена»
-    for pattern, name in (("left-6 bottom-5 w-24 h-24", "кольцо"), ("right-6 bottom-4", "счётчик")):
+    for pattern, name in (("stage__ring ", "кольцо"), ("stage__counter ", "счётчик")):
         m = _re.search(r'v-if="exercise\.running"\s*\n?[^>]*' + _re.escape(pattern), stage)
         if m:
             fails.append(f"{name} показывается просто при включённой камере")
@@ -1186,6 +1186,60 @@ def test_clickable_cursor():
 
     if total == 0:
         fails.append("не нашёл ни одного кликабельного элемента — проверка сломалась")
+    return fails
+
+
+def test_bem_markup():
+    """В разметке есть БЭМ-имена: они нужны как адреса для JS, тестов и ИИ.
+
+    Стили остаются на Tailwind, а БЭМ-классы — семантические крючки: у каждого
+    компонента один корневой блок, элементы вида `block__element`, состояния —
+    модификаторы `--active`. Проверяем структуру, а не оформление.
+    """
+    import re as _re
+    fails = []
+    files = sorted((server.STATIC_DIR / "vue" / "components").glob("*.js")) + \
+        sorted((server.STATIC_DIR / "vue" / "views").glob("*.js")) + \
+        [server.STATIC_DIR / "vue" / "App.js"]
+
+    bem = _re.compile(r"\b([a-z][a-z0-9-]*)__([a-z0-9-]+)(?:--([a-z0-9-]+))?\b")
+    owners = {}
+    for path in files:
+        src = path.read_text("utf-8")
+        m = _re.search(r"template:\s*`(.*?)`,\s*\n\}\)", src, _re.S)
+        if not m:
+            continue
+        tpl = m.group(1)
+        names = bem.findall(tpl)
+        if not names:
+            fails.append(f"{path.name}: в шаблоне нет ни одного БЭМ-класса")
+            continue
+        block = names[0][0]
+        if len({n[0] for n in names}) != 1:
+            fails.append(f"{path.name}: в шаблоне несколько блоков: {sorted({n[0] for n in names})}")
+        # корневой элемент шаблона должен нести класс блока
+        root = _re.search(r"^\s*<[a-zA-Z][^>]*?class=\"([^\"]*)\"", tpl, _re.S | _re.M)
+        if not root or block not in root.group(1).split():
+            fails.append(f"{path.name}: у корневого элемента нет класса {block}")
+        # все элементы принадлежат своему блоку, имена уникальны между файлами
+        for owner, element, modifier in names:
+            if owner != block:
+                fails.append(f"{path.name}: элемент {owner}__{element} из чужого блока")
+            key = f"{owner}__{element}"
+            if key in owners and owners[key] != path.name:
+                fails.append(f"{key} встречается и в {owners[key]}, и в {path.name}")
+            owners[key] = path.name
+            if modifier and f"{key}" not in owners:
+                fails.append(f"{path.name}: модификатор у неизвестного элемента {key}")
+
+        # модификаторы объявлены там же, где и элемент
+        declared = {f"{o}__{e}" for o, e, _ in names}
+        for owner, element, _mod in names:
+            if f"{owner}__{element}" not in declared:
+                fails.append(f"{path.name}: модификатор без элемента {owner}__{element}")
+
+    if len(owners) < 50:
+        fails.append(f"БЭМ-имён всего {len(owners)} — похоже, разметка размечена не полностью")
     return fails
 
 
@@ -1501,6 +1555,7 @@ def main():
         ("зеркало видео", test_mirror),
         ("привязки шаблонов", test_template_bindings),
         ("курсор у кликабельных", test_clickable_cursor),
+        ("БЭМ-разметка", test_bem_markup),
     ]
     total_fails = []
     for name, fn in tests:

@@ -25,13 +25,13 @@ export default defineComponent({
     return { ui, toastClass };
   },
   template: `
-  <div class="min-h-screen">
+  <div class="app min-h-screen">
     <router-view />
 
     <!-- уведомления -->
-    <div class="fixed top-4 right-4 grid gap-2 z-50">
+    <div class="app__toasts fixed top-4 right-4 grid gap-2 z-50">
       <div v-for="toast in ui.toasts" :key="toast.id"
-           class="px-3.5 py-2 rounded-xl bg-slate-950/90 border backdrop-blur text-[13px] font-medium cursor-pointer "
+           class="app__toast px-3.5 py-2 rounded-xl bg-slate-950/90 border backdrop-blur text-[13px] font-medium cursor-pointer "
            :class="toastClass(toast.kind)"
            @click="ui.dismiss(toast.id)">
         {{ toast.text }}
