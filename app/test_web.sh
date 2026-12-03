@@ -91,9 +91,9 @@ check() {
       failed=1
     fi
   done
-  if grep -q "Uncaught" "$LOG"; then
+  if grep -qE ":CONSOLE.*(Uncaught|TypeError|ReferenceError|SyntaxError|Unhandled)" "$LOG"; then
     echo "  ФЕЙЛ  $route — ошибка в консоли браузера:"
-    grep "Uncaught" "$LOG" | head -3 | sed 's/^/          /'
+    grep -E ":CONSOLE" "$LOG" | head -3 | sed 's/^/          /'
     failed=1
   fi
 
@@ -120,9 +120,9 @@ check_absent() {
       failed=1
     fi
   done
-  if grep -q "Uncaught" "$LOG"; then
+  if grep -qE ":CONSOLE.*(Uncaught|TypeError|ReferenceError|SyntaxError|Unhandled)" "$LOG"; then
     echo "  ФЕЙЛ  $route — ошибка в консоли браузера:"
-    grep "Uncaught" "$LOG" | head -3 | sed 's/^/          /'
+    grep -E ":CONSOLE" "$LOG" | head -3 | sed 's/^/          /'
     failed=1
   fi
 
@@ -136,13 +136,16 @@ check_absent() {
 echo "проверяю экраны:"
 check "/vue/" "Тренировки" "Утренняя зарядка" "Свободный режим"
 check "/vue/trainings/morning" "Порядок" "Приседания" "перерыв" "Начать тренировку"
-check "/vue/exercise" "камера выключена" "распознавание"
+check "/vue/exercise" "камера выключена" "Упражнения"
+# экран упражнения внутри тренировки: справа список упражнений с прогрессом
+check "/vue/exercise?training=morning&item=0" "Упражнения" "Приседания" "Планка"
+check_absent_placeholder=
 check "/" "Включить камеру" "Приседания"
 
 # удалённых настроек на экранах быть не должно.
 # «фронтально» и «звук» в проверку не берём: они законно остались как справка —
 # ракурс упражнения в списке и строка состояния звука в панели.
-check_absent "/vue/exercise" "Сброс счёта" "зеркало"
+check_absent "/vue/exercise" "Сброс счёта" "зеркало" "распознавание" "метрики"
 
 # в исходной разметке ванильного клиента не должно остаться самих элементов
 : > "$DOM"

@@ -90,7 +90,31 @@ check('упражнение выбрано по uuid напрямую', exercise
 check('неизвестный uuid не ломает выбор',
       exercise.selectByUuid('нет-такого') === null && exercise.exerciseId === 'tree');
 
-// 10. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
+// 10. силуэт эталона: только когда видно голову, колени и руки
+exercise.running = true;
+exercise.parts = { head: true, knees: true, arms: true, arm: true };
+check('голова, колени и руки видны — силуэт показываем', exercise.silhouetteVisible === true);
+
+exercise.parts = { head: true, knees: true, arms: false, arm: true };
+check('сбоку видна одна рука — силуэт показываем', exercise.silhouetteVisible === true,
+      `parts=${JSON.stringify(exercise.parts)}`);
+
+exercise.parts = { head: false, knees: true, arms: true, arm: true };
+check('головы нет — силуэт скрыт', exercise.silhouetteVisible === false);
+
+exercise.parts = { head: true, knees: false, arms: true, arm: true };
+check('коленей нет — силуэт скрыт', exercise.silhouetteVisible === false);
+
+exercise.parts = { head: true, knees: true, arms: false, arm: false };
+check('рук нет — силуэт скрыт', exercise.silhouetteVisible === false);
+
+exercise.parts = { head: true, knees: true, arms: true, arm: true };
+exercise.running = false;
+check('камера выключена — силуэт скрыт', exercise.silhouetteVisible === false);
+exercise.running = true;
+exercise.parts = {};
+
+// 11. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));
 check('тон позы растёт: 2 выше 1, 3 выше 2 и так далее',
       freqs.every((f, i) => i === 0 || f > freqs[i - 1]),
@@ -171,7 +195,7 @@ training.reset();
 check('после сброса список пуст', training.trackedExercises.length === 0,
       `строк ${training.trackedExercises.length}`);
 
-// 12. каждый файл тренировки проходится по шагам целиком
+// 13. каждый файл тренировки проходится по шагам целиком
 for (const t of training.trainings) {
   training.leaveRun();
   currentTrainingId = t.id;

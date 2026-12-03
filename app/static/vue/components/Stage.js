@@ -39,7 +39,8 @@ export default defineComponent({
           el.height = video.value.videoHeight;
         }
       }
-      renderer.frame(exercise.freshLandmarks, exercise.running ? exercise.target : null);
+      // эталонный силуэт — только когда видно голову, колени и руки
+      renderer.frame(exercise.freshLandmarks, exercise.silhouetteVisible ? exercise.target : null);
     }
 
     onMounted(() => {

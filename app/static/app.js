@@ -118,6 +118,7 @@ const FPS_IDLE = 1;
 const IDLE_AFTER_MISSES = 3;
 
 const state = {
+  ghostVisible: false,     // рисовать ли силуэт эталона (голова+колени+руки)
   missStreak: 0,
   sessionId: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
   exerciseId: null,
@@ -794,7 +795,7 @@ function pumpOverlay() {
     }
   }
   octx.clearRect(0, 0, overlay.width, overlay.height);
-  drawTarget(state.targetSkeleton, state.shown, overlay.width, overlay.height);
+  drawTarget(state.ghostVisible ? state.targetSkeleton : null, state.shown, overlay.width, overlay.height);
   drawSkeleton(state.shown, overlay.width, overlay.height);
   if (fade < 1) octx.globalAlpha = 1;
 }
@@ -971,6 +972,8 @@ function render(data) {
 
   // рамка по краям: видно ли голову, ноги, левую и правую руку
   const parts = data.parts || {};
+  // силуэт эталона — только когда видно голову, колени и руки
+  state.ghostVisible = Boolean(parts.head && parts.knees && (parts.arms || parts.arm));
   if (data.required) state.required = data.required;
   state.lastBody = data.body || null;
   setFrame(state.lastBody);

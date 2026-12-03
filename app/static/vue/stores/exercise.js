@@ -131,6 +131,18 @@ export const useExerciseStore = defineStore('exercise', {
       return (this.required || []).map((p) => labels[p] || p);
     },
     /**
+     * Показывать ли силуэт эталонной позы.
+     *
+     * Только когда видно голову, колени и руки: без них сравнивать нечего, а
+     * полупрозрачное тело поверх непонятного кадра только мешает.
+     */
+    silhouetteVisible() {
+      const p = this.parts || {};
+      const arms = p.arms || p.arm;
+      return Boolean(this.running && p.head && p.knees && arms);
+    },
+
+    /**
      * Номер позы, для которой сейчас должен звучать тон удержания, или null.
      *
      * Поза «взята» — это когда условия выполнены и плитка начала закрашиваться:
