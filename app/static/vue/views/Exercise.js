@@ -4,10 +4,10 @@
    а список упражнений с прогрессом виден справа. */
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import CameraStage from '../components/Stage.js';
+import StageArea from '../components/StageArea.js';
 import PoseSteps from '../components/Poses.js';
+import RestCard from '../components/RestCard.js';
 import SidePanel from '../components/Panel.js';
-import ReplayPanel from '../components/Replay.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
@@ -15,7 +15,7 @@ import { isItemComplete, itemTarget } from '../trainings/index.js';
 
 export default defineComponent({
   name: 'ExerciseView',
-  components: { CameraStage, PoseSteps, SidePanel, ReplayPanel },
+  components: { StageArea, PoseSteps, RestCard, SidePanel },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -179,26 +179,13 @@ export default defineComponent({
 
       <section class="grid gap-3 content-start">
         <!-- перерыв между упражнениями -->
-        <div v-if="isRest" class="rounded-2xl border border-sky-400/40 bg-sky-500/10 p-4 grid gap-3">
-          <div class="text-[11px] uppercase tracking-widest text-sky-300 font-bold">перерыв</div>
-          <div class="flex items-end gap-3">
-            <span class="text-5xl font-extrabold tabular-nums text-sky-100 leading-none">{{ restLeft }}</span>
-            <span class="text-slate-400 text-sm pb-1">секунд</span>
-            <button @click="next"
-                    class="ml-auto px-3 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/50
-                           text-sky-100 text-[13px] font-semibold hover:bg-sky-500/30 transition">
-              пропустить
-            </button>
-          </div>
-          <div class="text-[12px] text-slate-400">дальше: {{ nextLabel }}</div>
-        </div>
+        <rest-card v-if="isRest" :left="restLeft" :next="nextLabel" @skip="next" />
 
-        <!-- повтор выбранного упражнения показываем вместо камеры.
-             Камера при этом остаётся смонтированной (v-show), иначе Stage при
-             размонтировании останавливает поток и после закрытия повтора его
-             пришлось бы включать заново. -->
-        <replay-panel v-if="ui.replay" />
-        <div v-show="!ui.replay"><camera-stage /></div>
+        <!-- видео или повтор на его месте; во время перерыва камера остаётся
+             смонтированной, просто на паузе -->
+        <stage-area />
+
+        <!-- эталонные позы упражнения -->
         <pose-steps v-if="!ui.replay" />
       </section>
 

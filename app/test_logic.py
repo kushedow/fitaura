@@ -1000,6 +1000,51 @@ def test_target_silhouette():
     return fails
 
 
+def test_components_split():
+    """Видео, позы и остальные блоки экрана упражнения — отдельные компоненты.
+
+    Экран (`views/Exercise.js`) должен быть композицией компонентов: ни тега video,
+    ни canvas, ни разметки плиток поз в нём быть не может.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    view = (vue / "views" / "Exercise.js").read_text("utf-8")
+    stage = (vue / "components" / "Stage.js").read_text("utf-8")
+    poses = (vue / "components" / "Poses.js").read_text("utf-8")
+    area = (vue / "components" / "StageArea.js").read_text("utf-8")
+    rest = (vue / "components" / "RestCard.js").read_text("utf-8")
+
+    # 1. в экране — только компоненты, без сырой разметки видео и поз
+    for tag in ("<video", "<canvas", "<svg"):
+        if tag in view:
+            fails.append(f"в экране упражнения остался сырой тег {tag}")
+    for block in ("<stage-area", "<pose-steps", "<rest-card", "<side-panel"):
+        if block not in view:
+            fails.append(f"экран не использует компонент {block}")
+
+    # 2. видео живёт в своём компоненте
+    for tag in ("<video", "<canvas"):
+        if tag not in stage:
+            fails.append(f"в Stage.js нет тега {tag} — это и есть компонент видео")
+
+    # 3. плитки поз — в своём, и без видео внутри
+    if '<svg viewBox="0 0 100 100"' not in poses:
+        fails.append("в Poses.js нет плиток поз со схемой человечка")
+    if "<video" in poses:
+        fails.append("в Poses.js появилось видео — блоки должны быть раздельными")
+
+    # 4. зона видео сама выбирает камеру или повтор, и не гасит камеру
+    if "CameraStage" not in area or "ReplayPanel" not in area:
+        fails.append("StageArea.js не собирает камеру и повтор вместе")
+    if "v-show" not in area:
+        fails.append("StageArea.js размонтирует камеру (нужен v-show, иначе поток гаснет)")
+
+    # 5. карточка перерыва ничего не считает сама: время приходит пропом
+    if "props:" not in rest or "emits:" not in rest:
+        fails.append("RestCard.js должен брать время пропом и сообщать о пропуске")
+    return fails
+
+
 def test_infer_rate():
     """Частота инференса: асанам 5 к/с, быстрым упражнениям — максимум; база прорежена."""
     fails = []
@@ -1307,6 +1352,7 @@ def main():
         ("частота инференса", test_infer_rate),
         ("рамка по краям видео", test_frame_css),
         ("силуэт эталонной позы", test_target_silhouette),
+        ("экраны собраны из компонентов", test_components_split),
     ]
     total_fails = []
     for name, fn in tests:
