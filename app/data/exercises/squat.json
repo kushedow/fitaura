@@ -1,0 +1,74 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 1,
+  "id": "squat",
+  "name": "Приседания",
+  "forms": {
+    "one": "приседание",
+    "few": "приседания",
+    "many": "приседаний",
+    "of": "приседания"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 12,
+  "poses": [
+    {
+      "id": "stand",
+      "name": "Стойка",
+      "hint": "Встаньте прямо, руки свободно",
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      },
+      "figure": "stand",
+      "hold_ms": 400
+    },
+    {
+      "id": "deep",
+      "name": "Присед",
+      "hint": "Сядьте до прямого угла в колене",
+      "when": {
+        "knee_max": 100
+      },
+      "figure": "crouch",
+      "hold_ms": 2500
+    },
+    {
+      "id": "stand2",
+      "name": "Возврат",
+      "hint": "Встаньте обратно, не наклоняясь вперёд",
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      },
+      "figure": "stand",
+      "hold_ms": 400
+    }
+  ],
+  "checkpoints": [
+    {
+      "metric": "depth",
+      "msg": "Глубже: колено до прямого угла"
+    },
+    {
+      "metric": "trunk",
+      "msg": "Корпус заваливается — держите грудь выше"
+    }
+  ],
+  "note": "hold_ms у позы — сколько держать позу, чтобы она закрасилась",
+  "uuid": "38e233f3-b32c-5fc1-8ac0-87b2ef9165bb",
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ]
+}

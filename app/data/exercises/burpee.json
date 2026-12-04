@@ -1,0 +1,93 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 2,
+  "id": "burpee",
+  "name": "Берпи",
+  "forms": {
+    "one": "берпи",
+    "few": "берпи",
+    "many": "берпи",
+    "of": "берпи"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 9000,
+  "view": "side",
+  "view_hint": "Встаньте боком и отойдите так, чтобы в кадр влезали и стопы, и руки над головой",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 0,
+  "poses": [
+    {
+      "id": "stand",
+      "name": "Стойка",
+      "hint": "Исходное положение",
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      },
+      "figure": "stand",
+      "hold_ms": 300
+    },
+    {
+      "id": "squat",
+      "name": "Присед",
+      "hint": "Присядьте и поставьте руки на пол",
+      "when": {
+        "knee_max": 120,
+        "trunk_max": 60
+      },
+      "figure": "crouch",
+      "hold_ms": 700
+    },
+    {
+      "id": "plank",
+      "name": "Планка",
+      "hint": "Выпрыгните в планку: корпус в линию, ноги прямые",
+      "when": {
+        "trunk_min": 65,
+        "knee_min": 150
+      },
+      "figure": "plank",
+      "hold_ms": 2000
+    },
+    {
+      "id": "squat2",
+      "name": "Присед",
+      "hint": "Подтяните ноги обратно под себя",
+      "when": {
+        "knee_max": 120,
+        "trunk_max": 60
+      },
+      "figure": "crouch",
+      "hold_ms": 700
+    },
+    {
+      "id": "stand2",
+      "name": "Прыжок",
+      "hint": "Встаньте и выпрямитесь — это повтор",
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      },
+      "figure": "jump",
+      "hold_ms": 300
+    }
+  ],
+  "checkpoints": [
+    {
+      "metric": "plank",
+      "msg": "В планке выпрямите ноги — корпус в линию"
+    }
+  ],
+  "note": "hold_ms у позы — сколько держать позу, чтобы она закрасилась",
+  "uuid": "33c7ebbe-4085-563e-a9bc-761dd47fe58d",
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ]
+}

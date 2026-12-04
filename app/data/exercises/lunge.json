@@ -1,0 +1,74 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 7,
+  "id": "lunge",
+  "uuid": "a5d141b9-e357-5529-99ca-7553da283945",
+  "name": "Выпады",
+  "forms": {
+    "one": "выпад",
+    "few": "выпада",
+    "many": "выпадов",
+    "of": "выпадов"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "match_grace_ms": 300,
+  "max_step_ms": 8000,
+  "view": "side",
+  "view_hint": "Встаньте боком, чтобы были видны оба колена и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 12,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "id": "stand",
+      "name": "Стойка",
+      "figure": "stand",
+      "hold_ms": 400,
+      "hint": "Встаньте прямо",
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      }
+    },
+    {
+      "id": "lunge",
+      "name": "Выпад",
+      "figure": "lunge",
+      "hold_ms": 1200,
+      "hint": "Шагните вперёд и опуститесь: оба колена под прямым углом",
+      "when": {
+        "knee_max": 115,
+        "hip_height_max": 1.6
+      }
+    },
+    {
+      "id": "back",
+      "name": "Возврат",
+      "figure": "stand",
+      "hold_ms": 400,
+      "hint": "Вернитесь в стойку",
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      }
+    }
+  ],
+  "checkpoints": [
+    {
+      "metric": "knee",
+      "msg": "Ниже: опускайтесь до прямого угла в колене"
+    },
+    {
+      "metric": "trunk",
+      "msg": "Корпус держите вертикально"
+    }
+  ]
+}

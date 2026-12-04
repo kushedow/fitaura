@@ -13,6 +13,6 @@ APP_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = APP_DIR / "data"
 STATIC_DIR = APP_DIR / "static"
 MODEL_PATH = APP_DIR / "models" / "pose_landmarker_full.task"
-EXERCISES_PATH = DATA_DIR / "exercises.json"
+EXERCISES_DIR = DATA_DIR / "exercises"      # по файлу на упражнение
 FIGURES_PATH = STATIC_DIR / "figures.json"
 DB_PATH = DATA_DIR / "fitaura.db"

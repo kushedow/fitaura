@@ -1,0 +1,64 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 3,
+  "id": "arm_raise",
+  "uuid": "31298eaf-3e52-53a4-af70-c695b2f87f87",
+  "name": "Подъём рук через стороны",
+  "forms": {
+    "one": "подъём рук через стороны",
+    "few": "подъёма рук через стороны",
+    "many": "подъёмов рук через стороны",
+    "of": "подъёма рук через стороны"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "match_grace_ms": 300,
+  "max_step_ms": 6000,
+  "view": "front",
+  "view_hint": "Встаньте фронтально и отойдите так, чтобы разведённые в стороны руки влезали в кадр",
+  "requires_basis": "hip_line",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 10,
+  "recognition": [
+    "head",
+    "knees"
+  ],
+  "poses": [
+    {
+      "id": "down",
+      "name": "Руки внизу",
+      "figure": "stand",
+      "hold_ms": 400,
+      "hint": "Опустите руки вниз, можно не прижимая к телу",
+      "when": {
+        "hands_overhead_max": -0.85
+      }
+    },
+    {
+      "id": "side",
+      "name": "Руки в стороны",
+      "figure": "arms_side",
+      "hold_ms": 200,
+      "hint": "Разведите прямые руки в стороны до уровня плеч",
+      "when": {
+        "hands_overhead_min": -1.1,
+        "hands_overhead_max": 0.15,
+        "wrist_span_min": 1.5
+      }
+    },
+    {
+      "id": "up",
+      "name": "Руки вверх",
+      "figure": "arms_up",
+      "hold_ms": 700,
+      "hint": "Поднимите руки над головой",
+      "when": {
+        "hands_overhead_min": 0.2
+      }
+    }
+  ],
+  "checkpoints": []
+}

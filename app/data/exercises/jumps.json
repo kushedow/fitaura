@@ -1,0 +1,74 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 9,
+  "id": "jumps",
+  "uuid": "7bf9dae1-dd78-54c8-96ff-a22f9687284f",
+  "name": "Прыжки на месте",
+  "forms": {
+    "one": "прыжок на месте",
+    "few": "прыжка на месте",
+    "many": "прыжков на месте",
+    "of": "прыжков на месте"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "match_grace_ms": 300,
+  "max_step_ms": 6000,
+  "view": "front",
+  "view_hint": "Встаньте фронтально и отойдите так, чтобы разведённые руки и ноги влезали в кадр",
+  "requires_basis": "hip_line",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 0,
+  "recognition": [
+    "head",
+    "knees"
+  ],
+  "poses": [
+    {
+      "id": "stand",
+      "name": "Стойка",
+      "figure": "stand",
+      "hold_ms": 300,
+      "hint": "Ноги вместе, руки внизу",
+      "when": {
+        "ankle_span_max": 0.8,
+        "hands_overhead_max": -0.6
+      }
+    },
+    {
+      "id": "open",
+      "name": "Ноги врозь, руки вверх",
+      "figure": "jumping_jack",
+      "hold_ms": 400,
+      "hint": "Прыжком разведите ноги и поднимите руки через стороны",
+      "when": {
+        "ankle_span_min": 1.0,
+        "hands_overhead_min": 0.2
+      }
+    },
+    {
+      "id": "back",
+      "name": "Стойка",
+      "figure": "stand",
+      "hold_ms": 300,
+      "hint": "Прыжком вернитесь в стойку",
+      "when": {
+        "ankle_span_max": 0.8,
+        "hands_overhead_max": -0.6
+      }
+    }
+  ],
+  "checkpoints": [
+    {
+      "metric": "ankle_span",
+      "msg": "Шире: разводите ноги прыжком"
+    },
+    {
+      "metric": "hands_overhead",
+      "msg": "Руки выше — через стороны над головой"
+    }
+  ]
+}

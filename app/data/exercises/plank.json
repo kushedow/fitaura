@@ -1,0 +1,77 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 8,
+  "id": "plank",
+  "uuid": "81943aef-6936-5fa9-9362-96e39b85abb4",
+  "name": "Планка",
+  "forms": {
+    "one": "планка",
+    "few": "планки",
+    "many": "планок",
+    "of": "планки"
+  },
+  "kind": "static_hold",
+  "counter": "poses",
+  "sequence_mode": "hold",
+  "step_hold_ms": 400,
+  "release_ms": 400,
+  "match_grace_ms": 300,
+  "max_step_ms": 30000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере, в кадре должны быть и ладони, и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "chime",
+  "infer_fps": 5,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "id": "arms",
+      "name": "Упор на руках",
+      "figure": "pushup_top",
+      "hold_ms": 1000,
+      "hint": "Встаньте в упор на прямых руках",
+      "when": {
+        "trunk_min": 65,
+        "elbow_min": 145
+      }
+    },
+    {
+      "id": "line",
+      "name": "Корпус в линию",
+      "figure": "plank",
+      "hold_ms": 1500,
+      "hint": "Вытянитесь в линию: таз не проваливается, ноги прямые",
+      "when": {
+        "trunk_min": 72,
+        "knee_min": 150,
+        "elbow_min": 145
+      }
+    },
+    {
+      "id": "hold",
+      "name": "Держим планку",
+      "figure": "plank",
+      "hold_ms": 2500,
+      "hint": "Держите: дышите ровно, не поднимайте таз",
+      "when": {
+        "trunk_min": 75,
+        "knee_min": 150,
+        "elbow_min": 145
+      }
+    }
+  ],
+  "checkpoints": [
+    {
+      "metric": "trunk",
+      "msg": "Корпус в линию — таз не задирайте и не проваливайте"
+    },
+    {
+      "metric": "elbow",
+      "msg": "Руки прямые, локти не сгибаем"
+    }
+  ]
+}

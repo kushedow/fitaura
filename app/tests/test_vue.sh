@@ -12,11 +12,19 @@ cp -R "$APP_DIR/static/vue" "$TMP/app"
 rm -f "$TMP/app/index.html"
 cp "$APP_DIR/tests/test_vue.mjs" "$TMP/app/"
 
-# каталог упражнений из exercises.json — как ответ /api/exercises
-"$APP_DIR/.venv/bin/python" - "$APP_DIR/data/exercises.json" "$TMP/app/catalog.mjs" <<'PY'
-import json, sys
-data = json.load(open(sys.argv[1]))["exercises"]
-open(sys.argv[2], "w").write("export default " + json.dumps(data, ensure_ascii=False) + ";\n")
+# каталог упражнений из data/exercises/ — как ответ /api/exercises
+"$APP_DIR/.venv/bin/python" - "$APP_DIR/data/exercises" "$TMP/app/catalog.mjs" <<'PY'
+import json, pathlib, sys
+folder = pathlib.Path(sys.argv[1])
+found = []
+for path in sorted(folder.glob("*.json")):
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    spec.pop("schema", None)
+    order = spec.pop("order", 0)
+    found.append((order, spec))
+found.sort(key=lambda item: item[0])          # порядок каталога — как у сервера
+specs = [spec for _, spec in found]
+open(sys.argv[2], "w").write("export default " + json.dumps(specs, ensure_ascii=False) + ";\n")
 PY
 
 cat > "$TMP/app/shim.mjs" <<'JS'

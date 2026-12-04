@@ -1,0 +1,74 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 6,
+  "id": "pushup",
+  "uuid": "e26dc99e-1a50-593b-9233-eae252661938",
+  "name": "Отжимания",
+  "forms": {
+    "one": "отжимание",
+    "few": "отжимания",
+    "many": "отжиманий",
+    "of": "отжиманий"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "match_grace_ms": 300,
+  "max_step_ms": 8000,
+  "view": "side",
+  "view_hint": "Встаньте боком и отойдите так, чтобы в кадр влезали и стопы, и голова",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 10,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "id": "top",
+      "name": "Упор лёжа",
+      "figure": "pushup_top",
+      "hold_ms": 400,
+      "hint": "Примите упор лёжа: корпус в линию, руки прямые",
+      "when": {
+        "trunk_min": 70,
+        "elbow_min": 140
+      }
+    },
+    {
+      "id": "down",
+      "name": "Опустился",
+      "figure": "pushup_down",
+      "hold_ms": 700,
+      "hint": "Опустите грудь к полу, локти назад",
+      "when": {
+        "trunk_min": 60,
+        "elbow_max": 110
+      }
+    },
+    {
+      "id": "up",
+      "name": "Выжался",
+      "figure": "pushup_top",
+      "hold_ms": 400,
+      "hint": "Выжмите себя обратно в упор",
+      "when": {
+        "trunk_min": 70,
+        "elbow_min": 140
+      }
+    }
+  ],
+  "checkpoints": [
+    {
+      "metric": "elbow",
+      "msg": "Ниже: локти сгибайте до прямого угла"
+    },
+    {
+      "metric": "trunk",
+      "msg": "Держите корпус в линию, таз не проваливайте"
+    }
+  ]
+}

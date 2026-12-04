@@ -1,0 +1,67 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 4,
+  "id": "tree",
+  "name": "Поза дерева",
+  "forms": {
+    "one": "поза дерева",
+    "few": "позы дерева",
+    "many": "поз дерева",
+    "of": "позы дерева"
+  },
+  "kind": "static_hold",
+  "counter": "poses",
+  "sequence_mode": "hold",
+  "step_hold_ms": 400,
+  "release_ms": 400,
+  "max_step_ms": 30000,
+  "view": "front",
+  "view_hint": "Встаньте фронтально к камере, руки над головой",
+  "requires_basis": "hip_line",
+  "angles_3d": "off",
+  "sound": "chime",
+  "infer_fps": 5,
+  "poses": [
+    {
+      "id": "one_leg",
+      "name": "Опорная нога",
+      "hint": "Стоим на одной ноге, вторую отрываем от пола",
+      "when": {
+        "foot_lift_min": 0.35
+      },
+      "figure": "leg",
+      "hold_ms": 2000
+    },
+    {
+      "id": "foot_thigh",
+      "name": "Стопа к бедру",
+      "hint": "Прижмите стопу поднятой ноги к внутренней стороне бедра",
+      "when": {
+        "foot_lift_min": 0.6,
+        "foot_reach_max": 0.55,
+        "toe_lift_up_max": 0.3
+      },
+      "figure": "foot",
+      "hold_ms": 2000
+    },
+    {
+      "id": "hands_up",
+      "name": "Руки над головой",
+      "hint": "Сведите ладони над головой и держите",
+      "when": {
+        "foot_lift_min": 0.6,
+        "foot_reach_max": 0.55,
+        "hands_overhead_min": 0.05,
+        "wrist_span_max": 0.45,
+        "palm_up_min": 0.3,
+        "hand_span_max": 0.5,
+        "toe_lift_up_max": 0.3
+      },
+      "figure": "arms",
+      "hold_ms": 3000
+    }
+  ],
+  "note": "hold_ms у позы — сколько держать позу, чтобы она закрасилась",
+  "uuid": "613eda02-3df7-5f35-bc5b-20fa7ece1127",
+  "match_grace_ms": 300
+}

@@ -59,7 +59,7 @@ export function exerciseNumber(training, index) {
 
 /**
  * Русская форма слова после числа: 1 приседание, 3 приседания, 12 приседаний.
- * Формы лежат в `exercises.json` (`forms`), потому что «поза дерева» по общим
+ * Формы лежат в файле упражнения (`forms`), потому что «поза дерева» по общим
  * правилам не склоняется.
  */
 export function pluralForm(count, forms, fallback = '') {

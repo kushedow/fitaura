@@ -11,7 +11,7 @@ fitaura demo — сервер.
 
 API:
     GET  /api/health           состояние модели и статистика
-    GET  /api/exercises        каталог упражнений (app/data/exercises.json)
+    GET  /api/exercises        каталог упражнений (app/data/exercises/*.json)
     POST /api/frame            {session_id, exercise_id, image} -> скелет + счётчики
     POST /api/reset            {session_id, exercise_id}        -> обнулить счёт
 """
@@ -58,7 +58,7 @@ from core.metrics import (                                       # noqa: E402
     recognition_state, required_parts,
 )
 from core.paths import (                                         # noqa: E402
-    APP_DIR, DATA_DIR, DB_PATH, EXERCISES_PATH, FIGURES_PATH, MODEL_PATH, STATIC_DIR,
+    APP_DIR, DATA_DIR, DB_PATH, EXERCISES_DIR, FIGURES_PATH, MODEL_PATH, STATIC_DIR,
 )
 from core.poses import (                                         # noqa: E402
     TARGET_JOINTS, compare_with_target, figure_target, load_figures, user_joints,
@@ -76,15 +76,54 @@ EXERCISES: dict[str, dict] = {}
 DB: "shots_db.Storage | None" = None
 
 
-def load_exercises():
-    """Спецификации упражнений. Частоту отправки кадров приводим к разумной."""
-    data = json.loads(EXERCISES_PATH.read_text(encoding="utf-8"))
-    for spec in data["exercises"]:
+def load_exercises(folder=None):
+    """Каталог упражнений: по файлу на упражнение в `data/exercises/`.
+
+    Каждый файл — одно упражнение целиком: `id`, `uuid`, позы с порогами, голос,
+    частота инференса. Два служебных поля читает только загрузчик: `order` задаёт
+    порядок в каталоге (он же порядок списка в клиенте), `schema` — версию формата.
+    В сами спеки они не попадают, поэтому клиент получает ровно те же данные, что
+    и раньше.
+
+    Частоту отправки кадров приводим к разумной: 0 — «как можно чаще», выше
+    `MAX_INFER_FPS` смысла нет. Дубли `id` и `uuid` — ошибка: uuid попадает в базу
+    кадров и в ссылки на повторы, повтор его ломает.
+    """
+    root = Path(folder or EXERCISES_DIR)
+    if not root.is_dir():
+        raise FileNotFoundError(f"нет папки с упражнениями: {root}")
+
+    found = []
+    for path in sorted(root.glob("*.json")):
+        try:
+            spec = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path.name}: не разобрать JSON ({exc})") from exc
+        spec.pop("schema", None)
+        order = spec.pop("order", None)
+        for field in ("id", "uuid"):
+            if not spec.get(field):
+                raise ValueError(f"{path.name}: нет поля {field}")
         fps = spec.get("infer_fps", DEFAULT_INFER_FPS)
         if not isinstance(fps, (int, float)) or fps < 0:
             fps = DEFAULT_INFER_FPS
         spec["infer_fps"] = min(MAX_INFER_FPS, int(fps))
-    return {e["id"]: e for e in data["exercises"]}
+        # без `order` упражнение встаёт в конец каталога (по имени файла), а не в начало:
+        # так забытое поле не переставляет весь список
+        position = float(order) if isinstance(order, (int, float)) else float("inf")
+        found.append((position, path.name, spec))
+
+    found.sort(key=lambda item: (item[0], item[1]))
+    catalog: dict[str, dict] = {}
+    owners: dict[str, str] = {}
+    for _, name, spec in found:
+        if spec["id"] in catalog:
+            raise ValueError(f"{name}: повторяется id {spec['id']}")
+        if spec["uuid"] in owners:
+            raise ValueError(f"{name}: uuid {spec['uuid']} уже занят ({owners[spec['uuid']]})")
+        owners[spec["uuid"]] = spec["id"]
+        catalog[spec["id"]] = spec
+    return catalog
 
 
 def shot_dots(metrics, lms):

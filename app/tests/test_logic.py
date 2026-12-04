@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server  # noqa: E402
 import storage  # noqa: E402  (импорт лёгкий: mediapipe грузится только при старте движка)
 
-SPECS = {e["id"]: e for e in json.loads(server.EXERCISES_PATH.read_text("utf-8"))["exercises"]}
+SPECS = server.load_exercises()          # по файлу на упражнение в data/exercises/
 FPS = 15
 DT = 1000 // FPS
 
@@ -840,7 +840,7 @@ def test_target_and_hints():
     if abs(t[7][1]) > 0.01 or abs(t[8][1]) > 0.01:
         fails.append("таз эталона должен быть в нуле по высоте")
 
-    # 2. для всех фигур из exercises.json эталон существует
+    # 2. для всех фигур из data/exercises/*.json эталон существует
     for ex in SPECS.values():
         for pose in ex["poses"]:
             if not server.figure_target(pose.get("figure")):
@@ -1345,6 +1345,87 @@ def test_replay_url():
     return fails
 
 
+def test_exercises_catalog():
+    """Каталог упражнений: по файлу на упражнение в data/exercises/.
+
+    Проверяем сам каталог (все упражнения на месте, порядок и uuid стабильны) и
+    загрузчик: порядок берётся из `order`, а не из имени файла, служебные поля в
+    спеки не попадают, дубли id/uuid и битый JSON — ошибка с именем файла.
+    """
+    import tempfile
+    fails = []
+
+    # настоящий каталог
+    folder = Path(server.EXERCISES_DIR)
+    files = sorted(folder.glob("*.json"))
+    if len(files) != 9:
+        fails.append(f"в {folder.name}/ файлов {len(files)}, ожидалось 9")
+    catalog = server.load_exercises()
+    if list(catalog) != ["squat", "burpee", "arm_raise", "tree", "side_bend",
+                         "pushup", "lunge", "plank", "jumps"]:
+        fails.append(f"порядок каталога: {list(catalog)}")
+    for ex_id, spec in catalog.items():
+        if "order" in spec or "schema" in spec:
+            fails.append(f"{ex_id}: служебные поля попали в спеку")
+        if spec.get("id") != ex_id:
+            fails.append(f"{ex_id}: id в файле {spec.get('id')}")
+        if not spec.get("poses"):
+            fails.append(f"{ex_id}: нет поз")
+    if len({s["uuid"] for s in catalog.values()}) != len(catalog):
+        fails.append("uuid в каталоге повторяются")
+
+    # порядок — из order, а не из имени файла
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "aaa.json").write_text(json.dumps(
+        {"id": "aaa", "uuid": "u-aaa", "name": "A", "order": 2, "infer_fps": 99}), encoding="utf-8")
+    (tmp / "bbb.json").write_text(json.dumps(
+        {"id": "bbb", "uuid": "u-bbb", "name": "B", "order": 1, "infer_fps": -5}), encoding="utf-8")
+    (tmp / "zzz.json").write_text(json.dumps(
+        {"id": "zzz", "uuid": "u-zzz", "name": "Z"}), encoding="utf-8")
+    small = server.load_exercises(tmp)
+    if list(small) != ["bbb", "aaa", "zzz"]:
+        fails.append(f"порядок из order: {list(small)}")
+    if small["aaa"]["infer_fps"] != server.MAX_INFER_FPS or small["bbb"]["infer_fps"] != server.DEFAULT_INFER_FPS:
+        fails.append(f"infer_fps не нормирован: {small['aaa']['infer_fps']}/{small['bbb']['infer_fps']}")
+
+    # дубль id
+    (tmp / "dup.json").write_text(json.dumps({"id": "aaa", "uuid": "u-dup", "order": 9}), encoding="utf-8")
+    try:
+        server.load_exercises(tmp)
+        fails.append("дубль id не поймали")
+    except ValueError as exc:
+        if "aaa" not in str(exc):
+            fails.append(f"в ошибке про дубль id нет id: {exc}")
+    (tmp / "dup.json").unlink()
+
+    # дубль uuid под другим id
+    (tmp / "dup2.json").write_text(json.dumps({"id": "ccc", "uuid": "u-aaa", "order": 9}), encoding="utf-8")
+    try:
+        server.load_exercises(tmp)
+        fails.append("дубль uuid не поймали")
+    except ValueError as exc:
+        if "u-aaa" not in str(exc):
+            fails.append(f"в ошибке про дубль uuid нет uuid: {exc}")
+    (tmp / "dup2.json").unlink()
+
+    # битый JSON — ошибка с именем файла
+    (tmp / "broken.json").write_text("{ это не json ", encoding="utf-8")
+    try:
+        server.load_exercises(tmp)
+        fails.append("битый JSON не поймали")
+    except ValueError as exc:
+        if "broken.json" not in str(exc):
+            fails.append(f"в ошибке нет имени файла: {exc}")
+
+    # нет папки — понятная ошибка
+    try:
+        server.load_exercises(tmp / "нет-такой")
+        fails.append("отсутствие папки не поймали")
+    except FileNotFoundError:
+        pass
+    return fails
+
+
 def test_replay_storage():
     """Сохранение повторов на сервере: пишем, читаем, повторная отправка не плодит дубли."""
     import os
@@ -1719,6 +1800,7 @@ def main():
         ("БЭМ-разметка", test_bem_markup),
         ("адрес повтора", test_replay_url),
         ("повторы на сервере", test_replay_storage),
+        ("каталог упражнений по файлам", test_exercises_catalog),
     ]
     total_fails = []
     for name, fn in tests:
