@@ -138,6 +138,13 @@ def _both(d: Deltas, check, *names: str) -> bool:
 
 
 PATTERNS: list[Pattern] = [
+    # ---------- всё тело ----------
+    # Человек стоит, а эталон лежит: голова, таз и колени заметно выше цели,
+    # а стопы на месте. Это не «руки ниже», а именно «встаньте в упор лёжа».
+    Pattern("get_down", "Упор лёжа", 96,
+            lambda d: d.down("head") and d.down("l_hip") and d.down("r_hip")
+            and d.calm("l_ank") and d.calm("r_ank")),
+
     # ---------- руки целиком ----------
     Pattern("arms_up", "Руки выше", 92,
             lambda d: d.up("l_wri") and d.up("r_wri")),
@@ -307,6 +314,22 @@ CONDITION_HINTS: list[ConditionHint] = [
     ConditionHint("toe_l_out", "min", "toe_l_out", "Разверните левый носок наружу"),
     ConditionHint("toe_r_out", "max", "toe_r_in", "Поверните правый носок внутрь"),
     ConditionHint("toe_r_out", "min", "toe_r_out", "Разверните правый носок наружу"),
+
+    # ---------- корпус, руки и таз лёжа (планка, отжимания, спроулз) ----------
+    # Поза требует наклона корпуса, а человек стоит — нужно опуститься на пол.
+    ConditionHint("trunk", "min", "lie_down", "Опуститесь на пол"),
+    # Корпус лежит, а по позе нужно подняться (сит-ап, складной нож).
+    ConditionHint("trunk", "max", "rise_up", "Поднимите корпус"),
+    # Локти: поза требует прямых рук — а они согнуты, и наоборот.
+    ConditionHint("elbow", "min", "arms_straight", "Выпрямите руки"),
+    ConditionHint("elbow", "max", "arms_bend", "Согните руки"),
+    ConditionHint("elbow_l", "min", "arm_l_straight", "Выпрямите левую руку"),
+    ConditionHint("elbow_l", "max", "arm_l_bend", "Согните левую руку"),
+    ConditionHint("elbow_r", "min", "arm_r_straight", "Выпрямите правую руку"),
+    ConditionHint("elbow_r", "max", "arm_r_bend", "Согните правую руку"),
+    # Таз: в планке он не должен провисать или задираться.
+    ConditionHint("hip_height", "max", "hips_high", "Опустите таз"),
+    ConditionHint("hip_height", "min", "hips_low", "Поднимите таз"),
 ]
 
 _BY_CONDITION = {(h.metric, h.op): h for h in CONDITION_HINTS}

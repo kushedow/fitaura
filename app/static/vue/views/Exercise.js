@@ -12,6 +12,7 @@ import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
 import { isItemComplete, itemTarget } from '../trainings/index.js';
+import { sayContinue, sayRest } from '../sound.js';
 
 export default defineComponent({
   name: 'ExerciseView',
@@ -92,13 +93,17 @@ export default defineComponent({
     const restLeft = ref(0);
     let restTimer = 0;
 
-    function stopRest(clear = true) {
+    function stopRest(clear = true, announce = false) {
+      const wasResting = Boolean(restTimer);
       if (restTimer) {
         clearInterval(restTimer);
         restTimer = 0;
       }
       if (clear) restLeft.value = 0;
       exercise.resume();
+      // «Продолжаем» — только если отдых действительно закончился и мы не уходим
+      // в свободный режим: при смене экрана это было бы лишним словом
+      if (announce && wasResting) sayContinue();
     }
 
     function startRest(current) {
@@ -106,10 +111,11 @@ export default defineComponent({
       if (current?.kind !== 'rest') return;
       exercise.pause();
       restLeft.value = current.seconds || 30;
+      if (current.seconds) sayRest();
       restTimer = setInterval(() => {
         restLeft.value = Math.max(0, restLeft.value - 1);
         if (restLeft.value === 0) {
-          stopRest();
+          stopRest(false, true);          // отдых кончился — «Продолжаем»
           next();
         }
       }, 1000);
@@ -129,7 +135,7 @@ export default defineComponent({
         training.completeItem(idx, reps);
       }
       if (idx + 1 < items.value.length) {
-        stopRest(false);
+        stopRest(false, true);           // отдых пропустили кнопкой — тоже «Продолжаем»
         goItem(idx + 1);
         return;
       }

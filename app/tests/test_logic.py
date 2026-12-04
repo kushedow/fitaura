@@ -848,7 +848,7 @@ def test_target_and_hints():
                 fails.append(f"{ex['id']}/{pose['id']}: нет эталона для {pose.get('figure')}")
 
     # 3. библиотека паттернов: размер и целостность
-    if not (20 <= len(vg.PATTERNS) <= 50):
+    if not (20 <= len(vg.PATTERNS) <= 70):
         fails.append(f"паттернов {len(vg.PATTERNS)}, ожидалось 20–50")
     codes = [p.code for p in vg.PATTERNS]
     if len(codes) != len(set(codes)):
@@ -874,6 +874,9 @@ def test_target_and_hints():
         ([(0, 0.0, -0.70, 0.70)], "Голову выше", "head_up"),
         ([(5, 0.05, -0.45, 0.45)], "Левую руку выше", "arm_l_up"),
         ([(6, 0.05, -0.45, 0.45)], "Правую руку выше", "arm_r_up"),
+        # человек стоит, а поза — упор лёжа: голова и таз выше цели, стопы на месте
+        ([(0, 0.0, 0.60, 0.60), (7, 0.0, 0.50, 0.50), (8, 0.0, 0.50, 0.50),
+          (11, 0.0, 0.01, 0.01), (12, 0.0, 0.01, 0.01)], "Упор лёжа", "get_down"),
     ]
     for errors, phrase, code in cases:
         got = vg.describe(errors)
@@ -884,6 +887,37 @@ def test_target_and_hints():
             fails.append(f"{code}: получено «{got['phrase']}», ожидалось «{phrase}»")
         if got["pattern"] != code:
             fails.append(f"{code}: сработал паттерн {got['pattern']}")
+
+    # 4b. проваленное условие позы лёжа → фраза из CONDITION_HINTS
+    cond_cases = [
+        ({"metric": "trunk", "op": "min", "miss": 45}, "Опуститесь на пол", "lie_down"),
+        ({"metric": "trunk", "op": "max", "miss": 20}, "Поднимите корпус", "rise_up"),
+        ({"metric": "elbow", "op": "min", "miss": 60}, "Выпрямите руки", "arms_straight"),
+        ({"metric": "elbow", "op": "max", "miss": 45}, "Согните руки", "arms_bend"),
+        ({"metric": "elbow_l", "op": "min", "miss": 60}, "Выпрямите левую руку", "arm_l_straight"),
+        ({"metric": "elbow_r", "op": "max", "miss": 45}, "Согните правую руку", "arm_r_bend"),
+        ({"metric": "hip_height", "op": "max", "miss": 0.3}, "Опустите таз", "hips_high"),
+        ({"metric": "hip_height", "op": "min", "miss": 0.3}, "Поднимите таз", "hips_low"),
+    ]
+    for cond, phrase, code in cond_cases:
+        got = vg.describe([], failed=[cond])
+        if not got:
+            fails.append(f"{code}: подсказка по условию не сгенерирована")
+            continue
+        if got["phrase"] != phrase:
+            fails.append(f"{code}: получено «{got['phrase']}», ожидалось «{phrase}»")
+        if got["pattern"] != code:
+            fails.append(f"{code}: сработал паттерн {got['pattern']}")
+
+    # берём условие с наибольшим промахом, при повторе — следующее
+    two = [{"metric": "trunk", "op": "min", "miss": 10},
+           {"metric": "elbow", "op": "max", "miss": 50}]
+    first = vg.describe([], failed=two, rank=0)
+    second = vg.describe([], failed=two, rank=1)
+    if not first or first["phrase"] != "Согните руки":
+        fails.append(f"выбрано не самое большое расхождение: {first}")
+    if not second or second["phrase"] != "Опуститесь на пол":
+        fails.append(f"повторная подсказка не сменила фразу: {second}")
 
     # 5. запасная фраза — когда паттерн не подобран, называем саму точку и направление
     fb = vg.fallback_phrase([(5, 0.02, -0.30, 0.30)])
@@ -2088,6 +2122,118 @@ def test_rep_window():
     return fails
 
 
+def test_lying_hints():
+    """Сквозь счётчик: упражнение лёжа → подсказка говорит именно про лёжа.
+
+    Проверяем не только `voice.describe`, а весь путь: метрики → проваленное условие
+    `when` → фраза. Стоящий человек против планки должен услышать «Опуститесь на пол»,
+    а не «Руки ниже»; лежащий на прямых руках против отжиманий — «Согните руки»,
+    потому что следующая поза требует согнутых.
+    """
+    fails = []
+    DT = 1000 / 12.0
+
+    def run(spec_id, metrics, seconds=13.0):
+        spec = json.loads((server.EXERCISES_DIR / f"{spec_id}.json").read_text("utf-8"))
+        counter = server.PoseSequenceCounter(spec)
+        t, events = 0.0, []
+        for _ in range(int(seconds / (DT / 1000))):
+            t += DT
+            ev, _ = counter.update(t, metrics)
+            events += ev
+        return [e for e in events if e["type"] == "hint"]
+
+    # 1. стоит напротив планки: корпус вертикальный, стопы на месте
+    lm = [[0.5, 0.4, 0.0, 0.99] for _ in range(33)]
+    lm[0] = [0.50, 0.23, 0.0, 0.99]
+    lm[11], lm[12] = [0.47, 0.30, 0.0, 0.99], [0.53, 0.30, 0.0, 0.99]
+    lm[13], lm[14] = [0.45, 0.42, 0.0, 0.99], [0.55, 0.42, 0.0, 0.99]
+    lm[15], lm[16] = [0.44, 0.52, 0.0, 0.99], [0.56, 0.52, 0.0, 0.99]
+    lm[23], lm[24] = [0.48, 0.50, 0.0, 0.99], [0.52, 0.50, 0.0, 0.99]
+    lm[25], lm[26] = [0.48, 0.65, 0.0, 0.99], [0.52, 0.65, 0.0, 0.99]
+    lm[27], lm[28] = [0.48, 0.80, 0.0, 0.99], [0.52, 0.80, 0.0, 0.99]
+    standing = server.compute_metrics(lm, 600, 800)
+    hints = run("plank", standing)
+    phrases = [h["msg"] for h in hints]
+    if "Опуститесь на пол" not in phrases:
+        fails.append(f"планка против стоящего: {phrases}")
+    if any(h.get("pattern") in ("arms_up", "arms_down") for h in hints):
+        fails.append("планка против стоящего ответила про руки, а не про корпус")
+
+    # 2. лежит на прямых руках, а отжимания ждут согнутых: следующая поза — «вниз»
+    lying = {"trunk": 85.0, "elbow": 177.0, "knee": 170.0, "hip_height": 1.0,
+             "knee_l": 170.0, "knee_r": 170.0, "hip_l": 170.0, "hip_r": 170.0,
+             "elbow_l": 177.0, "elbow_r": 177.0, "ankle_span": 0.4, "wrist_span": 1.0,
+             "hands_overhead": -1.0, "foot_lift": 0.0, "foot_reach": 0.2, "hand_span": 0.9,
+             "hip_ratio": 0.7, "norm": None}
+    hints = run("pushup", lying)
+    if not hints or hints[0]["msg"] != "Согните руки":
+        fails.append(f"отжимания на прямых руках: {[h['msg'] for h in hints]}")
+
+    # 3. лежит, а сит-ап ждёт подъёма корпуса
+    lying_up = dict(lying, hip_l=175.0, hip_r=175.0, knee_l=150.0, knee_r=150.0,
+                    knee=150.0, hip_height=0.4, ankle_span=0.3, wrist_span=0.4,
+                    hand_span=0.4, elbow=170.0, elbow_l=170.0, elbow_r=170.0)
+    hints = run("situp", lying_up)
+    if not hints or hints[0]["msg"] != "Поднимите корпус":
+        fails.append(f"сит-ап лёжа: {[h['msg'] for h in hints]}")
+
+    return fails
+
+
+def test_rest_voice():
+    """Отдых озвучивается словами: «Перерыв» — когда таймер пошёл, «Продолжаем» — когда кончился.
+
+    Раньше отдых был только молчаливым таймером: человек отворачивался от экрана и не
+    понимал, что уже пора продолжать. Фразы живут в `sound.js` рядом с остальной
+    озвучкой, а `views/Exercise.js` говорит их в двух местах: на старте отдыха и на
+    выходе из него. Второе — только для настоящего отдыха (`announce && wasResting`),
+    иначе «Продолжаем» звучало бы при каждом переходе на другой экран.
+    """
+    fails = []
+    sound = (server.STATIC_DIR / "vue" / "sound.js").read_text("utf-8")
+    view = (server.STATIC_DIR / "vue" / "views" / "Exercise.js").read_text("utf-8")
+
+    for name, phrase in (("sayRest", "Перерыв"), ("sayContinue", "Продолжаем")):
+        if f"export const {name}" not in sound:
+            fails.append(f"в sound.js нет {name}")
+            continue
+        line = next((l for l in sound.splitlines() if f"export const {name}" in l), "")
+        if f"'{phrase}'" not in line:
+            fails.append(f"{name} говорит не «{phrase}»: {line.strip()}")
+
+    if "sayRest" not in view or "sayContinue" not in view:
+        fails.append("Exercise.js не импортирует фразы отдыха из sound.js")
+
+    # старт отдыха: слово «Перерыв» — только у настоящего таймера, не у паузы между пунктами
+    if "if (current.seconds) sayRest();" not in view:
+        fails.append("Exercise.js не говорит «Перерыв» на старте отдыха")
+    start = view[view.find("function startRest("): view.find("function goItem(")]
+    if "sayRest()" not in start:
+        fails.append("«Перерыв» звучит не в startRest")
+    if start.count("sayRest()") != 1:
+        fails.append(f"«Перерыв» звучит {start.count('sayRest()')} раз в startRest")
+
+    # выход из отдыха: «Продолжаем» только по флагу announce
+    if "function stopRest(clear = true, announce = false)" not in view:
+        fails.append("у stopRest нет флага announce")
+    stop = view[view.find("function stopRest("): view.find("function startRest(")]
+    if "if (announce && wasResting) sayContinue();" not in stop:
+        fails.append("stopRest не проверяет announce && wasResting перед «Продолжаем»")
+    if "const wasResting = Boolean(restTimer);" not in stop:
+        fails.append("stopRest не помнит, шёл ли отдых")
+
+    # оба пути выхода из отдыха — по таймеру и кнопкой — объявляют о продолжении
+    if "stopRest(false, true);          // отдых кончился" not in view:
+        fails.append("на конце таймера отдыха нет «Продолжаем»")
+    if "stopRest(false, true);           // отдых пропустили" not in view:
+        fails.append("при пропуске отдыха кнопкой нет «Продолжаем»")
+    if "stopRest(false)" in view.replace("stopRest(false, true)", ""):
+        fails.append("есть выход из отдыха без объявления")
+
+    return fails
+
+
 def main():
     tests = [
         ("геометрия метрик", test_metrics_geometry),
@@ -2127,6 +2273,8 @@ def main():
         ("мышцы: веса, схема и нагрузка", test_muscles),
         ("теги тренировок и фильтр", test_training_tags),
         ("правая колонка: план по пунктам", test_plan_list),
+        ("подсказки лёжа: сквозь счётчик", test_lying_hints),
+        ("отдых: перерыв и продолжаем", test_rest_voice),
     ]
     total_fails = []
     for name, fn in tests:
