@@ -12,6 +12,14 @@ import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { firstExerciseIndex, itemAmount, itemsOf, trainingStats } from '../trainings/index.js';
 
+/* Сколько сегментов рисовать под пункт плана: по одному на повтор (не больше 40,
+   как в правой колонке), у статики — один сегмент. */
+function segmentPlan(item) {
+  const reps = Number(item?.reps) || 0;
+  if (reps) return Math.max(1, Math.min(reps, 40));
+  return 1;
+}
+
 // вторая поза — та, которую нужно поймать; если поза одна, берём её
 const ICON_POSE = 1;
 
@@ -53,6 +61,13 @@ export default defineComponent({
         const spec = exercise.byUuid(item.uuid);
         const poses = spec?.poses || [];
         const pose = poses[ICON_POSE] || poses[0] || null;
+        // пройдено повторов в этом пункте: закрытый подход берём из run.done,
+        // незакрытый — из счётчика текущего подхода
+        const doneReps = run.value
+          ? (run.value.done?.[index] ?? (run.value.index === index ? training.currentReps : 0))
+          : 0;
+        const segments = segmentPlan(item);
+        const filled = Math.max(0, Math.min(segments, Number(doneReps) || 0));
         return {
           key: `e${index}`,
           index,
@@ -75,6 +90,9 @@ export default defineComponent({
           missing: catalogReady.value && !spec,
           done: Boolean(run.value && run.value.done?.[index] !== undefined),
           current: Boolean(run.value && run.value.index === index),
+          segments: Array.from({ length: segments }, (_, i) => ({ i, filled: i < filled })),
+          filled,
+          progressLabel: `сделано ${filled} из ${segments}`,
         };
       });
     });
@@ -85,7 +103,9 @@ export default defineComponent({
     });
 
     const start = () => {
-      const index = firstExerciseIndex(data.value);
+      // прогон идёт — продолжаем с текущего пункта; иначе начинаем с первого упражнения
+      const resume = live.value && run.value.index != null ? run.value.index : -1;
+      const index = resume >= 0 ? resume : firstExerciseIndex(data.value);
       if (index < 0) return;
       training.enterItem(props.trainingId, index);
       openItem(index);
@@ -107,9 +127,19 @@ export default defineComponent({
     </div>
 
     <template v-else>
-      <header class="training__header grid gap-2">
-        <h1 class="training__title text-2xl font-extrabold tracking-tight">{{ data.title }}</h1>
-        <p class="training__subtitle text-sm text-slate-400">{{ data.subtitle }}</p>
+      <header class="training__header grid gap-3">
+        <!-- кнопка справа от названия: пока прогон идёт, она продолжает с текущего пункта -->
+        <div class="training__head flex items-start justify-between gap-4">
+          <div class="training__titles min-w-0 grid gap-1.5">
+            <h1 class="training__title text-2xl font-extrabold tracking-tight">{{ data.title }}</h1>
+            <p class="training__subtitle text-sm text-slate-400">{{ data.subtitle }}</p>
+          </div>
+          <button @click="start"
+                  class="training__start shrink-0 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400
+                         text-emerald-950 text-sm font-bold transition cursor-pointer whitespace-nowrap ">
+            {{ live ? 'Продолжить' : 'Начать тренировку' }}
+          </button>
+        </div>
         <div class="training__meta flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-slate-400">
           <span class="training__level px-2 py-0.5 rounded-lg border border-emerald-500/40 text-emerald-300">{{ data.level }}</span>
           <span>упражнений: <b class="text-slate-200">{{ stats.exercises }}</b></span>
@@ -117,15 +147,10 @@ export default defineComponent({
           <span v-if="stats.reps">повторов: <b class="text-slate-200">{{ stats.reps }}</b></span>
           <span v-if="stats.holdSec">удержаний: <b class="text-slate-200">{{ stats.holdSec }} с</b></span>
           <span>≈ <b class="text-slate-200">{{ stats.minutes }}</b> мин</span>
-        </div>
-        <div class="training__actions flex flex-wrap items-center gap-2 pt-1">
-          <button @click="start"
-                  class="training__start px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950
-                         text-sm font-bold transition cursor-pointer ">Начать тренировку</button>
-          <span v-if="live" class="training__status training__status--live text-[12px] text-emerald-300">
+          <span v-if="live" class="training__status training__status--live text-emerald-300">
             идёт · шаг {{ (run.index ?? 0) + 1 }} из {{ rows.length }}
           </span>
-          <span v-else-if="run" class="training__status text-[12px] text-slate-500">
+          <span v-else-if="run" class="training__status text-slate-500">
             пройдена {{ Object.keys(run.done || {}).length }} из {{ stats.exercises }}
           </span>
         </div>
@@ -171,6 +196,12 @@ export default defineComponent({
               </span>
               <span v-if="row.about" class="training__about block text-[13px] text-slate-400 leading-snug">
                 {{ row.about }}
+              </span>
+              <!-- сегментный прогресс: закрашивается по ходу тренировки -->
+              <span class="training__progress flex gap-[2px] h-1.5 mt-1.5" :aria-label="row.progressLabel">
+                <span v-for="segment in row.segments" :key="segment.i"
+                      class="training__progress-segment flex-1 rounded-[1px] transition-colors duration-300"
+                      :class="segment.filled ? 'bg-emerald-400' : 'bg-slate-700/70'"></span>
               </span>
             </span>
           </button>

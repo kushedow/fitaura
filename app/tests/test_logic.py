@@ -1479,6 +1479,20 @@ def test_program_cards():
     if "export const BODY_PARTS = ['legs', 'torso', 'arms']" not in draw:
         fails.append("в draw.js нет списка BODY_PARTS")
 
+    # кнопка справа от названия: подпись зависит от того, идёт ли прогон,
+    # а «Продолжить» открывает текущий пункт, а не первый
+    for needle, why in [
+        ("{{ live ? 'Продолжить' : 'Начать тренировку' }}", "кнопка не меняет подпись на «Продолжить»"),
+        ("training__start shrink-0", "кнопка не стоит справа от названия"),
+        ("resume", "«Продолжить» не продолжает с текущего пункта"),
+        ("run.value.index", "продолжение не смотрит на текущий пункт прогона"),
+        ("training__progress", "нет сегментного прогресса в карточке"),
+        ("training__progress-segment", "нет сегментов прогресса"),
+        ("segment.filled ? 'bg-emerald-400' : 'bg-slate-700/70'", "прогресс не закрашивается"),
+    ]:
+        if needle not in screen:
+            fails.append(f"{why} ({needle})")
+
     # на карточке не должно быть чипов частей тела и ракурса — их убрали с экрана
     for needle, why in [
         ("training__chip", "вернулись чипы частей тела"),
@@ -1490,6 +1504,35 @@ def test_program_cards():
     for word in ("'фронтально'", "'сбоку'", "bodyPartLabels"):
         if word in screen:
             fails.append(f"со страницы программы не убрано: {word}")
+    return fails
+
+
+def test_template_literals():
+    """В шаблоне компонента не должно быть обратных кавычек.
+
+    Шаблон — обычная строка в backtick-ах. Если внутри написать ещё одну
+    (например `:aria-label="`сделано ${n} из ${m}`"`), внешняя строка рвётся,
+    модуль не парсится, и страница остаётся пустой — при этом ни один тест
+    сторов этого не видит. Подпись считаем в setup, а не в разметке.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    files = sorted((vue / "components").glob("*.js")) + \
+        sorted((vue / "views").glob("*.js")) + [vue / "App.js"]
+    for path in files:
+        src = path.read_text("utf-8")
+        start = src.find("template: `")
+        if start < 0:
+            continue
+        start += len("template: `")   # за открывающей кавычкой
+        end = src.rindex("`,\n});") if "`,\n});" in src else -1
+        if end < 0:
+            fails.append(f"{path.name}: не нашёл конец шаблона")
+            continue
+        body = src[start:end]
+        if "`" in body:
+            line = src[:start + body.index("`")].count("\n") + 1
+            fails.append(f"{path.name}:{line}: обратная кавычка внутри шаблона")
     return fails
 
 
@@ -1869,6 +1912,7 @@ def main():
         ("повторы на сервере", test_replay_storage),
         ("каталог упражнений по файлам", test_exercises_catalog),
         ("карточки программы: описание, мышцы, иконка", test_program_cards),
+        ("шаблоны без вложенных backtick", test_template_literals),
     ]
     total_fails = []
     for name, fn in tests:
