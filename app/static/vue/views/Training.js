@@ -10,11 +10,8 @@ import { api } from '../api.js';
 import { figureToSvg, figureViewBox } from '../draw.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import {
-  bodyPartLabels, firstExerciseIndex, itemTarget, itemsOf, trainingStats,
-} from '../trainings/index.js';
+import { firstExerciseIndex, itemTarget, itemsOf, trainingStats } from '../trainings/index.js';
 
-const VIEW_LABEL = { side: 'сбоку', front: 'фронтально' };
 // вторая поза — та, которую нужно поймать; если поза одна, берём её
 const ICON_POSE = 1;
 
@@ -63,7 +60,6 @@ export default defineComponent({
           target: itemTarget(item),
           name: spec?.name || 'упражнение не найдено',
           about: spec?.about || '',
-          parts: bodyPartLabels(spec),
           icon: figureToSvg(figures.value?.[pose?.figure], {
             monochrome: '#ffffff',
             highlight: spec?.trains || [],
@@ -71,9 +67,7 @@ export default defineComponent({
           }),
           // рамка по человечку: горизонтальные позы иначе выглядят точкой
           iconBox: figureViewBox(figures.value?.[pose?.figure]),
-          view: spec ? (VIEW_LABEL[spec.view] || spec.view) : '',
           hold: spec?.kind === 'static_hold',
-          hints: spec?.view_hint || '',
           missing: !spec,
           done: Boolean(run.value && run.value.done?.[index] !== undefined),
           current: Boolean(run.value && run.value.index === index),
@@ -169,14 +163,6 @@ export default defineComponent({
               <span v-if="row.about" class="training__about block text-[13px] text-slate-400 leading-snug">
                 {{ row.about }}
               </span>
-              <span class="training__chips flex flex-wrap items-center gap-1.5 pt-1">
-                <span v-for="part in row.parts" :key="part"
-                      class="training__chip px-2.5 py-0.5 rounded-lg text-[12px] font-semibold
-                             bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">{{ part }}</span>
-                <span class="training__hint text-[11px] text-slate-500">
-                  {{ row.view }}<template v-if="row.hold"> · статика</template>
-                </span>
-              </span>
             </span>
 
             <span class="training__side shrink-0 grid justify-items-end gap-1.5">
@@ -185,7 +171,7 @@ export default defineComponent({
                 <path d="M6 9l6 6 6-6"/>
               </svg>
               <span class="training__target text-[13px] font-bold text-emerald-300 tabular-nums whitespace-nowrap">
-                {{ row.target }}
+                {{ row.target }}<template v-if="row.hold"> · статика</template>
               </span>
               <span v-if="row.done" class="training__done text-[11px] text-emerald-400 font-semibold">✓ сделано</span>
             </span>

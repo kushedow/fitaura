@@ -1474,14 +1474,22 @@ def test_program_cards():
         if needle not in screen:
             fails.append(f"{why} ({needle})")
 
-    # подписи частей тела на клиенте совпадают с тем, что понимает draw.js
+    # части тела понимает draw.js — тем же списком красится иконка
     draw = (vue / "draw.js").read_text("utf-8")
-    index = (vue / "trainings" / "index.js").read_text("utf-8")
     if "export const BODY_PARTS = ['legs', 'torso', 'arms']" not in draw:
         fails.append("в draw.js нет списка BODY_PARTS")
-    for part, label in (("legs", "Ноги"), ("torso", "Корпус"), ("arms", "Руки")):
-        if f"{part}: '{label}'" not in index:
-            fails.append(f"нет подписи для части тела {part} ({label})")
+
+    # на карточке не должно быть чипов частей тела и ракурса — их убрали с экрана
+    for needle, why in [
+        ("training__chip", "вернулись чипы частей тела"),
+        ("VIEW_LABEL", "вернулся ракурс («фронтально» / «сбоку»)"),
+        ("row.parts", "карточка снова показывает части тела"),
+    ]:
+        if needle in screen:
+            fails.append(f"{why} ({needle})")
+    for word in ("'фронтально'", "'сбоку'", "bodyPartLabels"):
+        if word in screen:
+            fails.append(f"со страницы программы не убрано: {word}")
     return fails
 
 
