@@ -1542,6 +1542,52 @@ def test_template_literals():
     return fails
 
 
+def test_plank_tap():
+    """Планка с касанием плеча: фронтально, повтор = оба касания и возврат в планку.
+
+    Проверяем две вещи. Первая — цикл из пяти поз засчитывается как один повтор:
+    планка -> касание правой -> планка -> касание левой -> планка. Вторая — возврат
+    в стартовую позу здесь не считается срывом (`returns_to_start`), хотя у приседа
+    такой же возврат как раз и означает «недоделал».
+    """
+    fails = []
+    spec = SPECS["plank_tap"]
+    if spec.get("view") != "front":
+        fails.append(f"вид {spec.get('view')}, ожидался фронтальный")
+    if len(spec["poses"]) != 5:
+        fails.append(f"{len(spec['poses'])} поз, ожидалось 5 (два касания и три планки)")
+    names = [p["name"] for p in spec["poses"]]
+    if names[0] != names[2] != False and names[0] != "Планка":
+        fails.append(f"первая поза {names[0]}, ожидалась «Планка»")
+    if names[2] != "Планка" or names[4] != "Планка":
+        fails.append(f"между касаниями нет планки: {names}")
+
+    C = server.PoseSequenceCounter
+    counter = C(spec)
+    if not counter.returns_to_start:
+        fails.append("счётчик не понял, что в цикле есть возврат в стартовую позу")
+
+    base = {"trunk": 82, "knee": 172, "elbow_l": 168, "elbow_r": 168, "wrist_span": 0.6}
+    tap_r = {"trunk": 82, "knee": 172, "elbow_l": 168, "elbow_r": 95, "wrist_span": 0.18}
+    tap_l = {"trunk": 82, "knee": 172, "elbow_l": 95, "elbow_r": 168, "wrist_span": 0.18}
+    fps, t = 10, 0
+    for _ in range(2):
+        for metrics, ms in ((base, 500), (tap_r, 400), (base, 500), (tap_l, 400), (base, 500)):
+            for _ in range(int(ms / 1000 * fps)):
+                t += 1000 / fps
+                counter.update(t, metrics)
+    if counter.reps != 2:
+        fails.append(f"за два круга насчитал {counter.reps} повторов, ожидалось 2")
+    if counter.partials != 0:
+        fails.append(f"возврат в планку засчитан срывом: partials={counter.partials}")
+
+    # а у приседа тот же возврат — как раз срыв, правило не должно расползтись
+    squat = C(SPECS["squat"])
+    if squat.returns_to_start:
+        fails.append("у приседа выключились недоделанные повторы")
+    return fails
+
+
 def test_replay_storage():
     """Сохранение повторов на сервере: пишем, читаем, повторная отправка не плодит дубли."""
     import os
@@ -1919,6 +1965,7 @@ def main():
         ("каталог упражнений по файлам", test_exercises_catalog),
         ("карточки программы: описание, мышцы, иконка", test_program_cards),
         ("шаблоны без вложенных backtick", test_template_literals),
+        ("планка с касанием плеча: фронтально, оба касания", test_plank_tap),
     ]
     total_fails = []
     for name, fn in tests:

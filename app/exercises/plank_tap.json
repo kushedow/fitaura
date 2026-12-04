@@ -4,7 +4,7 @@
   "id": "plank_tap",
   "uuid": "862d4c1c-3926-5130-b43f-809d127741de",
   "name": "Планка с касанием плеча",
-  "about": "Планка, в которой кисть попеременно касается противоположного плеча",
+  "about": "Планка анфас: кисть по очереди касается противоположного плеча",
   "trains": [
     "torso",
     "arms"
@@ -20,41 +20,82 @@
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
   "max_step_ms": 6000,
-  "view": "side",
-  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
-  "requires_basis": "image",
+  "view": "front",
+  "view_hint": "Встаньте в планку лицом к камере, чтобы были видны плечи и колени",
+  "requires_basis": "hip_line",
   "angles_3d": "off",
   "sound": "blip",
   "infer_fps": 10,
   "match_grace_ms": 300,
   "recognition": [
     "head",
-    "knee"
+    "knees"
   ],
   "poses": [
     {
       "name": "Планка",
-      "figure": "plank",
+      "figure": "plank_front",
       "hold_ms": 300,
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
-        "elbow_min": 145,
-        "wrist_span_min": 0.8
+        "elbow_l_min": 145,
+        "elbow_r_min": 145,
+        "wrist_span_min": 0.45
       },
       "hint": "Ровная линия от пяток до макушки"
     },
     {
-      "name": "Касание плеча",
-      "figure": "plank_tap",
+      "name": "Касание правой рукой",
+      "figure": "plank_tap_front",
+      "hold_ms": 250,
+      "when": {
+        "trunk_min": 70,
+        "knee_min": 150,
+        "elbow_l_min": 145,
+        "elbow_r_max": 120,
+        "wrist_span_max": 0.3
+      },
+      "hint": "Кисть к противоположному плечу, таз не заваливается"
+    },
+    {
+      "name": "Планка",
+      "figure": "plank_front",
       "hold_ms": 300,
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
-        "elbow_min": 145,
-        "wrist_span_max": 0.55
+        "elbow_l_min": 145,
+        "elbow_r_min": 145,
+        "wrist_span_min": 0.45
       },
-      "hint": "Таз не заваливается в сторону"
+      "hint": "Вернитесь в планку"
+    },
+    {
+      "name": "Касание левой рукой",
+      "figure": "plank_tap_front",
+      "hold_ms": 250,
+      "when": {
+        "trunk_min": 70,
+        "knee_min": 150,
+        "elbow_r_min": 145,
+        "elbow_l_max": 120,
+        "wrist_span_max": 0.3
+      },
+      "hint": "Теперь другая рука — и снова в планку"
+    },
+    {
+      "name": "Планка",
+      "figure": "plank_front",
+      "hold_ms": 300,
+      "when": {
+        "trunk_min": 70,
+        "knee_min": 150,
+        "elbow_l_min": 145,
+        "elbow_r_min": 145,
+        "wrist_span_min": 0.45
+      },
+      "hint": "Повтор закончен"
     }
   ]
 }

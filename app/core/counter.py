@@ -64,6 +64,16 @@ class PoseSequenceCounter:
         self.t_hint = None                        # когда последний раз подсказывали
         self.hint_count = 0                       # сколько подсказок выдали по текущей позе
         self.t_rep_done = None                    # когда закончился последний повтор
+        # У некоторых упражнений (планка с касанием плеча) стартовая поза повторяется
+        # В СЕРЕДИНЕ цикла: человек возвращается в планку между касаниями. Тогда возврат
+        # в старт — часть повтора, и «недоделанным» его считать нельзя.
+        # Повтор стартовой позы в КОНЦЕ (присед, берпи, прыжки) — наоборот, признак
+        # срыва: вернулся в стойку, не сделав промежуточную позу.
+        start_when = (self.poses[0].get("when") or {}) if self.poses else {}
+        middle = self.poses[1:-1] if len(self.poses) > 2 else []
+        self.returns_to_start = bool(start_when) and any(
+            (pose.get("when") or {}) == start_when for pose in middle
+        )
 
     # --- условия ---
     @staticmethod
@@ -205,7 +215,9 @@ class PoseSequenceCounter:
                 if self.step < len(self.progress):
                     self.progress[self.step] = 0.0
             # вернулись в стартовую позу, не докончив повтор -> недоделанный
-            if not in_grace and self.step > 0 and self.left_start and pose0_ok:
+            # (кроме циклов, где возврат в старт — законная часть повтора)
+            if (not in_grace and self.step > 0 and self.left_start and pose0_ok
+                    and not self.returns_to_start):
                 self.partials += 1
                 missed = self.poses[self.step].get("name", "поза")
                 warn = {"code": "partial", "msg": f"Пропущено: {missed}"}
