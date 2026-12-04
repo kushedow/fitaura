@@ -9,6 +9,12 @@
     "legs",
     "arms"
   ],
+  "muscles": {
+    "calves": 0.9,
+    "forearms": 0.6,
+    "quads": 0.5,
+    "shoulders": 0.3
+  },
   "forms": {
     "one": "прыжки со скакалкой",
     "few": "прыжки со скакалкой",

@@ -8,6 +8,11 @@
   "trains": [
     "torso"
   ],
+  "muscles": {
+    "abs": 1.0,
+    "obliques": 0.4,
+    "quads": 0.4
+  },
   "forms": {
     "one": "подъём ног лёжа",
     "few": "подъём ног лёжа",

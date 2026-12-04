@@ -9,6 +9,12 @@
     "arms",
     "torso"
   ],
+  "muscles": {
+    "chest": 1.0,
+    "triceps": 0.8,
+    "shoulders": 0.5,
+    "abs": 0.5
+  },
   "forms": {
     "one": "отжимание",
     "few": "отжимания",

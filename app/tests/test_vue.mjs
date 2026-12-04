@@ -10,6 +10,7 @@ import {
 } from './accuracy.js';
 import { buildSegments, poseLevels, linkLevel, headLevel } from './components/Replay.js';
 import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
+import { MUSCLE_IDS, muscleColor, muscleLoad } from './muscles.js';
 import {
   CLOSE_DEG as CLOSE_DEG_LIMIT, MID_DEG as MID_DEG_LIMIT, TARGET_LANDMARKS, angleDeg,
   BODY_PARTS, bodyFrame, createOverlayRenderer, figureToSvg, figureViewBox, poseDeviation,
@@ -538,6 +539,51 @@ const lyingBox = figureViewBox(lyingFig).split(' ').map(Number);
 check('лежащая поза: рамка шире, чем выше', lyingBox[2] > lyingBox[3],
       `${Math.round(lyingBox[2])}×${Math.round(lyingBox[3])}`);
 check('части тела для акцента объявлены', BODY_PARTS.join(',') === 'legs,torso,arms', BODY_PARTS.join(','));
+
+// 15h. мышцы: нагрузка на группы и цвет зоны
+const resolveSpec = (uuid) => catalog.find((e) => e.uuid === uuid) || null;
+const byId = (id) => training.trainings.find((t) => t.id === id);
+
+const legsLoad = muscleLoad(byId('legs'), resolveSpec);
+check('нагрузка: в «Ноги и ягодицы» сильнее всего квадрицепс',
+      legsLoad.intensity.quads === 1 && legsLoad.intensity.glutes > 0.5,
+      `quads=${legsLoad.intensity.quads} glutes=${legsLoad.intensity.glutes}`);
+check('нагрузка: грудь в этом плане не грузится', legsLoad.intensity.chest === 0,
+      `chest=${legsLoad.intensity.chest}`);
+check('нагрузка: значения в 0…1',
+      MUSCLE_IDS.every((id) => legsLoad.intensity[id] >= 0 && legsLoad.intensity[id] <= 1),
+      `пик=${legsLoad.peak}`);
+
+const coreLoad = muscleLoad(byId('core'), resolveSpec);
+check('нагрузка: в «Корпус и осанка» сильнее всего пресс', coreLoad.intensity.abs === 1,
+      `abs=${coreLoad.intensity.abs}`);
+check('нагрузка: группы отсортированы по нагрузке',
+      coreLoad.groups.every((g, i, arr) => i === 0 || arr[i - 1].load >= g.load),
+      coreLoad.groups.slice(0, 3).map((g) => `${g.id}=${g.load}`).join(' '));
+
+const echoLoad = muscleLoad(byId('echo'), resolveSpec);
+check('нагрузка: импорт Freeletics тоже считается', echoLoad.peak > 0 && echoLoad.volume > 0,
+      `пик=${echoLoad.peak}, объём=${echoLoad.volume}`);
+check('нагрузка: спроулз и высокие колени грузят ноги', echoLoad.intensity.quads === 1,
+      `quads=${echoLoad.intensity.quads}`);
+
+const broken = muscleLoad({ items: [{ kind: 'exercise', uuid: 'нет-такого', reps: 5 }] }, resolveSpec);
+check('нагрузка: неизвестный uuid не ломает', broken.peak === 0 && broken.volume === 0,
+      `пик=${broken.peak}`);
+const weird = muscleLoad({ items: [{ kind: 'exercise', uuid: 'x', reps: 10 }] },
+                         () => ({ muscles: { martian: 1, quads: 0.5 } }));
+check('нагрузка: незнакомая группа игнорируется, известная считается',
+      weird.intensity.martian === undefined && weird.intensity.quads === 1,
+      `quads=${weird.intensity.quads}`);
+
+check('цвет мышц: 0 — бледный, 1 — оранжевый',
+      muscleColor(0) === 'rgb(226, 232, 240)' && muscleColor(1) === 'rgb(249, 115, 22)',
+      `${muscleColor(0)} / ${muscleColor(1)}`);
+check('цвет мышц: середина — свой оттенок',
+      muscleColor(0.5) !== muscleColor(0) && muscleColor(0.5) !== muscleColor(1),
+      muscleColor(0.5));
+check('цвет мышц: мусор в пропсе не ломает', muscleColor(undefined) === muscleColor(0),
+      muscleColor(undefined));
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);

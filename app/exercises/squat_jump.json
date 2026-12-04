@@ -9,6 +9,12 @@
     "legs",
     "torso"
   ],
+  "muscles": {
+    "quads": 1.0,
+    "glutes": 0.9,
+    "calves": 0.7,
+    "hamstrings": 0.4
+  },
   "forms": {
     "one": "выпрыгивания из приседа",
     "few": "выпрыгивания из приседа",

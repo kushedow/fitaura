@@ -9,6 +9,15 @@
     "torso",
     "arms"
   ],
+  "muscles": {
+    "quads": 0.7,
+    "chest": 0.5,
+    "shoulders": 0.4,
+    "triceps": 0.4,
+    "abs": 0.5,
+    "calves": 0.4,
+    "lats": 0.3
+  },
   "forms": {
     "one": "берпи",
     "few": "берпи",

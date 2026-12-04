@@ -9,6 +9,14 @@
     "torso",
     "arms"
   ],
+  "muscles": {
+    "abs": 0.8,
+    "shoulders": 0.7,
+    "triceps": 0.6,
+    "obliques": 0.5,
+    "chest": 0.3,
+    "lats": 0.3
+  },
   "forms": {
     "one": "планка с касанием плеча",
     "few": "планка с касанием плеча",

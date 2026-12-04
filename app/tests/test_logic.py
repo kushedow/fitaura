@@ -1588,6 +1588,75 @@ def test_plank_tap():
     return fails
 
 
+def test_muscles():
+    """Мышцы: веса в спеках, схема `MuscularAnatomy` и расчёт нагрузки.
+
+    Данные: у каждого упражнения есть `muscles` — словарь «группа → вес 0…1», и все
+    имена групп известны клиенту (`static/vue/muscles.js`). Схема — компонент с БЭМ
+    `anatomy`; нагрузку считает `muscleLoad`, её поведение проверяет `test_vue.sh`.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    muscles_js = (vue / "muscles.js").read_text("utf-8")
+
+    known = set(re.findall(r"\{ id: '([a-z_]+)'", muscles_js))
+    if len(known) < 10:
+        fails.append(f"в muscles.js только {len(known)} групп мышц")
+
+    used = set()
+    for ex_id, spec in SPECS.items():
+        muscles = spec.get("muscles")
+        if not isinstance(muscles, dict) or not muscles:
+            fails.append(f"{ex_id}: нет поля muscles")
+            continue
+        unknown = [g for g in muscles if g not in known]
+        if unknown:
+            fails.append(f"{ex_id}: неизвестные группы {unknown}")
+        for group, weight in muscles.items():
+            if not isinstance(weight, (int, float)) or not 0 < weight <= 1:
+                fails.append(f"{ex_id}/{group}: вес {weight} вне (0, 1]")
+        used |= {g for g in muscles if g in known}
+
+    if len(used) < 10:
+        fails.append(f"в каталоге используются только {len(used)} групп из {len(known)}")
+
+    # схема мышц: компонент с БЭМ-разметкой
+    anatomy = vue / "components" / "MuscularAnatomy.js"
+    if not anatomy.exists():
+        fails.append("нет компонента MuscularAnatomy.js")
+    else:
+        src = anatomy.read_text("utf-8")
+        for needle, why in [
+            ("class=\"anatomy\"", "у схемы нет корневого класса anatomy"),
+            ("anatomy__zone", "нет зон мышц anatomy__zone"),
+            ("data-muscle", "зоны не помечены data-muscle (адрес для ИИ и тестов)"),
+            ("muscleColor", "цвет зоны не из muscles.js"),
+            ("intensity", "схема не принимает нагрузку пропсом"),
+        ]:
+            if needle not in src:
+                fails.append(f"{why} ({needle})")
+
+    # нагрузка считается в muscles.js и передаётся в карточку со схемой
+    for needle, why in [
+        ("export function muscleLoad", "нет расчёта нагрузки muscleLoad"),
+        ("export function muscleColor", "нет цвета нагрузки muscleColor"),
+    ]:
+        if needle not in muscles_js:
+            fails.append(f"{why} ({needle})")
+
+    trainings = (vue / "views" / "Trainings.js").read_text("utf-8")
+    for needle, why in [
+        ("muscleLoad(t, exercise.byUuid)", "карточка не считает нагрузку по тренировке"),
+        ("<muscular-anatomy", "схема не используется как иллюстрация карточки"),
+        (":intensity=\"card.muscles\"", "в схему не передаётся нагрузка"),
+        ("trainings__anatomy", "у схемы в карточке нет БЭМ-класса"),
+        ("trainings__muscle", "нет подписей самых нагруженных групп"),
+    ]:
+        if needle not in trainings:
+            fails.append(f"{why} ({needle})")
+    return fails
+
+
 def test_replay_storage():
     """Сохранение повторов на сервере: пишем, читаем, повторная отправка не плодит дубли."""
     import os
@@ -1966,6 +2035,7 @@ def main():
         ("карточки программы: описание, мышцы, иконка", test_program_cards),
         ("шаблоны без вложенных backtick", test_template_literals),
         ("планка с касанием плеча: фронтально, оба касания", test_plank_tap),
+        ("мышцы: веса, схема и нагрузка", test_muscles),
     ]
     total_fails = []
     for name, fn in tests:

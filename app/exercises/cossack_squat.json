@@ -8,6 +8,12 @@
   "trains": [
     "legs"
   ],
+  "muscles": {
+    "quads": 0.9,
+    "glutes": 0.7,
+    "hamstrings": 0.5,
+    "abs": 0.3
+  },
   "forms": {
     "one": "казачий присед",
     "few": "казачий присед",

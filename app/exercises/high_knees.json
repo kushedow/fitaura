@@ -8,6 +8,12 @@
   "trains": [
     "legs"
   ],
+  "muscles": {
+    "quads": 0.9,
+    "abs": 0.5,
+    "calves": 0.6,
+    "hamstrings": 0.4
+  },
   "forms": {
     "one": "высокие колени",
     "few": "высокие колени",

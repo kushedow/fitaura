@@ -10,6 +10,14 @@
     "torso",
     "arms"
   ],
+  "muscles": {
+    "quads": 0.6,
+    "chest": 0.4,
+    "shoulders": 0.5,
+    "triceps": 0.4,
+    "abs": 0.6,
+    "lats": 0.3
+  },
   "forms": {
     "one": "спроулз",
     "few": "спроулз",

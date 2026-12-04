@@ -8,6 +8,13 @@
     "legs",
     "torso"
   ],
+  "muscles": {
+    "quads": 1.0,
+    "glutes": 0.9,
+    "hamstrings": 0.4,
+    "lower_back": 0.3,
+    "abs": 0.4
+  },
   "forms": {
     "one": "приседание",
     "few": "приседания",

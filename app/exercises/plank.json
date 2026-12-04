@@ -8,6 +8,14 @@
   "trains": [
     "torso"
   ],
+  "muscles": {
+    "abs": 1.0,
+    "obliques": 0.6,
+    "shoulders": 0.5,
+    "glutes": 0.4,
+    "lower_back": 0.4,
+    "lats": 0.3
+  },
   "forms": {
     "one": "планка",
     "few": "планки",

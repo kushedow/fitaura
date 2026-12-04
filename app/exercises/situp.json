@@ -8,6 +8,10 @@
   "trains": [
     "torso"
   ],
+  "muscles": {
+    "abs": 1.0,
+    "obliques": 0.6
+  },
   "forms": {
     "one": "подъём корпуса",
     "few": "подъём корпуса",
