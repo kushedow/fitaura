@@ -358,6 +358,26 @@ export default {
 `shots.exercise_id`; ненайденный uuid даёт предупреждение, а не пустую строку.
 Новая тренировка = новый файл рядом + строка в `TRAININGS`.
 
+**Импорт из Freeletics.** Семь богов-тренировок перенесены из открытых описаний WOD:
+Echo (3 раунда 40–30–20), Empousa (5 раундов), Enyo (4 раунда), Erebos (4 длинных раунда),
+Eris (5 раундов), Eros (5 раундов) и Elektra. Упражнений Freeletics у нас в каталоге нет
+(спроулзы, high knees, sit-ups, пистолетики, подтягивания, скакалка), поэтому каждое
+заменено ближайшим своим, а в шапке файла записано, что на что заменено:
+
+| Freeletics | у нас |
+|---|---|
+| sprawls, burpee | берпи |
+| high knees, knee jumps, jump rope | прыжки на месте |
+| squat jumps, cossack / pistol squats | приседания |
+| split lunges, pistol squats | выпады |
+| plank shoulder taps, passive hang | планка (удержание) |
+| situps, jackknives, toes-to-bar | наклон в сторону сидя (удержание) |
+| pushups, handstand pushups | отжимания |
+
+Состав берётся из официальных описаний, кроме Elektra — её открытого состава нет, версия
+собрана по мотивам и это помечено в файле. Уровни: `лёгкий` / `средний` / `сложный` /
+`спокойный` (раскраска — `LEVEL_STYLE` в `views/Trainings.js`).
+
 ### Сторы (`static/vue/stores/`)
 
 | стор | что хранит |

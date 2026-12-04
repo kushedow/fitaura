@@ -9,6 +9,7 @@ const LEVEL_STYLE = {
   'лёгкий': 'bg-sky-500/15 text-sky-300 border-sky-400/40',
   'средний': 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
   'спокойный': 'bg-violet-500/15 text-violet-300 border-violet-400/40',
+  'сложный': 'bg-amber-500/15 text-amber-300 border-amber-400/40',
 };
 
 export default defineComponent({

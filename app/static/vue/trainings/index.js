@@ -4,8 +4,19 @@ import morning from './morning.js';
 import fullBody from './full-body.js';
 import legs from './legs.js';
 import core from './core.js';
+/* Импорт из Freeletics: боги-тренировки. Состав — из открытых описаний WOD,
+   упражнения, которых у нас нет, заменены ближайшими из каталога (см. шапку
+   каждого файла). */
+import echo from './echo.js';
+import elektra from './elektra.js';
+import empousa from './empousa.js';
+import enyo from './enyo.js';
+import erebos from './erebos.js';
+import eris from './eris.js';
+import eros from './eros.js';
 
-export const TRAININGS = [morning, fullBody, legs, core];
+export const
+  TRAININGS = [morning, fullBody, legs, core, echo, elektra, empousa, enyo, erebos, eris, eros];
 
 export function getTraining(id) {
   return TRAININGS.find((t) => t.id === id) || null;
