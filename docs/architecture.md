@@ -41,7 +41,8 @@ app/
 │   ├── engine.py     PoseEngine — MediaPipe и декодирование кадра
 │   └── voice.py      голосовые подсказки: 39 условий + 51 паттерн
 ├── tools/          bench_pose.py (замеры), preview_figures.sh + .mjs (превью поз в SVG)
-├── tests/          test_logic.py, test_vue.sh/.mjs, test_web.sh, test_voice.py
+├── tests/          test_logic.py, test_vue.sh/.mjs, test_web.sh, test_voice.py,
+│                   test_replay.py, cdp.py (общий клиент Chrome DevTools)
 ├── exercises/      по файлу на упражнение (исходники, в git)
 ├── data/           fitaura.db — журнал кадров и повторы (в git не попадает)
 └── static/         клиент (vue/), figures.json
@@ -683,8 +684,8 @@ abort (не ловится в Python); lite ради скорости (не бы
 Из папки `app`:
 
 ```
-.venv/bin/python tests/test_logic.py   # логика счёта и разметки: 39 блоков, без камеры
-./tests/test_vue.sh                    # логика сторов без браузера: 232 проверки, jsc
+.venv/bin/python tests/test_logic.py   # логика счёта и разметки: 41 блок, без камеры
+./tests/test_vue.sh                    # логика сторов без браузера: 249 проверок, jsc
 ./tests/test_web.sh                    # смоук в настоящем браузере: экраны, консоль, голос
 ```
 

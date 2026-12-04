@@ -29,6 +29,7 @@ curl -L -o models/pose_landmarker_full.task \
 ./tests/test_vue.sh                    # логика сторов в jsc, без браузера
 ./tests/test_web.sh                    # смоук экранов в настоящем Chrome
 python3 tests/test_voice.py --url http://127.0.0.1:8765   # что тренировка говорит вслух
+python3 tests/test_replay.py --url http://127.0.0.1:8765  # окно повтора: холст, пауза, перемотка
 ```
 
 ## Демо без бэкенда (`web/`, ветка `fork/browser-only`)
