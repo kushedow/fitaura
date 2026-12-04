@@ -13,6 +13,17 @@ export const REP_IDLE = 'bg-slate-800';
 /** Повтор был, но кадров для оценки нет — светлый, «сделано и всё». */
 export const REP_UNSCORED = 'bg-emerald-400/50';
 
+/**
+ * Стабильный ключ записи на сервере: план и номер пункта, иначе `free|<id>`.
+ *
+ * По нему запись находится после перезагрузки, когда uuid сессии уже другой.
+ * Пишет его `exercise` store, читает окно повтора — поэтому ключ строится здесь,
+ * а не в двух местах по-разному.
+ */
+export function replaySource(run, exerciseId) {
+  return run ? `${run.id}|${run.index ?? 0}` : `free|${exerciseId}`;
+}
+
 /** Запись повтора из хранилища: `{ frames, aspect, … }` или null. */
 export function recordedRep(replays, exerciseId, index) {
   const record = replays ? replays[exerciseId] : null;

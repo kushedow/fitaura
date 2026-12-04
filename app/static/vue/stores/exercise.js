@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import {
   holdTone, sayHint, sayNumber, soundPose, soundRep, soundWarn, stopHoldTone,
 } from '../sound.js';
+import { replaySource } from '../replays.js';
 import { useTrainingStore } from './training.js';
 import { useUiStore } from './ui.js';
 
@@ -382,11 +383,8 @@ export const useExerciseStore = defineStore('exercise', {
       const payload = {
         exercise_id: spec ? spec.uuid : exerciseId,
         training_id: training.trainingId,
-        // стабильный контекст из адреса: план тренировки и номер пункта (или free|<id>).
-        // По нему запись находится после перезагрузки, когда uuid сессии уже другой.
-        source: training.run
-          ? `${training.run.id}|${training.run.index ?? 0}`
-          : `free|${exerciseId}`,
+        // стабильный контекст из адреса: план тренировки и номер пункта (или free|<id>)
+        source: replaySource(training.run, exerciseId),
         rep: repNumber,
         duration_ms: saved.durationMs || 0,
         aspect: this.replays[exerciseId]?.aspect || 4 / 3,

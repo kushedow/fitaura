@@ -8,7 +8,7 @@ import { leadPhrase, poseFreq, ruNumber, sayContinue, sayExercise, sayRest } fro
 import {
   accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
 } from './accuracy.js';
-import { buildSegments, poseLevels, linkLevel, headLevel } from './components/Replay.js';
+import { buildSegments, poseLevels, linkLevel, headLevel } from './levels.js';
 import {
   TRAINING_TAGS, TAG_IDS, compositionLabel, isItemComplete, planRows, pluralForm, trainingsByTag,
 } from './trainings/index.js';

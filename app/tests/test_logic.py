@@ -1036,11 +1036,11 @@ def test_target_silhouette():
     # одна и та же отрисовка используется и на живом видео, и в окне повтора
     if "export function drawReferenceSilhouette" not in vue:
         fails.append("draw.js: силуэт не вынесен в экспортируемую функцию")
-    replay = (server.STATIC_DIR / "vue" / "components" / "Replay.js").read_text("utf-8")
+    replay = (server.STATIC_DIR / "vue" / "components" / "ReplayStage.js").read_text("utf-8")
     if "drawReferenceSilhouette(" not in replay:
-        fails.append("Replay.js: белый силуэт эталона не рисуется в повторе")
+        fails.append("ReplayStage.js: белый силуэт эталона не рисуется в повторе")
     if "pointsToLandmarks" not in replay:
-        fails.append("Replay.js: кадры записи не превращаются в точки для силуэта")
+        fails.append("ReplayStage.js: кадры записи не превращаются в точки для силуэта")
     return fails
 
 
