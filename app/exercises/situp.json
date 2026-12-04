@@ -36,7 +36,8 @@
       "figure": "situp_down",
       "hold_ms": 400,
       "when": {
-        "trunk_min": 70
+        "trunk_min": 70,
+        "hip_l_min": 140
       }
     },
     {
@@ -44,7 +45,8 @@
       "figure": "situp_up",
       "hold_ms": 350,
       "when": {
-        "trunk_max": 35
+        "trunk_max": 35,
+        "hip_l_max": 115
       },
       "hint": "Поднимайтесь корпусом, а не шеей"
     }

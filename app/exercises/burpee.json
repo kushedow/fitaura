@@ -44,7 +44,7 @@
       "hint": "Присядьте и поставьте руки на пол",
       "when": {
         "knee_max": 120,
-        "trunk_max": 60
+        "trunk_max": 55
       },
       "figure": "crouch",
       "hold_ms": 700
@@ -54,7 +54,7 @@
       "name": "Планка",
       "hint": "Выпрыгните в планку: корпус в линию, ноги прямые",
       "when": {
-        "trunk_min": 65,
+        "trunk_min": 70,
         "knee_min": 150
       },
       "figure": "plank",
@@ -66,7 +66,7 @@
       "hint": "Подтяните ноги обратно под себя",
       "when": {
         "knee_max": 120,
-        "trunk_max": 60
+        "trunk_max": 55
       },
       "figure": "crouch",
       "hold_ms": 700

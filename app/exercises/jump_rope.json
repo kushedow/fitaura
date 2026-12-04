@@ -38,6 +38,7 @@
       "hold_ms": 200,
       "when": {
         "knee_max": 160,
+        "hip_height_max": 1.85,
         "hands_overhead_max": -1.0
       }
     },
@@ -46,7 +47,8 @@
       "figure": "jump_rope",
       "hold_ms": 200,
       "when": {
-        "knee_min": 168,
+        "knee_min": 165,
+        "hip_height_min": 1.95,
         "hands_overhead_max": -1.0
       },
       "hint": "Прыгайте выше, кисти держите у бёдер"

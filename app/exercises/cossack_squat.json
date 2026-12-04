@@ -4,7 +4,7 @@
   "id": "cossack_squat",
   "uuid": "b2388cef-20d6-57e4-9950-4c65d057c835",
   "name": "Казачий присед",
-  "about": "Широкая стойка и перенос веса на одну ногу, вторая остаётся прямой",
+  "about": "Широкая стойка и присед по очереди к каждой пятке, вторая нога прямая",
   "trains": [
     "legs"
   ],
@@ -38,19 +38,58 @@
       "when": {
         "ankle_span_min": 1.2,
         "knee_l_min": 150,
-        "knee_r_min": 150
-      }
+        "knee_r_min": 150,
+        "hip_height_min": 1.7
+      },
+      "hint": "Ноги шире плеч, носки наружу"
     },
     {
-      "name": "Присед в сторону",
+      "name": "Присед влево",
       "figure": "cossack_down",
-      "hold_ms": 500,
+      "hold_ms": 400,
       "when": {
         "ankle_span_min": 1.2,
         "knee_l_max": 110,
+        "knee_r_min": 150,
         "hip_height_max": 1.55
       },
-      "hint": "Таз ниже, вторая нога прямая"
+      "hint": "Таз к левой пятке, правая нога прямая"
+    },
+    {
+      "name": "Широкая стойка",
+      "figure": "cossack_stand",
+      "hold_ms": 300,
+      "when": {
+        "ankle_span_min": 1.2,
+        "knee_l_min": 150,
+        "knee_r_min": 150,
+        "hip_height_min": 1.7
+      },
+      "hint": "Вернитесь в центр"
+    },
+    {
+      "name": "Присед вправо",
+      "figure": "cossack_down_r",
+      "hold_ms": 400,
+      "when": {
+        "ankle_span_min": 1.2,
+        "knee_r_max": 110,
+        "knee_l_min": 150,
+        "hip_height_max": 1.55
+      },
+      "hint": "Теперь к правой пятке — и снова в центр"
+    },
+    {
+      "name": "Широкая стойка",
+      "figure": "cossack_stand",
+      "hold_ms": 300,
+      "when": {
+        "ankle_span_min": 1.2,
+        "knee_l_min": 150,
+        "knee_r_min": 150,
+        "hip_height_min": 1.7
+      },
+      "hint": "Повтор закончен"
     }
   ]
 }

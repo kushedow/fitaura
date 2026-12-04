@@ -36,7 +36,8 @@
       "figure": "situp_down",
       "hold_ms": 400,
       "when": {
-        "trunk_min": 70
+        "trunk_min": 70,
+        "hip_l_min": 140
       }
     },
     {
