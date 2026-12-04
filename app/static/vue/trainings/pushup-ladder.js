@@ -10,6 +10,7 @@ export default {
   title: 'Отжимания лесенкой',
   subtitle: 'Сто отжиманий ступенями: 1 → 10 и обратно 10 → 1',
   level: 'сложный',
+  tags: ['intense', 'mono'],
   items: [
     { kind: 'exercise', uuid: 'e26dc99e-1a50-593b-9233-eae252661938', reps: 1 },  // ступень 1
     { kind: 'rest', seconds: 20 },

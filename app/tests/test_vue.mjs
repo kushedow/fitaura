@@ -9,7 +9,9 @@ import {
   accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
 } from './accuracy.js';
 import { buildSegments, poseLevels, linkLevel, headLevel } from './components/Replay.js';
-import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
+import {
+  TRAINING_TAGS, TAG_IDS, compositionLabel, isItemComplete, pluralForm, trainingsByTag,
+} from './trainings/index.js';
 import { MUSCLE_IDS, muscleColor, muscleLoad } from './muscles.js';
 import {
   CLOSE_DEG as CLOSE_DEG_LIMIT, MID_DEG as MID_DEG_LIMIT, TARGET_LANDMARKS, angleDeg,
@@ -602,6 +604,26 @@ const ladderLoad = muscleLoad(ladder, resolveSpec);
 check('лесенка: нагрузка уходит в грудь и трицепс',
       ladderLoad.intensity.chest === 1 && ladderLoad.intensity.triceps > 0.7,
       `chest=${ladderLoad.intensity.chest} triceps=${ladderLoad.intensity.triceps}`);
+
+// 15j. теги тренировок: подписи фильтра и отбор
+check('теги: четыре подписи как просили',
+      TRAINING_TAGS.map((t) => t.label).join(',') === 'Зарядка,Интенсивные,Спокойные,Моно',
+      TRAINING_TAGS.map((t) => t.label).join(','));
+check('теги: у каждой тренировки есть известный тег',
+      training.trainings.every((t) => (t.tags || []).length && t.tags.every((x) => TAG_IDS.includes(x))),
+      training.trainings.filter((t) => !(t.tags || []).length).map((t) => t.id).join(',') || 'все с тегами');
+check('теги: пустой фильтр показывает всё',
+      trainingsByTag(training.trainings, '').length === training.trainings.length,
+      `${trainingsByTag(training.trainings, '').length}`);
+const warm = trainingsByTag(training.trainings, 'warmup').map((t) => t.id);
+check('теги: «Зарядка» — утренняя и Echo', warm.includes('morning') && warm.includes('echo'),
+      warm.join(','));
+const mono = trainingsByTag(training.trainings, 'mono').map((t) => t.id);
+check('теги: «Моно» — лесенка и Eris', mono.includes('pushup-ladder') && mono.includes('eris'),
+      mono.join(','));
+check('теги: «Спокойные» — корпус', trainingsByTag(training.trainings, 'calm').map((t) => t.id).join(',') === 'core',
+      trainingsByTag(training.trainings, 'calm').map((t) => t.id).join(','));
+check('теги: неизвестный тег даёт пусто', trainingsByTag(training.trainings, 'нет-такого').length === 0);
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);

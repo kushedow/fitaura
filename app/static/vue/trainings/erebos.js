@@ -12,6 +12,7 @@ export default {
   title: 'Erebos',
   subtitle: '4 длинных раунда: 10 подъёмов ног, 20 выпадов со сменой, 25 берпи',
   level: 'сложный',
+  tags: ['intense'],
   slug: 'erebos',
   origin: 'freeletics',
   rounds: 4,

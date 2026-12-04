@@ -21,6 +21,25 @@ export const TRAININGS = [
   echo, elektra, empousa, enyo, erebos, eris, eros,
 ];
 
+/* Теги тренировок для фильтра на экране списка: id лежит в файле тренировки
+   (поле `tags`), подписи — здесь. «Моно» — программы, где одно движение
+   повторяется ступенями (лесенка отжиманий, Eris). */
+export const TRAINING_TAGS = [
+  { id: 'warmup', label: 'Зарядка' },
+  { id: 'intense', label: 'Интенсивные' },
+  { id: 'calm', label: 'Спокойные' },
+  { id: 'mono', label: 'Моно' },
+];
+
+export const TAG_IDS = TRAINING_TAGS.map((tag) => tag.id);
+
+/** Тренировки с тегом; пустой тег — все. */
+export function trainingsByTag(trainings, tag) {
+  const list = trainings || [];
+  if (!tag) return list;
+  return list.filter((training) => (training.tags || []).includes(tag));
+}
+
 export function getTraining(id) {
   return TRAININGS.find((t) => t.id === id) || null;
 }

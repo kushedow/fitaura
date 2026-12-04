@@ -12,6 +12,7 @@ export default {
   title: 'Enyo',
   subtitle: '4 раунда: 30 прыжков со скакалкой, 15 казачьих приседов, 20 касаний плеча',
   level: 'сложный',
+  tags: ['intense'],
   slug: 'enyo',
   origin: 'freeletics',
   rounds: 4,

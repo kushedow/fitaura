@@ -10,6 +10,7 @@ export default {
   title: 'Утренняя зарядка',
   subtitle: 'Разбудить тело и разогнать кровь',
   level: 'лёгкий',
+  tags: ['warmup'],
   items: [
     // Подъём рук через стороны — фронтально
     { kind: 'exercise', uuid: '31298eaf-3e52-53a4-af70-c695b2f87f87', reps: 12 },

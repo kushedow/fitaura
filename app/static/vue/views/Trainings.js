@@ -1,9 +1,9 @@
 /* Экран «Тренировки»: список готовых тренировок и вход в свободный режим. */
-import { computed, defineComponent } from 'vue';
+import { computed, defineComponent, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import { compositionLabel, validateTrainings } from '../trainings/index.js';
+import { TRAINING_TAGS, compositionLabel, trainingsByTag, validateTrainings } from '../trainings/index.js';
 import { muscleLoad } from '../muscles.js';
 import MuscularAnatomy from '../components/MuscularAnatomy.js';
 
@@ -22,7 +22,16 @@ export default defineComponent({
     const exercise = useExerciseStore();
     const training = useTrainingStore();
 
-    const cards = computed(() => training.trainings.map((t) => {
+    // фильтр по тегам: '' — все тренировки
+    const activeTag = ref('');
+    const tags = TRAINING_TAGS;
+    const pickTag = (id) => {
+      activeTag.value = activeTag.value === id ? '' : id;
+    };
+
+    const filtered = computed(() => trainingsByTag(training.trainings, activeTag.value));
+
+    const cards = computed(() => filtered.value.map((t) => {
       // нагрузка на группы мышц: схема слева в карточке показывает, что грузится сильнее
       const load = muscleLoad(t, exercise.byUuid);
       return {
@@ -43,20 +52,40 @@ export default defineComponent({
     const openTraining = (id) => router.push({ name: 'training', params: { trainingId: id } });
     const openFree = () => router.push({ name: 'exercise' });
 
-    return { cards, problems, openTraining, openFree, training, exercise, levelStyle: (level) => LEVEL_STYLE[level] || 'bg-slate-700/40 text-slate-300 border-slate-600' };
+    return {
+      cards, problems, openTraining, openFree, training, exercise,
+      activeTag, tags, pickTag,
+      levelStyle: (level) => LEVEL_STYLE[level] || 'bg-slate-700/40 text-slate-300 border-slate-600',
+    };
   },
   template: `
   <div class="trainings max-w-[1100px] mx-auto px-4 py-6 grid gap-5">
 
-    <header class="trainings__header flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 class="trainings__title text-2xl font-extrabold tracking-tight">Тренировки</h1>
+    <header class="trainings__header grid gap-3">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 class="trainings__title text-2xl font-extrabold tracking-tight">Тренировки</h1>
+        </div>
+        <button @click="openFree"
+                class="trainings__free px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm
+                       font-semibold text-slate-200 hover:border-emerald-500/60 hover:text-emerald-200 transition cursor-pointer ">
+          Свободный режим
+        </button>
       </div>
-      <button @click="openFree"
-              class="trainings__free px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm
-                     font-semibold text-slate-200 hover:border-emerald-500/60 hover:text-emerald-200 transition cursor-pointer ">
-        Свободный режим
-      </button>
+
+      <!-- фильтр по тегам: клик выбирает, повторный — снимает -->
+      <div class="trainings__filters flex flex-wrap items-center gap-1.5">
+        <button class="trainings__filter cursor-pointer px-3 py-1 rounded-lg text-[12px] font-semibold border transition"
+                :class="activeTag === '' ? 'trainings__filter--active bg-emerald-500/15 text-emerald-200 border-emerald-400/50'
+                                        : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:border-slate-500'"
+                @click="activeTag = ''">Все</button>
+        <button v-for="tag in tags" :key="tag.id"
+                class="trainings__filter cursor-pointer px-3 py-1 rounded-lg text-[12px] font-semibold border transition"
+                :class="activeTag === tag.id ? 'trainings__filter--active bg-emerald-500/15 text-emerald-200 border-emerald-400/50'
+                                            : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:border-slate-500'"
+                :data-tag="tag.id"
+                @click="pickTag(tag.id)">{{ tag.label }}</button>
+      </div>
     </header>
 
     <div v-if="exercise.loading" class="trainings__loading text-sm text-slate-500">загружаю каталог упражнений…</div>
@@ -67,6 +96,10 @@ export default defineComponent({
       <b class="text-amber-100">Проверьте файлы тренировок:</b>
       <div v-for="p in problems" :key="p">· {{ p }}</div>
     </div>
+
+    <p v-if="!cards.length" class="trainings__empty text-sm text-slate-500">
+      В этой категории пока пусто — выберите другой тег.
+    </p>
 
     <div class="trainings__list grid gap-3 md:grid-cols-2">
       <article v-for="card in cards" :key="card.id"

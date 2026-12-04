@@ -12,6 +12,7 @@ export default {
   title: 'Elektra',
   subtitle: '4 раунда: складной нож, берпи, приседания, планка с касанием плеча',
   level: 'средний',
+  tags: ['intense'],
   slug: 'elektra',
   origin: 'freeletics',
   rounds: 4,

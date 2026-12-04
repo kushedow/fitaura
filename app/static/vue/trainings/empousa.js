@@ -12,6 +12,7 @@ export default {
   title: 'Empousa',
   subtitle: '5 раундов: 20 касаний плеча, 10 высоких коленей, 20 выпрыгиваний, 10 складок',
   level: 'средний',
+  tags: ['intense'],
   slug: 'empousa',
   origin: 'freeletics',
   rounds: 5,

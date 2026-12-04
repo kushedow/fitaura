@@ -12,6 +12,7 @@ export default {
   title: 'Eris',
   subtitle: '5 раундов: 10 отжиманий и 10 приседов на одной ноге',
   level: 'сложный',
+  tags: ['intense', 'mono'],
   slug: 'eris',
   origin: 'freeletics',
   rounds: 5,

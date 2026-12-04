@@ -12,6 +12,7 @@ export default {
   title: 'Eros',
   subtitle: '5 раундов: 20 высоких коленей, 10 подъёмов корпуса, 5 отжиманий, 10 приседаний, 20 берпи',
   level: 'средний',
+  tags: ['intense'],
   slug: 'eros',
   origin: 'freeletics',
   rounds: 5,

@@ -12,6 +12,7 @@ export default {
   title: 'Echo',
   subtitle: '3 раунда по нисходящей: 40–30–20 спроулзов и высоких коленей',
   level: 'лёгкий',
+  tags: ['warmup'],
   slug: 'echo',
   origin: 'freeletics',
   rounds: 3,

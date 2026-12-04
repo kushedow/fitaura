@@ -1665,6 +1665,53 @@ def test_muscles():
     return fails
 
 
+def test_training_tags():
+    """Теги тренировок: у каждой есть категория, а на экране списка — фильтр.
+
+    Теги лежат в файлах тренировок (поле `tags`, id латиницей), подписи — в
+    `trainings/index.js` (`TRAINING_TAGS`). Проверяем и данные, и разметку фильтра.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    index = (vue / "trainings" / "index.js").read_text("utf-8")
+    view = (vue / "views" / "Trainings.js").read_text("utf-8")
+
+    known = set(re.findall(r"\{ id: '([a-z]+)', label: '[^']+' \}", index))
+    if len(known) != 4:
+        fails.append(f"в TRAINING_TAGS {len(known)} тегов, ожидалось 4")
+    for label in ("Зарядка", "Интенсивные", "Спокойные", "Моно"):
+        if label not in index:
+            fails.append(f"нет подписи тега «{label}»")
+
+    files = sorted((vue / "trainings").glob("*.js"))
+    for path in files:
+        if path.name == "index.js":
+            continue
+        src = path.read_text("utf-8")
+        m = re.search(r"  tags: \[([^\]]*)\],", src)
+        if not m:
+            fails.append(f"{path.name}: нет поля tags")
+            continue
+        tags = [t.strip().strip("'") for t in m.group(1).split(",") if t.strip()]
+        if not tags:
+            fails.append(f"{path.name}: пустой список тегов")
+        unknown = [t for t in tags if t not in known]
+        if unknown:
+            fails.append(f"{path.name}: неизвестные теги {unknown}")
+
+    for needle, why in [
+        ("TRAINING_TAGS", "фильтр не берёт подписи из каталога тегов"),
+        ("trainingsByTag", "нет отбора тренировок по тегу"),
+        ("trainings__filters", "нет ряда фильтров под заголовком"),
+        ("trainings__filter", "нет кнопки-фильтра"),
+        ("data-tag", "у фильтра нет data-tag (адрес для ИИ и тестов)"),
+        ("pickTag", "клик по тегу ничего не переключает"),
+    ]:
+        if needle not in view:
+            fails.append(f"{why} ({needle})")
+    return fails
+
+
 def test_replay_storage():
     """Сохранение повторов на сервере: пишем, читаем, повторная отправка не плодит дубли."""
     import os
@@ -2044,6 +2091,7 @@ def main():
         ("шаблоны без вложенных backtick", test_template_literals),
         ("планка с касанием плеча: фронтально, оба касания", test_plank_tap),
         ("мышцы: веса, схема и нагрузка", test_muscles),
+        ("теги тренировок и фильтр", test_training_tags),
     ]
     total_fails = []
     for name, fn in tests:
