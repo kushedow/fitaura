@@ -1,0 +1,56 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 18,
+  "id": "cossack_squat",
+  "uuid": "b2388cef-20d6-57e4-9950-4c65d057c835",
+  "name": "Казачий присед",
+  "about": "Широкая стойка и перенос веса на одну ногу, вторая остаётся прямой",
+  "trains": [
+    "legs"
+  ],
+  "forms": {
+    "one": "казачий присед",
+    "few": "казачий присед",
+    "many": "казачий присед",
+    "of": "казачий присед"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "front",
+  "view_hint": "Встаньте фронтально к камере, чтобы были видны колени",
+  "requires_basis": "hip_line",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 10,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knees"
+  ],
+  "poses": [
+    {
+      "name": "Широкая стойка",
+      "figure": "cossack_stand",
+      "hold_ms": 300,
+      "when": {
+        "ankle_span_min": 1.2,
+        "knee_l_min": 150,
+        "knee_r_min": 150
+      }
+    },
+    {
+      "name": "Присед в сторону",
+      "figure": "cossack_down",
+      "hold_ms": 500,
+      "when": {
+        "ankle_span_min": 1.2,
+        "knee_l_max": 110,
+        "hip_height_max": 1.55
+      },
+      "hint": "Таз ниже, вторая нога прямая"
+    }
+  ]
+}

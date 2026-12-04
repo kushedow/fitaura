@@ -1,0 +1,55 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 11,
+  "id": "high_knees",
+  "uuid": "751b659e-9a9c-5c1d-9d1c-c383257268d0",
+  "name": "Высокие колени",
+  "about": "Бег на месте: колено поднимается до пояса, попеременно",
+  "trains": [
+    "legs"
+  ],
+  "forms": {
+    "one": "высокие колени",
+    "few": "высокие колени",
+    "many": "высокие колени",
+    "of": "высокие колени"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "front",
+  "view_hint": "Встаньте фронтально к камере, чтобы были видны колени",
+  "requires_basis": "hip_line",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 0,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knees"
+  ],
+  "poses": [
+    {
+      "name": "Левое колено вверх",
+      "figure": "high_knee_l",
+      "hold_ms": 200,
+      "when": {
+        "knee_l_max": 100,
+        "knee_r_min": 150
+      },
+      "hint": "Колено выше — до уровня пояса"
+    },
+    {
+      "name": "Правое колено вверх",
+      "figure": "high_knee_r",
+      "hold_ms": 200,
+      "when": {
+        "knee_r_max": 100,
+        "knee_l_min": 150
+      },
+      "hint": "Колено выше — до уровня пояса"
+    }
+  ]
+}

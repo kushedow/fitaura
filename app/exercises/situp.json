@@ -1,0 +1,52 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 14,
+  "id": "situp",
+  "uuid": "52cf15ca-9444-5b80-a132-cc9c73f9b362",
+  "name": "Подъём корпуса",
+  "about": "Классические скручивания из положения лёжа: подъём корпуса к коленям",
+  "trains": [
+    "torso"
+  ],
+  "forms": {
+    "one": "подъём корпуса",
+    "few": "подъём корпуса",
+    "many": "подъём корпуса",
+    "of": "подъём корпуса"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 10,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "name": "Лежит",
+      "figure": "situp_down",
+      "hold_ms": 400,
+      "when": {
+        "trunk_min": 70
+      }
+    },
+    {
+      "name": "Сел",
+      "figure": "situp_up",
+      "hold_ms": 350,
+      "when": {
+        "trunk_max": 35
+      },
+      "hint": "Поднимайтесь корпусом, а не шеей"
+    }
+  ]
+}

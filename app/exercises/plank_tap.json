@@ -1,0 +1,60 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 20,
+  "id": "plank_tap",
+  "uuid": "862d4c1c-3926-5130-b43f-809d127741de",
+  "name": "Планка с касанием плеча",
+  "about": "Планка, в которой кисть попеременно касается противоположного плеча",
+  "trains": [
+    "torso",
+    "arms"
+  ],
+  "forms": {
+    "one": "планка с касанием плеча",
+    "few": "планка с касанием плеча",
+    "many": "планка с касанием плеча",
+    "of": "планка с касанием плеча"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 10,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "name": "Планка",
+      "figure": "plank",
+      "hold_ms": 300,
+      "when": {
+        "trunk_min": 70,
+        "knee_min": 150,
+        "elbow_min": 145,
+        "wrist_span_min": 0.8
+      },
+      "hint": "Ровная линия от пяток до макушки"
+    },
+    {
+      "name": "Касание плеча",
+      "figure": "plank_tap",
+      "hold_ms": 300,
+      "when": {
+        "trunk_min": 70,
+        "knee_min": 150,
+        "elbow_min": 145,
+        "wrist_span_max": 0.55
+      },
+      "hint": "Таз не заваливается в сторону"
+    }
+  ]
+}

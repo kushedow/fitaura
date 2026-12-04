@@ -1,0 +1,55 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 13,
+  "id": "jump_rope",
+  "uuid": "d705ca82-e825-51e9-b012-040b3122bedb",
+  "name": "Прыжки со скакалкой",
+  "about": "Прыжки на месте с кистями у бёдер — как через скакалку",
+  "trains": [
+    "legs",
+    "arms"
+  ],
+  "forms": {
+    "one": "прыжки со скакалкой",
+    "few": "прыжки со скакалкой",
+    "many": "прыжки со скакалкой",
+    "of": "прыжки со скакалкой"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "front",
+  "view_hint": "Встаньте фронтально к камере, чтобы были видны колени",
+  "requires_basis": "hip_line",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 0,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knees"
+  ],
+  "poses": [
+    {
+      "name": "Приземление",
+      "figure": "jump_rope_land",
+      "hold_ms": 200,
+      "when": {
+        "knee_max": 160,
+        "hands_overhead_max": -1.0
+      }
+    },
+    {
+      "name": "Прыжок",
+      "figure": "jump_rope",
+      "hold_ms": 200,
+      "when": {
+        "knee_min": 168,
+        "hands_overhead_max": -1.0
+      },
+      "hint": "Прыгайте выше, кисти держите у бёдер"
+    }
+  ]
+}

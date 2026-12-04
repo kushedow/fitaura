@@ -1,44 +1,42 @@
 /* Тренировка «Empousa» — импорт из Freeletics.
 
-   Источник: Freeletics WOD: 5 rounds — 20 plank shoulder taps, 10 knee jumps, 20 squat jumps, 10 jackknives (Intermediate)
-   Замены под наш каталог: plank shoulder taps → планка на время, knee jumps → прыжки, squat jumps → приседания, jackknives → наклоны корпуса
+   Источник: Freeletics WOD Empousa — 5 rounds: 20 plank shoulder taps, 10 knee jumps, 20 squat jumps, 10 jackknives (Intermediate, 12–17 мин)
 
    items — плоский список: упражнения и перерывы по порядку. У упражнения uuid
-   из app/exercises/<id>.json и либо повторы (reps), либо секунды удержания
-   (seconds) для статики; у перерыва — сколько отдыхать. */
+   из app/exercises/<id>.json и число повторов (reps); у перерыва — секунды отдыха. */
 
 export default {
   id: 'empousa',
   uuid: '62796c85-7bcc-4802-b2f9-12c526274b72',
   title: 'Empousa',
-  subtitle: '5 раундов: 20 планок, 10 прыжков, 20 приседаний, 10 наклонов корпуса',
+  subtitle: '5 раундов: 20 касаний плеча, 10 высоких коленей, 20 выпрыгиваний, 10 складок',
   level: 'средний',
   slug: 'empousa',
   origin: 'freeletics',
   items: [
-    { kind: 'exercise', uuid: '81943aef-6936-5fa9-9362-96e39b85abb4', seconds: 20 },  // планка — удержание
-    { kind: 'exercise', uuid: '7bf9dae1-dd78-54c8-96ff-a22f9687284f', reps: 10 },  // прыжки на месте
-    { kind: 'exercise', uuid: '38e233f3-b32c-5fc1-8ac0-87b2ef9165bb', reps: 20 },  // приседания
-    { kind: 'exercise', uuid: '5c20a865-56f7-5ba5-b714-5ed429f39095', seconds: 15 },  // наклон в сторону сидя — удержание
+    { kind: 'exercise', uuid: '862d4c1c-3926-5130-b43f-809d127741de', reps: 20 },  // планка с касанием плеча
+    { kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 10 },  // высокие колени
+    { kind: 'exercise', uuid: 'deee0ea5-0472-580a-803c-1437af6bc968', reps: 20 },  // выпрыгивания из приседа
+    { kind: 'exercise', uuid: '97910dab-45c8-5a03-943b-e72b70c3dabf', reps: 10 },  // складной нож
     { kind: 'rest', seconds: 60 },
-    { kind: 'exercise', uuid: '81943aef-6936-5fa9-9362-96e39b85abb4', seconds: 20 },  // планка — удержание
-    { kind: 'exercise', uuid: '7bf9dae1-dd78-54c8-96ff-a22f9687284f', reps: 10 },  // прыжки на месте
-    { kind: 'exercise', uuid: '38e233f3-b32c-5fc1-8ac0-87b2ef9165bb', reps: 20 },  // приседания
-    { kind: 'exercise', uuid: '5c20a865-56f7-5ba5-b714-5ed429f39095', seconds: 15 },  // наклон в сторону сидя — удержание
+    { kind: 'exercise', uuid: '862d4c1c-3926-5130-b43f-809d127741de', reps: 20 },  // планка с касанием плеча
+    { kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 10 },  // высокие колени
+    { kind: 'exercise', uuid: 'deee0ea5-0472-580a-803c-1437af6bc968', reps: 20 },  // выпрыгивания из приседа
+    { kind: 'exercise', uuid: '97910dab-45c8-5a03-943b-e72b70c3dabf', reps: 10 },  // складной нож
     { kind: 'rest', seconds: 60 },
-    { kind: 'exercise', uuid: '81943aef-6936-5fa9-9362-96e39b85abb4', seconds: 20 },  // планка — удержание
-    { kind: 'exercise', uuid: '7bf9dae1-dd78-54c8-96ff-a22f9687284f', reps: 10 },  // прыжки на месте
-    { kind: 'exercise', uuid: '38e233f3-b32c-5fc1-8ac0-87b2ef9165bb', reps: 20 },  // приседания
-    { kind: 'exercise', uuid: '5c20a865-56f7-5ba5-b714-5ed429f39095', seconds: 15 },  // наклон в сторону сидя — удержание
+    { kind: 'exercise', uuid: '862d4c1c-3926-5130-b43f-809d127741de', reps: 20 },  // планка с касанием плеча
+    { kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 10 },  // высокие колени
+    { kind: 'exercise', uuid: 'deee0ea5-0472-580a-803c-1437af6bc968', reps: 20 },  // выпрыгивания из приседа
+    { kind: 'exercise', uuid: '97910dab-45c8-5a03-943b-e72b70c3dabf', reps: 10 },  // складной нож
     { kind: 'rest', seconds: 60 },
-    { kind: 'exercise', uuid: '81943aef-6936-5fa9-9362-96e39b85abb4', seconds: 20 },  // планка — удержание
-    { kind: 'exercise', uuid: '7bf9dae1-dd78-54c8-96ff-a22f9687284f', reps: 10 },  // прыжки на месте
-    { kind: 'exercise', uuid: '38e233f3-b32c-5fc1-8ac0-87b2ef9165bb', reps: 20 },  // приседания
-    { kind: 'exercise', uuid: '5c20a865-56f7-5ba5-b714-5ed429f39095', seconds: 15 },  // наклон в сторону сидя — удержание
+    { kind: 'exercise', uuid: '862d4c1c-3926-5130-b43f-809d127741de', reps: 20 },  // планка с касанием плеча
+    { kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 10 },  // высокие колени
+    { kind: 'exercise', uuid: 'deee0ea5-0472-580a-803c-1437af6bc968', reps: 20 },  // выпрыгивания из приседа
+    { kind: 'exercise', uuid: '97910dab-45c8-5a03-943b-e72b70c3dabf', reps: 10 },  // складной нож
     { kind: 'rest', seconds: 60 },
-    { kind: 'exercise', uuid: '81943aef-6936-5fa9-9362-96e39b85abb4', seconds: 20 },  // планка — удержание
-    { kind: 'exercise', uuid: '7bf9dae1-dd78-54c8-96ff-a22f9687284f', reps: 10 },  // прыжки на месте
-    { kind: 'exercise', uuid: '38e233f3-b32c-5fc1-8ac0-87b2ef9165bb', reps: 20 },  // приседания
-    { kind: 'exercise', uuid: '5c20a865-56f7-5ba5-b714-5ed429f39095', seconds: 15 },  // наклон в сторону сидя — удержание
+    { kind: 'exercise', uuid: '862d4c1c-3926-5130-b43f-809d127741de', reps: 20 },  // планка с касанием плеча
+    { kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 10 },  // высокие колени
+    { kind: 'exercise', uuid: 'deee0ea5-0472-580a-803c-1437af6bc968', reps: 20 },  // выпрыгивания из приседа
+    { kind: 'exercise', uuid: '97910dab-45c8-5a03-943b-e72b70c3dabf', reps: 10 },  // складной нож
   ],
 };

@@ -1,0 +1,56 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 12,
+  "id": "squat_jump",
+  "uuid": "deee0ea5-0472-580a-803c-1437af6bc968",
+  "name": "Выпрыгивания из приседа",
+  "about": "Присед и выпрыгивание вверх — ноги и кардио разом",
+  "trains": [
+    "legs",
+    "torso"
+  ],
+  "forms": {
+    "one": "выпрыгивания из приседа",
+    "few": "выпрыгивания из приседа",
+    "many": "выпрыгивания из приседа",
+    "of": "выпрыгивания из приседа"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 0,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "name": "Присед",
+      "figure": "crouch",
+      "hold_ms": 300,
+      "when": {
+        "knee_max": 115,
+        "hip_height_max": 1.6
+      },
+      "hint": "Опуститесь глубже"
+    },
+    {
+      "name": "Прыжок",
+      "figure": "jump",
+      "hold_ms": 250,
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      },
+      "hint": "Выпрыгните выше и выпрямитесь"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 15,
+  "id": "jackknife",
+  "uuid": "97910dab-45c8-5a03-943b-e72b70c3dabf",
+  "name": "Складной нож",
+  "about": "Складка: корпус и ноги идут навстречу друг другу",
+  "trains": [
+    "torso"
+  ],
+  "forms": {
+    "one": "складной нож",
+    "few": "складной нож",
+    "many": "складной нож",
+    "of": "складной нож"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 10,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "name": "Лежит",
+      "figure": "situp_down",
+      "hold_ms": 400,
+      "when": {
+        "trunk_min": 70
+      }
+    },
+    {
+      "name": "Складка",
+      "figure": "jackknife",
+      "hold_ms": 350,
+      "when": {
+        "trunk_max": 50,
+        "hip_l_max": 90
+      },
+      "hint": "Тянитесь ладонями к стопам"
+    }
+  ]
+}

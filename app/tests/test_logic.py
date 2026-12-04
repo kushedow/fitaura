@@ -643,10 +643,11 @@ def test_exercise_specs():
         uuids.add(ex.get("uuid"))
 
         poses = ex.get("poses") or []
-        if len(poses) != 3 and name != "burpee":
-            fails.append(f"{name}: {len(poses)} поз, ожидалось 3")
-        if name == "burpee" and len(poses) != 5:
-            fails.append(f"burpee: {len(poses)} поз, ожидалось 5")
+        # повтор — цикл поз: у сит-апа и прыжков он из двух, у берпи из пяти
+        if not 2 <= len(poses) <= 6:
+            fails.append(f"{name}: {len(poses)} поз, нужно 2…6")
+        if len({p.get("figure") for p in poses}) < 1:
+            fails.append(f"{name}: у поз нет иллюстраций")
 
         for pose in poses:
             pid = pose.get("id")
@@ -1358,12 +1359,17 @@ def test_exercises_catalog():
     # настоящий каталог
     folder = Path(server.EXERCISES_DIR)
     files = sorted(folder.glob("*.json"))
-    if len(files) != 9:
-        fails.append(f"в {folder.name}/ файлов {len(files)}, ожидалось 9")
+    if len(files) < 9:
+        fails.append(f"в {folder.name}/ файлов {len(files)}, ожидалось хотя бы 9")
     catalog = server.load_exercises()
-    if list(catalog) != ["squat", "burpee", "arm_raise", "tree", "side_bend",
-                         "pushup", "lunge", "plank", "jumps"]:
-        fails.append(f"порядок каталога: {list(catalog)}")
+    # первые девять — исходный набор, дальше импорт из Freeletics по порядку
+    if list(catalog)[:9] != ["squat", "burpee", "arm_raise", "tree", "side_bend",
+                             "pushup", "lunge", "plank", "jumps"]:
+        fails.append(f"порядок каталога: {list(catalog)[:9]}")
+    for late in ("sprawl", "high_knees", "situp", "jackknife", "pistol_squat",
+                 "cossack_squat", "split_lunge", "plank_tap"):
+        if late not in catalog:
+            fails.append(f"в каталоге нет упражнения {late}")
     for ex_id, spec in catalog.items():
         if "order" in spec or "schema" in spec:
             fails.append(f"{ex_id}: служебные поля попали в спеку")

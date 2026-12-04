@@ -1,0 +1,53 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 16,
+  "id": "leg_raise",
+  "uuid": "66ab032d-3e74-5491-aef4-ac90d58e7ac3",
+  "name": "Подъём ног лёжа",
+  "about": "Ноги поднимаются вверх из положения лёжа — пресс без нагруз­ки на шею",
+  "trains": [
+    "torso"
+  ],
+  "forms": {
+    "one": "подъём ног лёжа",
+    "few": "подъём ног лёжа",
+    "many": "подъём ног лёжа",
+    "of": "подъём ног лёжа"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 10,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "name": "Лежит",
+      "figure": "situp_down",
+      "hold_ms": 400,
+      "when": {
+        "trunk_min": 70
+      }
+    },
+    {
+      "name": "Ноги вверх",
+      "figure": "leg_raise",
+      "hold_ms": 350,
+      "when": {
+        "trunk_max": 60,
+        "hip_l_max": 85
+      },
+      "hint": "Поднимайте прямые ноги до вертикали"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 17,
+  "id": "pistol_squat",
+  "uuid": "f02d7c09-3d99-523c-9d79-097a40740e88",
+  "name": "Присед на одной ноге",
+  "about": "Пистолетик: присед на одной ноге, вторая вытянута вперёд",
+  "trains": [
+    "legs"
+  ],
+  "forms": {
+    "one": "присед на одной ноге",
+    "few": "присед на одной ноге",
+    "many": "присед на одной ноге",
+    "of": "присед на одной ноге"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 10,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "name": "Стоит на одной",
+      "figure": "pistol_stand",
+      "hold_ms": 300,
+      "when": {
+        "knee_min": 160
+      }
+    },
+    {
+      "name": "Присед на одной",
+      "figure": "pistol_down",
+      "hold_ms": 500,
+      "when": {
+        "knee_max": 110,
+        "hip_height_max": 1.5
+      },
+      "hint": "Опускайтесь медленнее, вторая нога впереди"
+    }
+  ]
+}

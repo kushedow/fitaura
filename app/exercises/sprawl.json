@@ -1,0 +1,76 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 10,
+  "id": "sprawl",
+  "uuid": "88f68191-6b93-5dd6-8140-cbcca75602f4",
+  "name": "Спроулз",
+  "about": "Присед, руки в пол и упор лёжа — как берпи, но без прыжка",
+  "trains": [
+    "legs",
+    "torso",
+    "arms"
+  ],
+  "forms": {
+    "one": "спроулз",
+    "few": "спроулз",
+    "many": "спроулз",
+    "of": "спроулз"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 12,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "name": "Стойка",
+      "figure": "stand",
+      "hold_ms": 300,
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      }
+    },
+    {
+      "name": "Руки в пол",
+      "figure": "crouch",
+      "hold_ms": 500,
+      "when": {
+        "knee_max": 120,
+        "trunk_min": 40
+      },
+      "hint": "Наклонитесь и поставьте ладони на пол"
+    },
+    {
+      "name": "Упор лёжа",
+      "figure": "plank",
+      "hold_ms": 500,
+      "when": {
+        "trunk_min": 65,
+        "knee_min": 150,
+        "elbow_min": 145
+      },
+      "hint": "Тело в одну линию"
+    },
+    {
+      "name": "Стойка",
+      "figure": "stand",
+      "hold_ms": 300,
+      "when": {
+        "knee_min": 160,
+        "trunk_max": 25
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 19,
+  "id": "split_lunge",
+  "uuid": "7b97dc83-e601-5cdc-b999-dffc54adf6f5",
+  "name": "Выпады со сменой ног",
+  "about": "Выпад и смена ног прыжком — ноги работают попеременно",
+  "trains": [
+    "legs"
+  ],
+  "forms": {
+    "one": "выпады со сменой ног",
+    "few": "выпады со сменой ног",
+    "many": "выпады со сменой ног",
+    "of": "выпады со сменой ног"
+  },
+  "kind": "dynamic",
+  "counter": "poses",
+  "sequence_mode": "repeat",
+  "step_hold_ms": 130,
+  "max_step_ms": 6000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "blip",
+  "infer_fps": 0,
+  "match_grace_ms": 300,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "name": "Выпад",
+      "figure": "lunge",
+      "hold_ms": 300,
+      "when": {
+        "knee_max": 120,
+        "hip_height_max": 1.6
+      },
+      "hint": "Колено над стопой, таз ниже"
+    },
+    {
+      "name": "Смена прыжком",
+      "figure": "jump",
+      "hold_ms": 250,
+      "when": {
+        "knee_min": 155
+      },
+      "hint": "Меняйте ноги мягко"
+    }
+  ]
+}
