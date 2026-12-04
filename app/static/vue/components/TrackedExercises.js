@@ -9,6 +9,7 @@ import { useRouter } from 'vue-router';
 import { timeLabel, useTrainingStore } from '../stores/training.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { accuracyFill, accuracyLabel, accuracyStyle, repScoreFromFrames } from '../accuracy.js';
+import { planRows } from '../trainings/index.js';
 
 /* Пороги и цвета — в accuracy.js, здесь только раскладка. */
 const accuracyClass = (value) => accuracyStyle(value, 'text');
@@ -27,6 +28,20 @@ export default defineComponent({
 
     /** План текущей тренировки (в свободном режиме — пустой). */
     const plan = computed(() => training.runItems);
+
+    /**
+     * Строки плана: по пункту на строку. В «Отжиманиях лесенкой» это девятнадцать
+     * ступеней ×1…×10…×1, а не одно упражнение на сто повторов.
+     */
+    const planList = computed(() => (
+      training.run && plan.value.length
+        ? planRows(training.runTraining, training.run, exercise.byUuid, training.currentReps)
+        : []
+    ));
+    const planCount = computed(() => planList.value.filter((row) => row.kind === 'exercise').length);
+    /** Для шапки: сколько шагов плана сделано. */
+    const totalSteps = computed(() => planList.value.filter((row) => row.kind === 'exercise' && row.done).length
+      + ' / ' + planCount.value);
 
     const all = computed(() => {
       const done = new Map(training.trackedExercises.map((row) => [row.exerciseId, row]));
@@ -108,6 +123,24 @@ export default defineComponent({
       return Boolean(rep && rep.frames && rep.frames.length);
     }
 
+    /** Есть ли запись повтора у пункта плана: его номер = смещение в плане + номер. */
+    function hasPlanReplay(row, k) {
+      if (k >= row.doneReps) return false;                        // этот повтор ещё не сделан
+      return hasReplay({ exerciseId: row.exerciseId, reps: row.doneReps }, row.repOffset + k);
+    }
+
+    /** Клик по сегменту пункта плана: открывает запись повтора по адресу. */
+    function openPlanRep(row, k) {
+      if (!hasPlanReplay(row, k)) return;
+      router.push({
+        query: { ...router.currentRoute.value.query, replay: row.uuid, rep: String(row.repOffset + k + 1) },
+      });
+    }
+
+    function openPlanItem(row) {
+      router.push({ name: 'exercise', query: { training: training.run.id, item: String(row.index) } });
+    }
+
     /**
      * Клик по сегменту: повтор открывается через адрес — uuid упражнения и номер
      * повтора уходят в query, поэтому ссылку можно скопировать и перезагрузить
@@ -145,6 +178,17 @@ export default defineComponent({
       return barClass(score);
     }
 
+    /** Цвет сегмента пункта плана: качество уже сделанного повтора. */
+    function planSegmentClass(row, k) {
+      if (k >= row.filled) return 'bg-slate-800';
+      const offset = row.repOffset + k;
+      const record = exercise.replays[row.exerciseId];
+      const rep = record && record.reps ? record.reps[offset] : null;
+      const score = rep ? repScoreFromFrames(rep.frames) : null;
+      if (typeof score !== 'number') return 'bg-emerald-400/50';
+      return barClass(score);
+    }
+
     /** Счётчик: «12/12» когда есть цель, иначе просто число повторов. */
     const countLabel = (row) => (
       row.targetReps ? `${row.reps}/${row.targetReps}` : `${row.reps}`
@@ -152,6 +196,7 @@ export default defineComponent({
 
     return {
       rows, all, total, restCount, startedCount, plan, open, openRep, hasReplay,
+      planList, planCount, totalSteps, hasPlanReplay, openPlanRep, openPlanItem, planSegmentClass,
       accuracyClass, barClass, accuracyLabel, accuracyFill, segmentCount, segmentClass, countLabel,
       repScore,
     };
@@ -161,13 +206,63 @@ export default defineComponent({
     <div class="tracked__header flex items-baseline justify-between">
       <h3 class="tracked__title text-[11px] uppercase tracking-widest text-slate-500 font-bold">Упражнения</h3>
       <span class="tracked__count text-[11px] text-slate-500 tabular-nums">
-        {{ startedCount }} / {{ all.length }}
+        {{ planList.length ? totalSteps + ' шагов' : startedCount + ' / ' + all.length }}
       </span>
     </div>
 
     <p v-if="!rows.length" class="tracked__empty text-[12px] text-slate-500 leading-snug">
       список пуст — каталог упражнений ещё не загрузился
     </p>
+
+    <!-- в тренировке список — это её план по пунктам: ступени лесенки видны отдельно -->
+    <div v-if="planList.length" class="tracked__plan grid gap-1">
+      <template v-for="row in planList" :key="row.key">
+        <div v-if="row.kind === 'round'" class="tracked__round flex items-center gap-2 pt-1">
+          <span class="tracked__round-label text-[10px] uppercase tracking-widest text-emerald-400 font-bold">
+            Раунд {{ row.number }}
+          </span>
+          <span class="tracked__round-line flex-1 h-px bg-slate-700/60"></span>
+        </div>
+
+        <div v-else
+             role="button"
+             tabindex="0"
+             @click="openPlanItem(row)"
+             @keydown.enter="openPlanItem(row)"
+             :title="row.name + ' × ' + row.amount"
+             :data-uuid="row.uuid"
+             :data-item="row.index"
+             class="tracked__step cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
+                    hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
+             :class="row.current
+               ? 'tracked__step--current bg-emerald-500/10 border-emerald-400/60'
+               : row.done ? 'bg-slate-900/60 border-transparent hover:bg-slate-900'
+                          : 'bg-slate-900/40 border-transparent hover:bg-slate-900'">
+          <div class="flex items-baseline gap-2">
+            <span class="tracked__step-name truncate text-[13px] font-semibold"
+                  :class="row.current ? 'text-emerald-200' : row.done ? 'text-slate-300' : 'text-slate-500'">
+              {{ row.name }}
+            </span>
+            <span class="tracked__step-amount shrink-0 text-[13px] font-bold tabular-nums"
+                  :class="row.current ? 'text-emerald-300' : 'text-slate-400'">× {{ row.amount }}</span>
+            <span v-if="row.done" class="tracked__step-done ml-auto shrink-0 text-[12px] text-emerald-400 font-semibold">✓</span>
+          </div>
+
+          <div class="tracked__progress flex gap-[2px] h-1.5" :aria-label="row.progressLabel">
+            <button v-for="k in row.segments" :key="k"
+                    type="button"
+                    @click.stop="openPlanRep(row, k)"
+                    :data-uuid="row.uuid"
+                    :data-rep="row.repOffset + k + 1"
+                    :disabled="!hasPlanReplay(row, k)"
+                    :title="k < row.doneReps ? 'посмотреть повтор' : 'ещё не сделано'"
+                    class="tracked__segment flex-1 rounded-[1px] transition-colors duration-300
+                           disabled:cursor-default cursor-pointer"
+                    :class="planSegmentClass(row, k)"></button>
+          </div>
+        </div>
+      </template>
+    </div>
 
     <div v-else class="tracked__list grid gap-1">
       <div v-for="(row, index) in rows" :key="row.exerciseId"

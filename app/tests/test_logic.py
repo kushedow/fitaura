@@ -1712,6 +1712,40 @@ def test_training_tags():
     return fails
 
 
+def test_plan_list():
+    """Правая колонка в тренировке — план по пунктам, а не «упражнения».
+
+    Иначе «Отжимания лесенкой» выглядели одним пунктом на сто повторов: ступени
+    не разделялись. Проверяем, что строки плана строит `planRows` (по функции
+    на пункт, с раундами), а компонент показывает именно их.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    index = (vue / "trainings" / "index.js").read_text("utf-8")
+    tracked = (vue / "components" / "TrackedExercises.js").read_text("utf-8")
+
+    if "export function planRows" not in index:
+        fails.append("нет функции planRows — строк плана по пунктам")
+    for needle, why in [
+        ("itemsOf(training).forEach", "planRows не идёт по пунктам плана"),
+        ("repOffset", "нет смещения повторов (номер повтора для записей)"),
+        ("kind: 'round'", "в плане не появляются заголовки раундов"),
+    ]:
+        if needle not in index:
+            fails.append(f"{why} ({needle})")
+
+    for needle, why in [
+        ("planRows(", "компонент не строит строки плана"),
+        ("tracked__plan", "нет списка плана в правой колонке"),
+        ("tracked__step-amount", "у пункта плана нет дозы «× N»"),
+        ("tracked__round-label", "нет заголовка раунда в плане"),
+        ("hasPlanReplay", "нельзя открыть запись повтора из плана"),
+    ]:
+        if needle not in tracked:
+            fails.append(f"{why} ({needle})")
+    return fails
+
+
 def test_replay_storage():
     """Сохранение повторов на сервере: пишем, читаем, повторная отправка не плодит дубли."""
     import os
@@ -2092,6 +2126,7 @@ def main():
         ("планка с касанием плеча: фронтально, оба касания", test_plank_tap),
         ("мышцы: веса, схема и нагрузка", test_muscles),
         ("теги тренировок и фильтр", test_training_tags),
+        ("правая колонка: план по пунктам", test_plan_list),
     ]
     total_fails = []
     for name, fn in tests:

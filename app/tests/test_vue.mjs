@@ -10,7 +10,7 @@ import {
 } from './accuracy.js';
 import { buildSegments, poseLevels, linkLevel, headLevel } from './components/Replay.js';
 import {
-  TRAINING_TAGS, TAG_IDS, compositionLabel, isItemComplete, pluralForm, trainingsByTag,
+  TRAINING_TAGS, TAG_IDS, compositionLabel, isItemComplete, planRows, pluralForm, trainingsByTag,
 } from './trainings/index.js';
 import { MUSCLE_IDS, muscleColor, muscleLoad } from './muscles.js';
 import {
@@ -624,6 +624,33 @@ check('теги: «Моно» — лесенка и Eris', mono.includes('pushup
 check('теги: «Спокойные» — корпус', trainingsByTag(training.trainings, 'calm').map((t) => t.id).join(',') === 'core',
       trainingsByTag(training.trainings, 'calm').map((t) => t.id).join(','));
 check('теги: неизвестный тег даёт пусто', trainingsByTag(training.trainings, 'нет-такого').length === 0);
+
+// 15k. план по пунктам: ступени лесенки — отдельные строки
+const ladderRun = { id: 'pushup-ladder', index: 0, done: { 0: 1, 2: 2 }, finishedAt: null };
+const steps = planRows(ladder, ladderRun, resolveSpec, 1);
+const stepRows = steps.filter((r) => r.kind === 'exercise');
+check('план: девятнадцать ступеней отдельными строками', stepRows.length === 19,
+      `строк ${stepRows.length}`);
+check('план: дозы ступеней 1…10…1',
+      stepRows.map((r) => r.amount).join(',') === '1,2,3,4,5,6,7,8,9,10,9,8,7,6,5,4,3,2,1',
+      stepRows.map((r) => r.amount).join(','));
+check('план: сделанные ступени помечены',
+      stepRows[0].done && stepRows[1].done && !stepRows[2].done,
+      stepRows.slice(0, 3).map((r) => `${r.amount}:${r.done}`).join(' '));
+check('план: текущий пункт подсвечен', stepRows[0].current && !stepRows[1].current,
+      `current у ${stepRows[0].index}`);
+check('план: смещение повторов растёт по ступеням',
+      stepRows.slice(0, 3).map((r) => r.repOffset).join(',') === '0,1,3',
+      stepRows.slice(0, 3).map((r) => r.repOffset).join(','));
+check('план: номер повтора для записи = смещение + номер',
+      stepRows[2].repOffset === 3 && stepRows[0].repOffset === 0,
+      `offset=${stepRows[2].repOffset}`);
+
+const echoRows = planRows(byId('echo'), { index: 0, done: {}, finishedAt: null }, resolveSpec, 0);
+check('план: у программ с раундами есть заголовки',
+      echoRows.filter((r) => r.kind === 'round').length === 3
+      && echoRows[0].number === 1,
+      JSON.stringify(echoRows.filter((r) => r.kind === 'round').map((r) => r.number)));
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);

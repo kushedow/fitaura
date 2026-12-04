@@ -153,6 +153,65 @@ export function isItemComplete(item, { currentReps = 0, sequenceStatus = '' } = 
   return false;
 }
 
+/**
+ * План тренировки построчно: одна строка на пункт, а не на упражнение.
+ *
+ * Так видно, что программа — это последовательность шагов: в «Отжиманиях лесенкой»
+ * девятнадцать отдельных ступеней (×1, ×2, … ×10, ×9, … ×1), а не одно «Отжимания»
+ * на сто повторов. Если у пунктов есть `round`, между раундами вставляется заголовок.
+ *
+ * `repOffset` — сколько повторов этого упражнения уже было в плане до этого пункта:
+ * по нему считается номер повтора в записях окна повтора.
+ */
+export function planRows(training, run, resolve, currentReps = 0) {
+  const rows = [];
+  const offsets = new Map();
+  let roundNow = null;
+
+  itemsOf(training).forEach((item, index) => {
+    if (item.kind !== 'exercise') return;
+    const spec = resolve ? resolve(item.uuid) : null;
+    const exerciseId = spec ? spec.id : item.uuid;
+    if (item.round != null && item.round !== roundNow) {
+      roundNow = item.round;
+      rows.push({ kind: 'round', number: item.round, key: `h${index}` });
+    }
+
+    const targetReps = Number(item.reps) || 0;
+    const targetHold = Number(item.seconds) || 0;
+    const done = run?.done?.[index];
+    const isCurrent = Boolean(run && run.index === index);
+    const doneReps = done !== undefined
+      ? Number(done) || 0
+      : (isCurrent ? Math.max(0, Number(currentReps) || 0) : 0);
+    const segments = targetReps ? Math.max(1, Math.min(targetReps, 40)) : 1;
+    const filled = Math.max(0, Math.min(segments, doneReps));
+
+    rows.push({
+      kind: 'exercise',
+      key: `e${index}`,
+      index,
+      uuid: item.uuid,
+      exerciseId,
+      name: spec ? spec.name : 'упражнение не найдено',
+      missing: !spec,
+      amount: itemAmount(item),
+      targetReps,
+      targetHold,
+      repOffset: offsets.get(exerciseId) || 0,
+      done: done !== undefined,
+      doneReps,
+      current: isCurrent,
+      segments: Array.from({ length: segments }, (_, k) => k),
+      filled,
+      progressLabel: `сделано ${filled} из ${segments}`,
+    });
+    offsets.set(exerciseId, (offsets.get(exerciseId) || 0) + (Number(done) || 0));
+  });
+
+  return rows;
+}
+
 export function firstExerciseIndex(training) {
   const items = itemsOf(training);
   for (let i = 0; i < items.length; i += 1) if (items[i].kind === 'exercise') return i;
