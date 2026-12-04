@@ -4,26 +4,23 @@
    описание, чипы «что тренируется» и цель. Иконка — белый SVG человечка во
    **второй позе** упражнения (той, которую нужно поймать), а части тела из поля
    `trains` покрашены зелёным: видно, что именно работает. */
-import { computed, defineComponent, onMounted } from 'vue';
+import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
-import { figureToSvg, figureViewBox } from '../draw.js';
-import { ensureFigures, figures } from '../figures.js';
+import PlanCard from '../components/TrainingCard.js';
+import PlanRest from '../components/PlanRest.js';
+import PlanRound from '../components/PlanRound.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { firstExerciseIndex, planRows, trainingStats } from '../trainings/index.js';
 
-// вторая поза — та, которую нужно поймать; если поза одна, берём её
-const ICON_POSE = 1;
-
 export default defineComponent({
   name: 'TrainingView',
+  components: { PlanCard, PlanRest, PlanRound },
   props: { trainingId: { type: String, required: true } },
   setup(props) {
     const router = useRouter();
     const exercise = useExerciseStore();
     const training = useTrainingStore();
-
-    onMounted(ensureFigures);             // фигуры иконок — общий кэш приложения
 
     const data = computed(() => training.trainingById(props.trainingId));
     const stats = computed(() => (data.value ? trainingStats(data.value) : null));
@@ -35,29 +32,16 @@ export default defineComponent({
     // «не найдено» (иначе карточка мигает красной рамкой)
     const catalogReady = computed(() => exercise.exercises.length > 0);
 
+    /**
+     * Строки плана: `planRows` идёт по пунктам один раз на всё приложение —
+     * тем же кодом живёт правая колонка живого экрана. Экран добавляет только то,
+     * чего не знает модуль: загрузился ли каталог (для «не найдено»).
+     */
     const rows = computed(() => {
       if (!data.value) return [];
-      // обход плана живёт в trainings/index.js: тем же planRows живёт правая колонка
       return planRows(data.value, run.value, exercise.byUuid, {
         currentReps: training.currentReps,
         withRests: true,
-      }).map((row) => {
-        if (row.kind !== 'exercise') return row;
-        const poses = row.spec?.poses || [];
-        const pose = poses[ICON_POSE] || poses[0] || null;
-        return {
-          ...row,
-          // пока каталог не пришёл, «не найдено» не показываем — иначе рамка мигает красным
-          missing: row.missing && catalogReady.value,
-          about: row.spec?.about || '',
-          icon: figureToSvg(figures.value?.[pose?.figure], {
-            monochrome: '#ffffff',
-            highlight: row.spec?.trains || [],
-            accent: '#34d399',
-          }),
-          // рамка по человечку: горизонтальные позы иначе выглядят точкой
-          iconBox: figureViewBox(figures.value?.[pose?.figure]),
-        };
       });
     });
 
@@ -125,58 +109,13 @@ export default defineComponent({
 
         <template v-for="row in rows" :key="row.key">
           <!-- заголовок раунда: только у программ, где пункты размечены по раундам -->
-          <div v-if="row.kind === 'round'" class="training__round flex items-center gap-2 pt-1">
-            <span class="training__round-label text-[11px] uppercase tracking-widest text-emerald-400 font-bold">
-              Раунд {{ row.number }}
-            </span>
-            <span class="training__round-line flex-1 h-px bg-slate-700/70"></span>
-          </div>
+          <plan-round v-if="row.kind === 'round'" :number="row.number" />
 
           <!-- перерыв -->
-          <div v-if="row.kind === 'rest'"
-               class="training__rest flex items-center gap-3 px-3 py-2 rounded-xl border border-dashed border-slate-700
-                      text-[13px] text-slate-400">
-            <span class="text-slate-600">⏸</span>
-            <span>перерыв</span>
-            <span class="text-slate-200 font-semibold">{{ row.seconds }} с</span>
-          </div>
+          <plan-rest v-else-if="row.kind === 'rest'" :seconds="row.seconds" />
 
           <!-- карточка упражнения: доза стоит прямо в названии — «Приседания × 12» -->
-          <button v-else-if="row.kind === 'exercise'" @click="openItem(row.index)"
-                  :data-uuid="row.uuid"
-                  class="training__card cursor-pointer text-left grid grid-cols-[auto_1fr] items-start gap-3
-                         px-4 py-3.5 rounded-2xl border bg-slate-900/60 transition"
-                  :class="row.missing ? 'border-red-400/50'
-                          : row.current ? 'border-emerald-400/70 bg-emerald-500/5'
-                          : 'border-slate-700/70 hover:border-emerald-500/60 hover:bg-slate-900'">
-
-            <span class="training__icon w-14 h-14 shrink-0 grid place-items-center">
-              <svg :viewBox="row.iconBox" preserveAspectRatio="xMidYMid meet"
-                   class="training__icon-figure w-10 h-10" v-html="row.icon"></svg>
-            </span>
-
-            <span class="training__body min-w-0 grid gap-1">
-              <span class="training__line flex items-baseline gap-2 min-w-0">
-                <span class="training__name text-[17px] leading-tight font-bold text-slate-100 truncate">
-                  {{ row.name }}
-                </span>
-                <span v-if="row.amount"
-                      class="training__amount shrink-0 text-[17px] leading-tight font-bold text-emerald-300 tabular-nums">
-                  × {{ row.amount }}
-                </span>
-                <span v-if="row.done" class="training__done shrink-0 text-[12px] text-emerald-400 font-semibold">✓</span>
-              </span>
-              <span v-if="row.about" class="training__about block text-[13px] text-slate-400 leading-snug">
-                {{ row.about }}
-              </span>
-              <!-- сегментный прогресс: закрашивается по ходу тренировки -->
-              <span class="training__progress flex gap-[2px] h-1.5 mt-1.5" :aria-label="row.progressLabel">
-                <span v-for="k in row.segments" :key="k"
-                      class="training__progress-segment flex-1 rounded-[1px] transition-colors duration-300"
-                      :class="k < row.filled ? 'bg-emerald-400' : 'bg-slate-700/70'"></span>
-              </span>
-            </span>
-          </button>
+          <plan-card v-else :row="row" :catalog-ready="catalogReady" @open="openItem" />
         </template>
       </section>
 

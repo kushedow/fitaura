@@ -1498,21 +1498,30 @@ def test_program_cards():
         elif not poses[1].get("figure"):
             fails.append(f"{ex_id}: у второй позы нет figure")
 
-    # иконка собирается из второй позы, белым, с зелёным акцентом
+    # иконка собирается из второй позы, белым, с зелёным акцентом — это карточка
     vue = server.STATIC_DIR / "vue"
     screen = (vue / "views" / "Training.js").read_text("utf-8")
-    if "ICON_POSE = 1" not in screen:
-        fails.append("экран программы не берёт вторую позу для иконки")
+    card = (vue / "components" / "TrainingCard.js").read_text("utf-8")
+    segments = (vue / "components" / "RepSegments.js").read_text("utf-8")
+    if "ICON_POSE = 1" not in card:
+        fails.append("карточка программы не берёт вторую позу для иконки")
     for needle, why in [
-        ("poses[ICON_POSE]", "иконка не из второй позы"),
+        ("poses.value[ICON_POSE]", "иконка не из второй позы"),
         ("monochrome: '#ffffff'", "иконка не белая"),
-        ("highlight: row.spec?.trains", "тренируемые части не передаются в иконку"),
+        ("highlight: props.row.spec?.trains", "тренируемые части не передаются в иконку"),
         ("accent: '#34d399'", "акцентный цвет не наш зелёный"),
         ("figureViewBox", "нет рамки по человечку — лежащая поза будет точкой"),
-        ("training__card", "нет карточки упражнения в БЭМ-разметке"),
+        ("plan-card", "нет карточки упражнения в БЭМ-разметке"),
     ]:
-        if needle not in screen:
+        if needle not in card:
             fails.append(f"{why} ({needle})")
+
+    # экран программы — композиция: карточка, перерыв и раунд своими компонентами
+    if "<svg" in screen:
+        fails.append("в views/Training.js снова сырой svg — иконка должна жить в карточке")
+    for block in ("<plan-card", "<plan-rest", "<plan-round"):
+        if block not in screen:
+            fails.append(f"экран программы не собирается из компонентов: нет {block}")
 
     # части тела понимает draw.js — тем же списком красится иконка
     draw = (vue / "draw.js").read_text("utf-8")
@@ -1526,11 +1535,20 @@ def test_program_cards():
         ("training__start shrink-0", "кнопка не стоит справа от названия"),
         ("resume", "«Продолжить» не продолжает с текущего пункта"),
         ("run.value.index", "продолжение не смотрит на текущий пункт прогона"),
-        ("training__progress", "нет сегментного прогресса в карточке"),
-        ("training__progress-segment", "нет сегментов прогресса"),
-        ("k < row.filled ? 'bg-emerald-400' : 'bg-slate-700/70'", "прогресс не закрашивается"),
+        ("training__start", "кнопка не в шапке экрана"),
     ]:
         if needle not in screen:
+            fails.append(f"{why} ({needle})")
+
+    # полоска прогресса — общий компонент: цвет сегмента считается в одном месте
+    if "plan-card__progress" not in card or "<rep-segments" not in card:
+        fails.append("карточка не рисует прогресс общим компонентом rep-segments")
+    for needle, why in [
+        ("index < props.filled ? 'bg-emerald-400' : 'bg-slate-700/70'", "прогресс не закрашивается"),
+        ("rep-segments__segment", "нет сегментов прогресса в БЭМ-разметке"),
+        ("classFor", "нет способа красить сегмент по качеству повтора"),
+    ]:
+        if needle not in segments:
             fails.append(f"{why} ({needle})")
 
     # на карточке не должно быть чипов частей тела и ракурса — их убрали с экрана
@@ -2254,7 +2272,7 @@ def test_figures_cache():
             fails.append(f"{path.relative_to(vue)} сам спрашивает figures.json")
 
     # экраны берут фигуры из общего кэша
-    for name in ("components/Poses.js", "components/Replay.js", "views/Training.js"):
+    for name in ("components/Poses.js", "components/Replay.js", "components/TrainingCard.js"):
         text = (vue / name).read_text("utf-8")
         if "ensureFigures" not in text or "from '../figures.js'" not in text:
             fails.append(f"{name} не берёт фигуры из общего кэша")
