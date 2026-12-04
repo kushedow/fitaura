@@ -2181,6 +2181,48 @@ def test_lying_hints():
     return fails
 
 
+def test_figures_cache():
+    """`figures.json` запрашивается один раз на приложение, а не каждым экраном.
+
+    Плитки поз, окно повтора и карточки программы рисуют человечков из одного файла.
+    Пока каждая часть делала свой `api.figures()`, экран упражнения с повтором
+    спрашивал сервер трижды, а ответы жили в трёх разных `ref`. Теперь запрос один —
+    в `figures.js`, экраны подписываются на общий `figures`.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    figures = vue / "figures.js"
+    if not figures.exists():
+        return ["нет figures.js — общий кэш фигур пропал"]
+
+    src = figures.read_text("utf-8")
+    for needle, why in [
+        ("export const figures = ref(null)", "нет общей реактивной ссылки"),
+        ("export function ensureFigures()", "нет ensureFigures"),
+        ("if (figures.value) return Promise.resolve(figures.value)", "кэш не отдаёт готовые фигуры"),
+        ("if (pending) return pending", "параллельные вызовы не склеиваются"),
+        ("export function figure(name)", "нет доступа к одной фигуре"),
+    ]:
+        if needle not in src:
+            fails.append(why)
+
+    # запрос к серверу — только здесь
+    for path in sorted(vue.rglob("*.js")):
+        if path == figures:
+            continue
+        text = path.read_text("utf-8")
+        if "api.figures(" in text:
+            fails.append(f"{path.relative_to(vue)} сам спрашивает figures.json")
+
+    # экраны берут фигуры из общего кэша
+    for name in ("components/Poses.js", "components/Replay.js", "views/Training.js"):
+        text = (vue / name).read_text("utf-8")
+        if "ensureFigures" not in text or "from '../figures.js'" not in text:
+            fails.append(f"{name} не берёт фигуры из общего кэша")
+
+    return fails
+
+
 def test_lead_voice():
     """Голос ведёт тренировку: «Перерыв», название упражнения и «Продолжаем. Отжимания».
 
@@ -2303,6 +2345,7 @@ def main():
         ("теги тренировок и фильтр", test_training_tags),
         ("правая колонка: план по пунктам", test_plan_list),
         ("подсказки лёжа: сквозь счётчик", test_lying_hints),
+        ("фигуры поз: один запрос на приложение", test_figures_cache),
         ("голос ведёт: название, перерыв, продолжаем", test_lead_voice),
     ]
     total_fails = []

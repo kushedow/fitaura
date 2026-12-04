@@ -21,6 +21,7 @@ import {
   figureToSvg, pointsToLandmarks, poseDeviation,
 } from '../draw.js';
 import { accuracyFill, accuracyStyle, meanAccuracy, repScoreFromFrames } from '../accuracy.js';
+import { ensureFigures, figures } from '../figures.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useRoute } from 'vue-router';
@@ -158,18 +159,11 @@ export default defineComponent({
     const training = useTrainingStore();
 
     const canvas = ref(null);
-    const figures = ref(null);
     const frameIndex = ref(0);
     const position = ref(0);        // мс от первого кадра записи
     const playing = ref(true);
 
-    onMounted(async () => {
-      try {
-        figures.value = (await api.figures()).figures;
-      } catch {
-        figures.value = null;
-      }
-    });
+    onMounted(ensureFigures);
 
     /** Индекс повтора: в адресе он с единицы, в записях — с нуля. */
     const index = computed(() => Math.max(0, (props.repNumber || 1) - 1));

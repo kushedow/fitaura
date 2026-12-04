@@ -4,6 +4,7 @@ import { defineComponent, onMounted } from 'vue';
 import { useExerciseStore } from './stores/exercise.js';
 import { useUiStore } from './stores/ui.js';
 import { setSoundEnabled } from './sound.js';
+import { ensureFigures } from './figures.js';
 
 export default defineComponent({
   name: 'App',
@@ -14,6 +15,7 @@ export default defineComponent({
     onMounted(() => {
       setSoundEnabled(true);    // звук всегда включён
       exercise.init();          // каталог упражнений нужен всем экранам
+      ensureFigures();          // фигуры поз — один запрос на всё приложение
     });
 
     const toastClass = (kind) => ({

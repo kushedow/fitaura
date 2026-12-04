@@ -5,10 +5,10 @@
    (условия выполнялись hold_ms), а число рядом — с какой техникой её держали
    (средняя точность кадров удержания). Без числа зелёные плитки и низкая
    точность упражнения выглядели противоречием. */
-import { computed, defineComponent, onMounted, ref } from 'vue';
-import { api } from '../api.js';
+import { computed, defineComponent, onMounted } from 'vue';
 import { accuracyLabel, accuracyStyle } from '../accuracy.js';
 import { figureToSvg } from '../draw.js';
+import { ensureFigures, figures } from '../figures.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 
@@ -17,15 +17,9 @@ export default defineComponent({
   setup() {
     const exercise = useExerciseStore();
     const training = useTrainingStore();
-    const figures = ref(null);
 
-    onMounted(async () => {
-      try {
-        figures.value = (await api.figures()).figures;
-      } catch {
-        figures.value = null;
-      }
-    });
+    // фигуры общие на всё приложение: свой запрос на каждую плитку не нужен
+    onMounted(ensureFigures);
 
     const poses = computed(() => {
       const spec = exercise.exercise;

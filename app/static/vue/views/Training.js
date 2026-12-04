@@ -4,10 +4,10 @@
    описание, чипы «что тренируется» и цель. Иконка — белый SVG человечка во
    **второй позе** упражнения (той, которую нужно поймать), а части тела из поля
    `trains` покрашены зелёным: видно, что именно работает. */
-import { computed, defineComponent, onMounted, ref } from 'vue';
+import { computed, defineComponent, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { api } from '../api.js';
 import { figureToSvg, figureViewBox } from '../draw.js';
+import { ensureFigures, figures } from '../figures.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { firstExerciseIndex, itemAmount, itemsOf, trainingStats } from '../trainings/index.js';
@@ -30,15 +30,8 @@ export default defineComponent({
     const router = useRouter();
     const exercise = useExerciseStore();
     const training = useTrainingStore();
-    const figures = ref(null);
 
-    onMounted(async () => {
-      try {
-        figures.value = (await api.figures()).figures;
-      } catch {
-        figures.value = null;
-      }
-    });
+    onMounted(ensureFigures);             // фигуры иконок — общий кэш приложения
 
     const data = computed(() => training.trainingById(props.trainingId));
     const stats = computed(() => (data.value ? trainingStats(data.value) : null));
