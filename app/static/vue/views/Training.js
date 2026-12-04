@@ -149,11 +149,9 @@ export default defineComponent({
                           : row.current ? 'border-emerald-400/70 bg-emerald-500/5'
                           : 'border-slate-700/70 hover:border-emerald-500/60 hover:bg-slate-900'">
 
-            <span class="training__icon w-14 h-14 shrink-0 grid place-items-center rounded-full
-                         border border-slate-700 bg-slate-950/70"
-                  :class="row.done ? 'border-emerald-500/60' : ''">
+            <span class="training__icon w-14 h-14 shrink-0 grid place-items-center">
               <svg :viewBox="row.iconBox" preserveAspectRatio="xMidYMid meet"
-                   class="training__icon-figure w-9 h-9" v-html="row.icon"></svg>
+                   class="training__icon-figure w-10 h-10" v-html="row.icon"></svg>
             </span>
 
             <span class="training__body min-w-0 grid gap-1">
