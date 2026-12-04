@@ -2,7 +2,8 @@
 
    Источник: Freeletics WOD Echo — 40-30-20 sprawls, high knees (Beginner, 7–10 мин). Считаем цикл «левое + правое колено» за один повтор, поэтому высоких коленей вдвое меньше спроулзов
 
-   items — плоский список: упражнения и перерывы по порядку. У упражнения uuid
+   items — плоский список: упражнения и перерывы по порядку; `round` — номер
+   раунда, чтобы страница программы рисовала заголовки «Раунд 1», «Раунд 2»… У упражнения uuid
    из app/exercises/<id>.json и число повторов (reps); у перерыва — секунды отдыха. */
 
 export default {
@@ -13,14 +14,15 @@ export default {
   level: 'лёгкий',
   slug: 'echo',
   origin: 'freeletics',
+  rounds: 3,
   items: [
-    { kind: 'exercise', uuid: '88f68191-6b93-5dd6-8140-cbcca75602f4', reps: 40 },  // спроулз
-    { kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 20 },  // высокие колени
-    { kind: 'rest', seconds: 90 },
-    { kind: 'exercise', uuid: '88f68191-6b93-5dd6-8140-cbcca75602f4', reps: 30 },  // спроулз
-    { kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 15 },  // высокие колени
-    { kind: 'rest', seconds: 90 },
-    { kind: 'exercise', uuid: '88f68191-6b93-5dd6-8140-cbcca75602f4', reps: 20 },  // спроулз
-    { kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 10 },  // высокие колени
+    { round: 1, kind: 'exercise', uuid: '88f68191-6b93-5dd6-8140-cbcca75602f4', reps: 40 },  // спроулз
+    { round: 1, kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 20 },  // высокие колени
+    { round: 1, kind: 'rest', seconds: 90 },
+    { round: 2, kind: 'exercise', uuid: '88f68191-6b93-5dd6-8140-cbcca75602f4', reps: 30 },  // спроулз
+    { round: 2, kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 15 },  // высокие колени
+    { round: 2, kind: 'rest', seconds: 90 },
+    { round: 3, kind: 'exercise', uuid: '88f68191-6b93-5dd6-8140-cbcca75602f4', reps: 20 },  // спроулз
+    { round: 3, kind: 'exercise', uuid: '751b659e-9a9c-5c1d-9d1c-c383257268d0', reps: 10 },  // высокие колени
   ],
 };

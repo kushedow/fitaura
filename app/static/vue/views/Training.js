@@ -52,10 +52,18 @@ export default defineComponent({
 
     const rows = computed(() => {
       if (!data.value) return [];
+      const out = [];
       let number = 0;
-      return itemsOf(data.value).map((item, index) => {
+      let roundNow = null;
+      for (const [index, item] of itemsOf(data.value).entries()) {
+        // у программ с раундами рисуем заголовок «Раунд N» перед первым пунктом раунда
+        if (item.round != null && item.round !== roundNow) {
+          roundNow = item.round;
+          out.push({ key: `h${index}`, kind: 'round', number: item.round });
+        }
         if (item.kind === 'rest') {
-          return { key: `r${index}`, index, kind: 'rest', seconds: item.seconds || 0 };
+          out.push({ key: `r${index}`, index, kind: 'rest', seconds: item.seconds || 0 });
+          continue;
         }
         number += 1;
         const spec = exercise.byUuid(item.uuid);
@@ -68,7 +76,7 @@ export default defineComponent({
           : 0;
         const segments = segmentPlan(item);
         const filled = Math.max(0, Math.min(segments, Number(doneReps) || 0));
-        return {
+        out.push({
           key: `e${index}`,
           index,
           kind: 'exercise',
@@ -93,8 +101,9 @@ export default defineComponent({
           segments: Array.from({ length: segments }, (_, i) => ({ i, filled: i < filled })),
           filled,
           progressLabel: `сделано ${filled} из ${segments}`,
-        };
-      });
+        });
+      }
+      return out;
     });
 
     const openItem = (index) => router.push({
@@ -160,6 +169,14 @@ export default defineComponent({
         <h2 class="training__plan-title text-[11px] uppercase tracking-widest text-slate-500 font-bold">Программа</h2>
 
         <template v-for="row in rows" :key="row.key">
+          <!-- заголовок раунда: только у программ, где пункты размечены по раундам -->
+          <div v-if="row.kind === 'round'" class="training__round flex items-center gap-2 pt-1">
+            <span class="training__round-label text-[11px] uppercase tracking-widest text-emerald-400 font-bold">
+              Раунд {{ row.number }}
+            </span>
+            <span class="training__round-line flex-1 h-px bg-slate-700/70"></span>
+          </div>
+
           <!-- перерыв -->
           <div v-if="row.kind === 'rest'"
                class="training__rest flex items-center gap-3 px-3 py-2 rounded-xl border border-dashed border-slate-700
@@ -170,7 +187,7 @@ export default defineComponent({
           </div>
 
           <!-- карточка упражнения: доза стоит прямо в названии — «Приседания × 12» -->
-          <button v-else @click="openItem(row.index)"
+          <button v-else-if="row.kind === 'exercise'" @click="openItem(row.index)"
                   :data-uuid="row.uuid"
                   class="training__card cursor-pointer text-left grid grid-cols-[auto_1fr] items-start gap-3
                          px-4 py-3.5 rounded-2xl border bg-slate-900/60 transition"
