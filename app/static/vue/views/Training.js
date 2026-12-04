@@ -6,21 +6,25 @@
    `trains` покрашены зелёным: видно, что именно работает. */
 import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
+import DropdownMenu from '../components/DropdownMenu.js';
 import PlanCard from '../components/TrainingCard.js';
 import PlanRest from '../components/PlanRest.js';
 import PlanRound from '../components/PlanRound.js';
+import { downloadJson } from '../download.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import { firstExerciseIndex, planRows, trainingStats } from '../trainings/index.js';
+import { useUiStore } from '../stores/ui.js';
+import { firstExerciseIndex, planRows, trainingJson, trainingStats } from '../trainings/index.js';
 
 export default defineComponent({
   name: 'TrainingView',
-  components: { PlanCard, PlanRest, PlanRound },
+  components: { DropdownMenu, PlanCard, PlanRest, PlanRound },
   props: { trainingId: { type: String, required: true } },
   setup(props) {
     const router = useRouter();
     const exercise = useExerciseStore();
     const training = useTrainingStore();
+    const ui = useUiStore();
 
     const data = computed(() => training.trainingById(props.trainingId));
     const stats = computed(() => (data.value ? trainingStats(data.value) : null));
@@ -61,7 +65,56 @@ export default defineComponent({
 
     const back = () => router.push({ name: 'trainings' });
 
-    return { data, stats, run, live, rows, openItem, start, back, training, exercise };
+    // --- меню «...»: забыть, начать заново, скачать JSON ---
+    const menuItems = [
+      { id: 'forget', label: 'Забыть', danger: true },
+      { id: 'restart', label: 'Начать заново' },
+      { id: 'download', label: 'Скачать JSON' },
+    ];
+
+    /** Упражнения этого плана: стор не знает каталога, поэтому id считаем здесь. */
+    function planExerciseIds() {
+      if (!data.value) return [];
+      const ids = rows.value
+        .filter((row) => row.kind === 'exercise' && row.spec)
+        .map((row) => row.spec.id);
+      return [...new Set(ids)];
+    }
+
+    /** Забыть: стереть прогон и накопленное по упражнениям плана, остаться на экране. */
+    function forget() {
+      training.forgetTraining(props.trainingId, planExerciseIds());
+      exercise.resetCounter();
+      ui.toast('прогресс тренировки забыт', 'ok');
+    }
+
+    /** Начать заново: свежий прогон с первого упражнения. */
+    function restart() {
+      if (!data.value) return;
+      const index = firstExerciseIndex(data.value);
+      if (index < 0) return;
+      training.restartRun(data.value);
+      training.enterItem(props.trainingId, index);
+      openItem(index);
+    }
+
+    /** Скачать JSON: тот же план, что в `trainings/*.js`, плюс имена упражнений. */
+    function saveJson() {
+      if (!data.value) return;
+      downloadJson(`fitaura-${data.value.id}.json`, trainingJson(data.value, exercise.byUuid));
+      ui.toast('программа сохранена в JSON', 'ok');
+    }
+
+    function onMenu(action) {
+      if (action === 'forget') forget();
+      else if (action === 'restart') restart();
+      else if (action === 'download') saveJson();
+    }
+
+    return {
+      data, stats, run, live, rows, openItem, start, back, training, exercise,
+      menuItems, onMenu,
+    };
   },
   template: `
   <div class="training max-w-[900px] mx-auto px-4 py-6 grid gap-5">
@@ -82,11 +135,15 @@ export default defineComponent({
             <h1 class="training__title text-2xl font-extrabold tracking-tight">{{ data.title }}</h1>
             <p class="training__subtitle text-sm text-slate-400">{{ data.subtitle }}</p>
           </div>
-          <button @click="start"
-                  class="training__start shrink-0 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400
-                         text-emerald-950 text-sm font-bold transition cursor-pointer whitespace-nowrap ">
-            {{ live ? 'Продолжить' : 'Начать тренировку' }}
-          </button>
+          <div class="training__actions flex items-center gap-2 shrink-0">
+            <button @click="start"
+                    class="training__start px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400
+                           text-emerald-950 text-sm font-bold transition cursor-pointer whitespace-nowrap ">
+              {{ live ? 'Продолжить' : 'Начать тренировку' }}
+            </button>
+            <dropdown-menu class="training__menu" :items="menuItems" label="ещё: забыть, начать заново, скачать JSON"
+                           @pick="onMenu" />
+          </div>
         </div>
         <div class="training__meta flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-slate-400">
           <span class="training__level px-2 py-0.5 rounded-lg border border-emerald-500/40 text-emerald-300">{{ data.level }}</span>

@@ -14,6 +14,8 @@ import {
 } from './trainings/index.js';
 import { MUSCLE_IDS, muscleColor, muscleLoad } from './muscles.js';
 import { countLabel, segmentCount, trackedRows } from './tracked.js';
+import { downloadJson } from './download.js';
+import { trainingJson } from './trainings/index.js';
 import { REP_IDLE, REP_UNSCORED, hasRecording, recordedScore, repSegment } from './replays.js';
 import {
   CLOSE_DEG as CLOSE_DEG_LIMIT, MID_DEG as MID_DEG_LIMIT, TARGET_LANDMARKS, angleDeg,
@@ -722,6 +724,71 @@ check('сегмент: сделано с записью — цвет по точ
 check('сегмент: без кадров берётся сохранённая оценка',
       repSegment({}, 'squat', 0, true, 42).class === accuracyStyle(42, 'bar'),
       repSegment({}, 'squat', 0, true, 42).class);
+
+// 15n. меню тренировки: JSON-выгрузка, «Забыть» и «Начать заново» работают в сторе
+const morningJson = trainingJson(byId('morning'), resolveSpec);
+check('JSON: схема и заголовок', morningJson.schema === 'fitaura.training/v1'
+      && morningJson.id === 'morning' && morningJson.title === 'Утренняя зарядка',
+      `${morningJson.schema} / ${morningJson.title}`);
+check('JSON: пункт на каждое упражнение и перерыв',
+      morningJson.items.filter((i) => i.kind === 'exercise').length === 6
+      && morningJson.items.filter((i) => i.kind === 'rest').length === 5,
+      `${morningJson.items.filter((i) => i.kind === 'exercise').length} упражнений`);
+check('JSON: у упражнений есть имена и дозы (повторы или секунды)',
+      morningJson.items.filter((i) => i.kind === 'exercise')
+        .every((i) => i.name && ((i.reps || 0) > 0 || (i.seconds || 0) > 0)),
+      morningJson.items.filter((i) => i.kind === 'exercise')
+        .map((i) => `${i.name}×${i.reps || i.seconds + ' с'}`).join(', '));
+check('JSON: UUID упражнений на месте', /^[0-9a-f-]{36}$/.test(morningJson.items[0].uuid),
+      morningJson.items[0].uuid);
+check('JSON: без каталога остаются только uuid', trainingJson(byId('echo'), null).items[0].name === null,
+      String(trainingJson(byId('echo'), null).items[0].name));
+
+// скачивание: подменяем браузерные объекты и смотрим, что файл получил имя и JSON внутри
+const saved = { Blob: globalThis.Blob, URL: globalThis.URL, document: globalThis.document };
+const clicks = [];
+globalThis.Blob = class { constructor(parts, options) { this.parts = parts; this.type = options && options.type; } };
+globalThis.URL = { createObjectURL: (blob) => { clicks.blob = blob; return 'blob:fitaura'; }, revokeObjectURL: () => {} };
+globalThis.document = {
+  body: { appendChild: () => {} },
+  createElement: () => ({ click() { clicks.push(this); }, remove() {}, href: '', download: '', rel: '' }),
+};
+const text = downloadJson('fitaura-morning.json', morningJson);
+check('скачивание: имя файла с .json', clicks.length === 1 && clicks[0].download === 'fitaura-morning.json',
+      clicks.length ? clicks[0].download : 'клика нет');
+check('скачивание: в файл ушёл JSON', clicks[0].href === 'blob:fitaura'
+      && JSON.parse(text).items.length === morningJson.items.length, `${text.length} символов`);
+globalThis.Blob = saved.Blob;
+globalThis.URL = saved.URL;
+globalThis.document = saved.document;
+
+// «Забыть»: убирает прогон и статистику упражнений плана
+training.run = { id: 'morning', uuid: 'u', title: 'Утренняя зарядка', index: 1, done: { 0: 12 }, finishedAt: null };
+training.entries = [
+  { exerciseId: 'arm_raise', name: 'Подъём рук', sets: [], active: true, tracked: {} },
+  { exerciseId: 'squat', name: 'Приседания', sets: [], active: false, tracked: {} },
+];
+training.forgetTraining('morning', ['arm_raise']);
+check('забыть: прогон этой тренировки стёрт', training.run === null, String(training.run));
+check('забыть: статистика упражнений плана ушла',
+      training.entries.length === 1 && training.entries[0].exerciseId === 'squat',
+      training.entries.map((e) => e.exerciseId).join(','));
+
+// «Забыть» чужой тренировки прогон не трогает
+training.run = { id: 'echo', uuid: 'e', title: 'Echo', index: 0, done: {}, finishedAt: null };
+training.forgetTraining('morning', []);
+check('забыть: чужой прогон остаётся', training.run && training.run.id === 'echo',
+      training.run ? training.run.id : 'null');
+
+// «Начать заново»: свежий прогон с первого упражнения, статистика остаётся
+const beforeEntries = training.entries.length;
+training.run = { id: 'echo', uuid: 'e', title: 'Echo', index: 5, done: { 0: 3, 2: 4 }, finishedAt: null };
+training.events = ['старое событие'];
+const fresh = training.restartRun(byId('echo'));
+check('заново: прогон начинается с первого пункта', fresh.index === 0 && Object.keys(fresh.done).length === 0,
+      `index=${fresh.index}`);
+check('заново: статистика упражнений не пропала', training.entries.length === beforeEntries
+      && training.events.length === 2, `entries=${training.entries.length}`);
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);

@@ -1535,7 +1535,7 @@ def test_program_cards():
     # а «Продолжить» открывает текущий пункт, а не первый
     for needle, why in [
         ("{{ live ? 'Продолжить' : 'Начать тренировку' }}", "кнопка не меняет подпись на «Продолжить»"),
-        ("training__start shrink-0", "кнопка не стоит справа от названия"),
+        ("training__actions", "нет блока кнопок справа от названия"),
         ("resume", "«Продолжить» не продолжает с текущего пункта"),
         ("run.value.index", "продолжение не смотрит на текущий пункт прогона"),
         ("training__start", "кнопка не в шапке экрана"),
@@ -2212,6 +2212,62 @@ def test_lying_hints():
     return fails
 
 
+def test_training_menu():
+    """Меню «...» у тренировки: «Забыть», «Начать заново», «Скачать JSON».
+
+    Меню — общий компонент (`DropdownMenu`), экран передаёт ему пункты и решает, что
+    делать: «Забыть» стирает прогон и статистику упражнений плана, «Начать заново»
+    открывает первый пункт с чистым прогоном, «Скачать JSON» отдаёт план файлом.
+    Проверяем и разметку меню (иначе оно не закроется кликом мимо и по Escape),
+    и то, что экран зовёт именно эти действия.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    menu = (vue / "components" / "DropdownMenu.js").read_text("utf-8")
+    screen = (vue / "views" / "Training.js").read_text("utf-8")
+    store = (vue / "stores" / "training.js").read_text("utf-8")
+    index = (vue / "trainings" / "index.js").read_text("utf-8")
+    download = (vue / "download.js").read_text("utf-8")
+
+    # 1. компонент меню: кнопка, список, закрытие
+    for needle, why in [
+        ("menu__button", "нет кнопки «...»"),
+        ("menu__list", "нет выпадающего списка"),
+        ("role=\"menu\"", "список не помечен как меню"),
+        ("v-show=\"open\"", "список должен жить в разметке и скрываться"),
+        ("aria-haspopup", "кнопка не сообщает, что открывает меню"),
+        ("event.key === 'Escape'", "меню не закрывается по Escape"),
+        ("!root.value.contains(event.target)", "меню не закрывается кликом мимо"),
+        ("@click.stop=\"pick(item)\"", "клик по пункту не закрывает меню"),
+    ]:
+        if needle not in menu:
+            fails.append(why)
+
+    # 2. экран: пункты и действия
+    for label in ("Забыть", "Начать заново", "Скачать JSON"):
+        if label not in screen:
+            fails.append(f"в меню тренировки нет пункта «{label}»")
+    for needle, why in [
+        ("<dropdown-menu", "экран не показывает меню"),
+        ("training.forgetTraining(", "«Забыть» не стирает прогон"),
+        ("training.restartRun(", "«Начать заново» не начинает прогон заново"),
+        ("trainingJson(", "JSON собирается не из плана"),
+        ("downloadJson(", "JSON не скачивается"),
+        ("firstExerciseIndex(", "«Начать заново» не открывает первый пункт"),
+    ]:
+        if needle not in screen:
+            fails.append(f"{why} ({needle})")
+
+    # 3. стор и модули, на которые опирается меню
+    if "forgetTraining(" not in store or "restartRun(" not in store:
+        fails.append("в сторе нет действий «Забыть» / «Начать заново»")
+    if "export function trainingJson(" not in index:
+        fails.append("нет trainingJson — плана в виде файла")
+    if "export function downloadJson(" not in download:
+        fails.append("нет downloadJson — скачивания файла")
+    return fails
+
+
 def test_plan_source():
     """План тренировки обходится в одном месте — `planRows`, а не в каждом экране.
 
@@ -2415,6 +2471,7 @@ def main():
         ("теги тренировок и фильтр", test_training_tags),
         ("правая колонка: план по пунктам", test_plan_list),
         ("подсказки лёжа: сквозь счётчик", test_lying_hints),
+        ("меню тренировки: забыть, заново, JSON", test_training_menu),
         ("план строится в одном месте", test_plan_source),
         ("фигуры поз: один запрос на приложение", test_figures_cache),
         ("голос ведёт: название, перерыв, продолжаем", test_lead_voice),

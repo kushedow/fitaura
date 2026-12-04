@@ -182,6 +182,14 @@ else
   FAILS=$((FAILS + 1))
 fi
 
+# меню «...» у тренировки: забыть, начать заново, скачать JSON
+echo "проверяю меню тренировки:"
+if python3 "$APP_DIR/tests/test_menu.py" --url "http://127.0.0.1:$PORT" --chrome "$CHROME"; then
+  :
+else
+  FAILS=$((FAILS + 1))
+fi
+
 # окно повтора: запись с сервера, скелет на холсте, пауза и перемотка
 echo "проверяю окно повтора:"
 if python3 "$APP_DIR/tests/test_replay.py" --url "http://127.0.0.1:$PORT" --chrome "$CHROME"; then

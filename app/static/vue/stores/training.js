@@ -409,6 +409,47 @@ export const useTrainingStore = defineStore('training', {
       this.finish();
     },
 
+    /**
+     * Забыть тренировку: стереть её прогон и накопленное по её упражнениям.
+     *
+     * `exerciseIds` — id упражнений плана: стор не знает каталога, поэтому uuid
+     * пунктов в id превращает экран (`byUuid` в exercise store). Время, точность и
+     * повторы этих упражнений уходят из правой колонки, отметки ✓ из карточек.
+     */
+    forgetTraining(trainingId, exerciseIds = []) {
+      const ids = new Set(exerciseIds);
+      if (ids.size) this.entries = this.entries.filter((entry) => !ids.has(entry.exerciseId));
+      this.currentReps = 0;
+      this.currentHoldMs = 0;
+      if (this.run && this.run.id === trainingId) this.run = null;
+      this.persist();
+      this.log(`тренировка забыта: ${trainingId}`);
+    },
+
+    /**
+     * Начать тренировку заново: свежий прогон с первого пункта.
+     *
+     * Статистика упражнений (время, точность) остаётся — это история сессии, а не
+     * отметки плана; стереть её целиком можно кнопкой «Забыть» или сбросом.
+     */
+    restartRun(training) {
+      if (!training) return null;
+      const first = itemsOf(training).findIndex((item) => item.kind === 'exercise');
+      this.run = {
+        id: training.id,
+        uuid: training.uuid,
+        title: training.title,
+        index: first >= 0 ? first : 0,
+        reps: null,
+        startedAt: nowIso(),
+        finishedAt: null,
+        done: {},
+      };
+      this.persist();
+      this.log(`тренировка заново: ${training.title}`);
+      return this.run;
+    },
+
     /** Вышли из тренировки в свободный режим. */
     leaveRun() {
       if (!this.run) return;

@@ -520,6 +520,7 @@ Echo (3 раунда 40–30–20), Empousa (5 раундов), Enyo (4 раун
 | `PlanRest.js` | строка перерыва в плане программы («⏸ перерыв · 90 с») |
 | `PlanRound.js` | заголовок раунда «Раунд 2» с линией |
 | `RepSegments.js` | полоска прогресса по повторам: сегмент = повтор, индикатор или кнопки открытия записи |
+| `DropdownMenu.js` | кнопка «...» с меню: пункты, закрытие кликом мимо и по Escape |
 
 Экраны — в `static/vue/views/`. Структуру проверяет блок «экраны собраны из компонентов»:
 в экране не должно быть тегов `<video>`, `<canvas>`, `<svg>`.
@@ -539,11 +540,19 @@ Echo (3 раунда 40–30–20), Empousa (5 раундов), Enyo (4 раун
 Блоки: `app`, `stage` (видео, рамка, кольцо, счётчик), `stage-area` (камера/повтор), `poses`,
 `replay`, `replay-stage`, `replay-refs`, `replay-timeline`, `rest`, `plan-card` (карточка
 пункта), `plan-rest`, `plan-round`, `rep-segments` (полоска повторов), `plan-list`,
-`catalog-list`, `stage-frame`, `accuracy-ring`, `rep-counter`, `stage-hint`,
+`catalog-list`, `stage-frame`, `accuracy-ring`, `rep-counter`, `stage-hint`, `menu`,
 `tracked` (шапка и итог колонки), `panel`,
 `trainings`, `training`, `exercise`. Примеры адресов для скриптов: `.rep-segments__segment`
 (клик открывает повтор), `.plan-list__step` (переход к пункту), `.replay__timeline`
 (перемотка), `.stage__stop` (кнопка «Стоп»), `.plan-card` (карточка программы).
+
+### Меню тренировки: «...»
+
+Над планом справа от кнопки старта — меню (`DropdownMenu`, блок `menu`): **Забыть**
+(`training.forgetTraining` — стирает прогон и статистику упражнений плана),
+**Начать заново** (`training.restartRun` — свежий прогон с первого пункта, статистика
+упражнений остаётся) и **Скачать JSON** (`trainingJson` в `trainings/index.js` собирает
+план с именами упражнений, `download.js` отдаёт его файлом `fitaura-<id>.json`).
 
 ### Правая колонка: план по пунктам и прогресс
 

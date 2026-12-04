@@ -30,6 +30,7 @@ curl -L -o models/pose_landmarker_full.task \
 ./tests/test_web.sh                    # смоук экранов в настоящем Chrome
 python3 tests/test_voice.py --url http://127.0.0.1:8765   # что тренировка говорит вслух
 python3 tests/test_replay.py --url http://127.0.0.1:8765  # окно повтора: холст, пауза, перемотка
+python3 tests/test_menu.py --url http://127.0.0.1:8765    # меню «...»: забыть, заново, JSON
 ```
 
 ## Демо без бэкенда (`web/`, ветка `fork/browser-only`)

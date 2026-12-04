@@ -270,3 +270,39 @@ export function validateTrainings(exercises) {
   }
   return problems;
 }
+
+/**
+ * Тренировка как JSON-файл: то же, что лежит в `trainings/*.js`, плюс имена
+ * упражнений — файл читают люди, а не только приложение.
+ *
+ * `resolve` — uuid пункта → упражнение каталога; без него в выгрузке останутся
+ * только uuid.
+ */
+export function trainingJson(training, resolve = null) {
+  if (!training) return null;
+  return {
+    schema: 'fitaura.training/v1',
+    id: training.id,
+    uuid: training.uuid,
+    title: training.title,
+    subtitle: training.subtitle || '',
+    level: training.level || '',
+    tags: training.tags || [],
+    rounds: training.rounds ?? null,
+    items: itemsOf(training).map((item) => {
+      const round = item.round != null ? { round: item.round } : {};
+      if (item.kind === 'rest') {
+        return { kind: 'rest', seconds: Number(item.seconds) || 0, ...round };
+      }
+      const spec = resolve ? resolve(item.uuid) : null;
+      return {
+        kind: 'exercise',
+        uuid: item.uuid,
+        name: spec ? spec.name : null,
+        ...(item.reps ? { reps: item.reps } : {}),
+        ...(item.seconds ? { seconds: item.seconds } : {}),
+        ...round,
+      };
+    }),
+  };
+}
