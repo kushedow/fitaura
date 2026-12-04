@@ -24,6 +24,20 @@ SPECS = server.load_exercises()          # по файлу на упражнен
 FPS = 15
 DT = 1000 // FPS
 
+VUE = server.STATIC_DIR / "vue"
+
+
+def component(name):
+    """Файл компонента по имени: папки внутри `components/` — раскладка по смыслу.
+
+    Компоненты разложены по назначению (`camera/`, `replay/`, `panel/`, `plan/`,
+    `common/`), и тесты не должны зависеть от того, в какой папке лежит файл.
+    """
+    matches = sorted((VUE / "components").rglob(name))
+    if not matches:
+        raise FileNotFoundError(f"нет компонента {name}")
+    return matches[0]
+
 
 def frames(ms, m):
     """N кадров подряд по DT мс с одинаковыми метриками — удобно задавать удержание в секундах."""
@@ -980,9 +994,8 @@ def test_frame_css():
     Теперь стили живут в Tailwind-классах `Stage.js`, и проверяем их текстом.
     """
     fails = []
-    vue = server.STATIC_DIR / "vue" / "components"
-    stage = (vue / "Stage.js").read_text("utf-8")
-    frame = (vue / "StageFrame.js").read_text("utf-8")
+    stage = component("Stage.js").read_text("utf-8")
+    frame = component("StageFrame.js").read_text("utf-8")
 
     bars = {
         "верх": "absolute left-0 right-0 top-0 h-4",
@@ -1040,7 +1053,7 @@ def test_target_silhouette():
     # одна и та же отрисовка используется и на живом видео, и в окне повтора
     if "export function drawReferenceSilhouette" not in vue:
         fails.append("draw.js: силуэт не вынесен в экспортируемую функцию")
-    replay = (server.STATIC_DIR / "vue" / "components" / "ReplayStage.js").read_text("utf-8")
+    replay = component("ReplayStage.js").read_text("utf-8")
     if "drawReferenceSilhouette(" not in replay:
         fails.append("ReplayStage.js: белый силуэт эталона не рисуется в повторе")
     if "pointsToLandmarks" not in replay:
@@ -1057,10 +1070,10 @@ def test_components_split():
     fails = []
     vue = server.STATIC_DIR / "vue"
     view = (vue / "views" / "Exercise.js").read_text("utf-8")
-    stage = (vue / "components" / "Stage.js").read_text("utf-8")
-    poses = (vue / "components" / "Poses.js").read_text("utf-8")
-    area = (vue / "components" / "StageArea.js").read_text("utf-8")
-    rest = (vue / "components" / "RestCard.js").read_text("utf-8")
+    stage = component("Stage.js").read_text("utf-8")
+    poses = component("Poses.js").read_text("utf-8")
+    area = component("StageArea.js").read_text("utf-8")
+    rest = component("RestCard.js").read_text("utf-8")
 
     # 1. в экране — только компоненты, без сырой разметки видео и поз
     for tag in ("<video", "<canvas", "<svg"):
@@ -1101,7 +1114,7 @@ def test_hidden_without_skeleton():
     """
     import re as _re
     fails = []
-    stage = (server.STATIC_DIR / "vue" / "components" / "Stage.js").read_text("utf-8")
+    stage = component("Stage.js").read_text("utf-8")
 
     # кольцо точности, счётчик и подсказка — свои компоненты, условие показа в камере
     blocks = {
@@ -1133,7 +1146,7 @@ def test_mirror():
     import re as _re
     fails = []
     html = (server.STATIC_DIR / "vue" / "index.html").read_text("utf-8")
-    stage = (server.STATIC_DIR / "vue" / "components" / "Stage.js").read_text("utf-8")
+    stage = component("Stage.js").read_text("utf-8")
 
     # 1. правило зеркала есть и относится к тому же классу, что в разметке
     if not _re.search(r"\.mirrored\s*\{[^}]*scaleX\(-1\)", html):
@@ -1170,7 +1183,7 @@ def test_template_bindings():
     import re as _re
     fails = []
     names = ("exercise", "training", "ui", "profile", "router", "route")
-    files = sorted((server.STATIC_DIR / "vue" / "components").glob("*.js")) + \
+    files = sorted((server.STATIC_DIR / "vue" / "components").rglob("*.js")) + \
         sorted((server.STATIC_DIR / "vue" / "views").glob("*.js")) + \
         [server.STATIC_DIR / "vue" / "App.js"]
 
@@ -1209,8 +1222,8 @@ def test_accuracy_accounting():
     fails = []
     training = (vue / "stores" / "training.js").read_text("utf-8")
     exercise = (vue / "stores" / "exercise.js").read_text("utf-8")
-    stage = (vue / "components" / "Stage.js").read_text("utf-8")
-    poses = (vue / "components" / "Poses.js").read_text("utf-8")
+    stage = component("Stage.js").read_text("utf-8")
+    poses = component("Poses.js").read_text("utf-8")
     accuracy = (vue / "accuracy.js").read_text("utf-8")
 
     # трекинг принимает номер позы и без него точность не копит
@@ -1259,7 +1272,7 @@ def test_clickable_cursor():
     import re as _re
     fails = []
     tag_re = _re.compile(r'<([a-zA-Z][\w-]*)((?:[^<>"\']|"[^"]*"|\'[^\']*\')*?)/?>', _re.S)
-    files = sorted((server.STATIC_DIR / "vue" / "components").glob("*.js")) + \
+    files = sorted((server.STATIC_DIR / "vue" / "components").rglob("*.js")) + \
         sorted((server.STATIC_DIR / "vue" / "views").glob("*.js")) + \
         [server.STATIC_DIR / "vue" / "App.js"]
 
@@ -1293,7 +1306,7 @@ def test_bem_markup():
     """
     import re as _re
     fails = []
-    files = sorted((server.STATIC_DIR / "vue" / "components").glob("*.js")) + \
+    files = sorted((server.STATIC_DIR / "vue" / "components").rglob("*.js")) + \
         sorted((server.STATIC_DIR / "vue" / "views").glob("*.js")) + \
         [server.STATIC_DIR / "vue" / "App.js"]
 
@@ -1343,10 +1356,10 @@ def test_replay_url():
     import re as _re
     fails = []
     vue = server.STATIC_DIR / "vue"
-    list_js = (vue / "components" / "TrackedExercises.js").read_text("utf-8")
-    replay = (vue / "components" / "Replay.js").read_text("utf-8")
+    list_js = component("TrackedExercises.js").read_text("utf-8")
+    replay = component("Replay.js").read_text("utf-8")
     view = (vue / "views" / "Exercise.js").read_text("utf-8")
-    area = (vue / "components" / "StageArea.js").read_text("utf-8")
+    area = component("StageArea.js").read_text("utf-8")
 
     # 1. клик по сегменту кладёт uuid и номер повтора в адрес
     if "replay: row.uuid" not in list_js:
@@ -1355,9 +1368,9 @@ def test_replay_url():
         fails.append("TrackedExercises: openRep не пишет номер повтора в адрес")
 
     # data-атрибуты строк и сегментов живут в списках, а не в правой колонке
-    catalog_list = (vue / "components" / "CatalogList.js").read_text("utf-8")
-    plan_list = (vue / "components" / "PlanList.js").read_text("utf-8")
-    segments = (vue / "components" / "RepSegments.js").read_text("utf-8")
+    catalog_list = component("CatalogList.js").read_text("utf-8")
+    plan_list = component("PlanList.js").read_text("utf-8")
+    segments = component("RepSegments.js").read_text("utf-8")
     if ":data-uuid=\"row.uuid\"" not in catalog_list:
         fails.append("CatalogList: у строки нет data-uuid")
     if ":data-rep=" not in segments:
@@ -1504,8 +1517,8 @@ def test_program_cards():
     # иконка собирается из второй позы, белым, с зелёным акцентом — это карточка
     vue = server.STATIC_DIR / "vue"
     screen = (vue / "views" / "Training.js").read_text("utf-8")
-    card = (vue / "components" / "TrainingCard.js").read_text("utf-8")
-    segments = (vue / "components" / "RepSegments.js").read_text("utf-8")
+    card = component("TrainingCard.js").read_text("utf-8")
+    segments = component("RepSegments.js").read_text("utf-8")
     if "ICON_POSE = 1" not in card:
         fails.append("карточка программы не берёт вторую позу для иконки")
     for needle, why in [
@@ -1578,7 +1591,7 @@ def test_template_literals():
     """
     fails = []
     vue = server.STATIC_DIR / "vue"
-    files = sorted((vue / "components").glob("*.js")) + \
+    files = sorted((vue / "components").rglob("*.js")) + \
         sorted((vue / "views").glob("*.js")) + [vue / "App.js"]
     for path in files:
         src = path.read_text("utf-8")
@@ -1676,7 +1689,7 @@ def test_muscles():
         fails.append(f"в каталоге используются только {len(used)} групп из {len(known)}")
 
     # схема мышц: компонент с БЭМ-разметкой
-    anatomy = vue / "components" / "MuscularAnatomy.js"
+    anatomy = component("MuscularAnatomy.js")
     if not anatomy.exists():
         fails.append("нет компонента MuscularAnatomy.js")
     else:
@@ -1777,7 +1790,7 @@ def test_plan_list():
     fails = []
     vue = server.STATIC_DIR / "vue"
     index = (vue / "trainings" / "index.js").read_text("utf-8")
-    tracked = (vue / "components" / "TrackedExercises.js").read_text("utf-8")
+    tracked = component("TrackedExercises.js").read_text("utf-8")
 
     if "export function planRows" not in index:
         fails.append("нет функции planRows — строк плана по пунктам")
@@ -1789,7 +1802,7 @@ def test_plan_list():
         if needle not in index:
             fails.append(f"{why} ({needle})")
 
-    plan_list = (vue / "components" / "PlanList.js").read_text("utf-8")
+    plan_list = component("PlanList.js").read_text("utf-8")
     for needle, why in [
         ("planRows(", "правая колонка не строит строки плана"),
         ("<plan-list", "в тренировке не показывается список плана"),
@@ -2223,7 +2236,7 @@ def test_training_menu():
     """
     fails = []
     vue = server.STATIC_DIR / "vue"
-    menu = (vue / "components" / "DropdownMenu.js").read_text("utf-8")
+    menu = component("DropdownMenu.js").read_text("utf-8")
     screen = (vue / "views" / "Training.js").read_text("utf-8")
     store = (vue / "stores" / "training.js").read_text("utf-8")
     index = (vue / "trainings" / "index.js").read_text("utf-8")
@@ -2281,7 +2294,7 @@ def test_plan_source():
     vue = server.STATIC_DIR / "vue"
     index = (vue / "trainings" / "index.js").read_text("utf-8")
     screen = (vue / "views" / "Training.js").read_text("utf-8")
-    tracked = (vue / "components" / "TrackedExercises.js").read_text("utf-8")
+    tracked = component("TrackedExercises.js").read_text("utf-8")
 
     for needle, why in [
         ("export function planRows(training, run, resolve, options = {})", "planRows без опций"),
@@ -2341,9 +2354,9 @@ def test_figures_cache():
             fails.append(f"{path.relative_to(vue)} сам спрашивает figures.json")
 
     # экраны берут фигуры из общего кэша
-    for name in ("components/Poses.js", "components/Replay.js", "components/TrainingCard.js"):
-        text = (vue / name).read_text("utf-8")
-        if "ensureFigures" not in text or "from '../figures.js'" not in text:
+    for name in ("Poses.js", "Replay.js", "TrainingCard.js"):
+        text = component(name).read_text("utf-8")
+        if "ensureFigures" not in text or "figures.js'" not in text:
             fails.append(f"{name} не берёт фигуры из общего кэша")
 
     return fails

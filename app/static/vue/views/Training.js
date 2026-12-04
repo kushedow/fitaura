@@ -6,10 +6,10 @@
    `trains` покрашены зелёным: видно, что именно работает. */
 import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
-import DropdownMenu from '../components/DropdownMenu.js';
-import PlanCard from '../components/TrainingCard.js';
-import PlanRest from '../components/PlanRest.js';
-import PlanRound from '../components/PlanRound.js';
+import DropdownMenu from '../components/common/DropdownMenu.js';
+import PlanCard from '../components/plan/TrainingCard.js';
+import PlanRest from '../components/plan/PlanRest.js';
+import PlanRound from '../components/plan/PlanRound.js';
 import { downloadJson } from '../download.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';

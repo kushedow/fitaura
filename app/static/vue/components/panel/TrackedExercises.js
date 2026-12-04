@@ -8,11 +8,11 @@
    маршруты — события от списков превращаются в адреса. */
 import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
-import { accuracyFill, accuracyLabel, accuracyStyle } from '../accuracy.js';
-import { useExerciseStore } from '../stores/exercise.js';
-import { useTrainingStore } from '../stores/training.js';
-import { trackedRows } from '../tracked.js';
-import { planRows } from '../trainings/index.js';
+import { accuracyFill, accuracyLabel, accuracyStyle } from '../../accuracy.js';
+import { useExerciseStore } from '../../stores/exercise.js';
+import { useTrainingStore } from '../../stores/training.js';
+import { trackedRows } from '../../tracked.js';
+import { planRows } from '../../trainings/index.js';
 import CatalogList from './CatalogList.js';
 import PlanList from './PlanList.js';
 

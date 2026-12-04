@@ -3,9 +3,9 @@
    нужны для отладки, а на экране упражнения важнее видеть, что уже сделано. */
 import { defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
-import { useTrainingStore } from '../stores/training.js';
-import { useExerciseStore } from '../stores/exercise.js';
-import { useUiStore } from '../stores/ui.js';
+import { useTrainingStore } from '../../stores/training.js';
+import { useExerciseStore } from '../../stores/exercise.js';
+import { useUiStore } from '../../stores/ui.js';
 import TrackedExercises from './TrackedExercises.js';
 
 export default defineComponent({

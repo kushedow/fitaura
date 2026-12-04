@@ -7,9 +7,9 @@
    Строка: номер, название, время в упражнении, полоска по повторам (сегмент =
    повтор, клик открывает запись) и счётчик «12/12» или просто число повторов. */
 import { defineComponent } from 'vue';
-import { repSegment } from '../replays.js';
-import { countLabel, segmentCount } from '../tracked.js';
-import RepSegments from './RepSegments.js';
+import { repSegment } from '../../replays.js';
+import { countLabel, segmentCount } from '../../tracked.js';
+import RepSegments from '../common/RepSegments.js';
 
 export default defineComponent({
   name: 'CatalogList',

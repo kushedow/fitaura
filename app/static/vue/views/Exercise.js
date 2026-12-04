@@ -4,10 +4,10 @@
    а список упражнений с прогрессом виден справа. */
 import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import StageArea from '../components/StageArea.js';
-import PoseSteps from '../components/Poses.js';
-import RestCard from '../components/RestCard.js';
-import SidePanel from '../components/Panel.js';
+import StageArea from '../components/camera/StageArea.js';
+import PoseSteps from '../components/camera/Poses.js';
+import RestCard from '../components/common/RestCard.js';
+import SidePanel from '../components/panel/Panel.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';

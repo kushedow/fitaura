@@ -5,7 +5,7 @@ import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { TRAINING_TAGS, compositionLabel, trainingsByTag, validateTrainings } from '../trainings/index.js';
 import { muscleLoad } from '../muscles.js';
-import MuscularAnatomy from '../components/MuscularAnatomy.js';
+import MuscularAnatomy from '../components/common/MuscularAnatomy.js';
 
 const LEVEL_STYLE = {
   'лёгкий': 'bg-sky-500/15 text-sky-300 border-sky-400/40',

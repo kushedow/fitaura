@@ -14,15 +14,15 @@
    Управление: клик по картинке — пауза/продолжить, клик по таймлайну — перемотка. */
 import { computed, defineComponent, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { api } from '../api.js';
-import { accuracyStyle, repScoreFromFrames } from '../accuracy.js';
-import { figureToSvg } from '../draw.js';
-import { ensureFigures, figures } from '../figures.js';
-import { buildSegments } from '../levels.js';
-import { replaySource } from '../replays.js';
-import { useExerciseStore } from '../stores/exercise.js';
-import { useTrainingStore } from '../stores/training.js';
-import { useReplayPlayback } from '../composables/useReplayPlayback.js';
+import { api } from '../../api.js';
+import { accuracyStyle, repScoreFromFrames } from '../../accuracy.js';
+import { figureToSvg } from '../../draw.js';
+import { ensureFigures, figures } from '../../figures.js';
+import { buildSegments } from '../../levels.js';
+import { replaySource } from '../../replays.js';
+import { useExerciseStore } from '../../stores/exercise.js';
+import { useTrainingStore } from '../../stores/training.js';
+import { useReplayPlayback } from '../../composables/useReplayPlayback.js';
 import ReplayRefs from './ReplayRefs.js';
 import ReplayStage from './ReplayStage.js';
 import ReplayTimeline from './ReplayTimeline.js';

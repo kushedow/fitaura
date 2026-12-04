@@ -5,7 +5,7 @@
    камеру пришлось бы включать заново. */
 import { computed, defineComponent } from 'vue';
 import CameraStage from './Stage.js';
-import ReplayPanel from './Replay.js';
+import ReplayPanel from '../replay/Replay.js';
 
 export default defineComponent({
   name: 'StageArea',

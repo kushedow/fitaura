@@ -10,9 +10,9 @@
    в кадре им нечего измерять, а подсказка «сведите ладони» поверх пустого кадра
    только сбивает с толку. */
 import { computed, defineComponent, ref } from 'vue';
-import { useExerciseStore } from '../stores/exercise.js';
-import { useUiStore } from '../stores/ui.js';
-import { useSkeletonOverlay } from '../composables/useSkeletonOverlay.js';
+import { useExerciseStore } from '../../stores/exercise.js';
+import { useUiStore } from '../../stores/ui.js';
+import { useSkeletonOverlay } from '../../composables/useSkeletonOverlay.js';
 import AccuracyRing from './AccuracyRing.js';
 import RepCounter from './RepCounter.js';
 import StageFrame from './StageFrame.js';

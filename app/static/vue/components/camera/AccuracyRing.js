@@ -3,7 +3,7 @@
    Значение берётся из `liveAccuracy`: пока поза не взята, оценивать нечего (вне позы
    сервер отдаёт 0, но это «дорога», а не плохая техника). */
 import { computed, defineComponent } from 'vue';
-import { accuracyFill, accuracyStyle } from '../accuracy.js';
+import { accuracyFill, accuracyStyle } from '../../accuracy.js';
 
 const RING = 2 * Math.PI * 42;      // длина окружности при r = 42 (viewBox 0 0 100 100)
 

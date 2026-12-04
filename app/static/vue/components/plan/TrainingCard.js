@@ -8,9 +8,9 @@
    Карточка ничего не решает: строка плана приходит пропом (`planRows`), клик
    уходит наружу событием `open` — экран сам знает, куда вести. */
 import { computed, defineComponent, onMounted } from 'vue';
-import { figureToSvg, figureViewBox } from '../draw.js';
-import { ensureFigures, figures } from '../figures.js';
-import RepSegments from './RepSegments.js';
+import { figureToSvg, figureViewBox } from '../../draw.js';
+import { ensureFigures, figures } from '../../figures.js';
+import RepSegments from '../common/RepSegments.js';
 
 // вторая поза — та, которую нужно поймать; если поза одна, берём её
 const ICON_POSE = 1;

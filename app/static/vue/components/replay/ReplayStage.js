@@ -7,9 +7,9 @@
    Компонент только рисует тот кадр, который ему дали: время и выбор кадра — в
    `useReplayPlayback`, поэтому здесь нет ни таймера, ни адреса. */
 import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { BIG_JOINTS, POSE_CONNECTIONS, drawReferenceSilhouette, pointsToLandmarks } from '../draw.js';
-import { accuracyFill, accuracyStyle } from '../accuracy.js';
-import { levelColour, poseLevels } from '../levels.js';
+import { BIG_JOINTS, POSE_CONNECTIONS, drawReferenceSilhouette, pointsToLandmarks } from '../../draw.js';
+import { accuracyFill, accuracyStyle } from '../../accuracy.js';
+import { levelColour, poseLevels } from '../../levels.js';
 
 export default defineComponent({
   name: 'ReplayStage',

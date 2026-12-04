@@ -6,9 +6,9 @@
    и сообщает наверх `open` (пункт) и `pick` (сегмент). Так правая колонка остаётся
    списком, а маршруты живут в одном месте — в `TrackedExercises`. */
 import { defineComponent } from 'vue';
-import { repSegment } from '../replays.js';
-import PlanRound from './PlanRound.js';
-import RepSegments from './RepSegments.js';
+import { repSegment } from '../../replays.js';
+import PlanRound from '../plan/PlanRound.js';
+import RepSegments from '../common/RepSegments.js';
 
 export default defineComponent({
   name: 'PlanList',

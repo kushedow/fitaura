@@ -12,7 +12,7 @@
    Цвет зоны считает `muscleColor` из `muscles.js` — тот же модуль, что и нагрузку,
    поэтому картинка и числа не могут разойтись. */
 import { computed, defineComponent } from 'vue';
-import { muscleColor } from '../muscles.js';
+import { muscleColor } from '../../muscles.js';
 
 /* Контур тела: viewBox 0 0 100 200. Руки в бока (локти наружу, кисти на талии),
    ноги расставлены. */

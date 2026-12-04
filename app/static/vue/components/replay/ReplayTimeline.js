@@ -6,7 +6,7 @@
    Клик по полоске перематывает: доля считается здесь, потому что событие уходит
    наверх после того, как `currentTarget` уже сброшен, — геометрию берём сразу. */
 import { defineComponent } from 'vue';
-import { accuracyStyle } from '../accuracy.js';
+import { accuracyStyle } from '../../accuracy.js';
 
 export default defineComponent({
   name: 'ReplayTimeline',

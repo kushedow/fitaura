@@ -6,11 +6,11 @@
    (средняя точность кадров удержания). Без числа зелёные плитки и низкая
    точность упражнения выглядели противоречием. */
 import { computed, defineComponent, onMounted } from 'vue';
-import { accuracyLabel, accuracyStyle } from '../accuracy.js';
-import { figureToSvg } from '../draw.js';
-import { ensureFigures, figures } from '../figures.js';
-import { useExerciseStore } from '../stores/exercise.js';
-import { useTrainingStore } from '../stores/training.js';
+import { accuracyLabel, accuracyStyle } from '../../accuracy.js';
+import { figureToSvg } from '../../draw.js';
+import { ensureFigures, figures } from '../../figures.js';
+import { useExerciseStore } from '../../stores/exercise.js';
+import { useTrainingStore } from '../../stores/training.js';
 
 export default defineComponent({
   name: 'PoseSteps',
