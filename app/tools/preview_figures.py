@@ -4,8 +4,8 @@
 Один источник данных для приложения (Vue-клиент рисует SVG) и для этого превью (PIL) —
 иконки можно проверить глазами, не открывая браузер.
 
-    .venv/bin/python preview_figures.py            # -> figures_preview.png
-    .venv/bin/python preview_figures.py --scale 4
+    .venv/bin/python tools/preview_figures.py            # -> figures_preview.png
+    .venv/bin/python tools/preview_figures.py --scale 4
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-APP = Path(__file__).resolve().parent
+APP = Path(__file__).resolve().parent.parent
 DATA = json.loads((APP / "static" / "figures.json").read_text(encoding="utf-8"))
 PAL = DATA["palette"]
 

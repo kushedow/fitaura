@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import math
 
-import voice_guidance as voice
+from . import voice
 
 from .paths import FIGURES_PATH
 

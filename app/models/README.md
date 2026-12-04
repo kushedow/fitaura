@@ -16,7 +16,7 @@ curl -L -O https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_
 | файл | размер | что это |
 |---|---|---|
 | `pose_landmarker_full.task` | 9.4 МБ | MediaPipe Pose Landmarker (float16/1) — дефолт приложения, sha256 `5134a3aa…011b1` |
-| `pose_landmarker_lite.task` | 5.8 МБ | облегчённая, для замеров в `bench_pose.py` |
+| `pose_landmarker_lite.task` | 5.8 МБ | облегчённая, для замеров в `tools/bench_pose.py` |
 | `pose_landmarker_heavy.task` | 30.7 МБ | тяжёлая, для замеров качества |
 
 Другую модель можно указать флагом:

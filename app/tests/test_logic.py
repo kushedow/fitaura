@@ -824,7 +824,7 @@ def test_alignment_score():
 
 def test_target_and_hints():
     """Эталонный скелет позы и голосовые подсказки: расхождения → паттерн → фраза."""
-    import voice_guidance as vg
+    from core import voice as vg
     fails = []
 
     # 1. эталон строится и стоит там, где ожидается
@@ -1572,7 +1572,7 @@ def _palm_foot_skeleton(palm='up', hands_together=True, toes='down', vis_hands=0
 
 def test_palms_and_feet():
     """Ладони и стопы: метрики ориентации, гейт по видимости и фразы подсказок."""
-    import voice_guidance as vg
+    from core import voice as vg
     fails = []
 
     # 1. метрики ориентации считаются по точкам кисти и стопы

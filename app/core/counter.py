@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-import voice_guidance as voice
+from . import voice
 
 from .geometry import clamp
 from .metrics import DEFAULT_SPAN, METRIC_SPANS, OPTIONAL_METRICS
@@ -223,7 +223,7 @@ class PoseSequenceCounter:
                 and (self.alignment(m, pose_now) or 0) < 85):
             pose = pose_now
             target, errors = compare_with_target(m, pose.get("figure"))
-            # Порядок в voice_guidance: невыполненное условие позы (это откалиброванные
+            # Порядок в core/voice.py: невыполненное условие позы (это откалиброванные
             # пороги — ладони, стопы, колени) → расхождение с эталоном → фраза позы.
             hint = voice.describe(
                 errors, self.hint_count,

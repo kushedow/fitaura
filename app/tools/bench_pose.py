@@ -8,7 +8,7 @@
   4. есть ли world-landmarks (3D в метрах) и насколько они отличаются;
   5. издержки JPEG-канала: сколько стоит увеличение разрешения и качества.
 
-    .venv/bin/python bench_pose.py [--image /tmp/fitaura-test/tree.jpg]
+    .venv/bin/python tools/bench_pose.py [--image /tmp/fitaura-test/tree.jpg]
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-APP_DIR = Path(__file__).resolve().parent
+APP_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(APP_DIR))
 import server  # noqa: E402
 

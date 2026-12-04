@@ -33,7 +33,6 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import storage as shots_db
-import voice_guidance as voice
 
 # mediapipe тянет matplotlib и строит кэш шрифтов; без своего каталога это ~50 с при
 # каждом старте и падение, если $HOME недоступен. Задаём до импорта mediapipe.
@@ -46,7 +45,8 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
 # Основные классы живут в пакете core/; здесь только сборка HTTP-слоя.
 # Имена импортируются в модуль, поэтому `server.PoseSequenceCounter` и прочее
-# по-прежнему работают — на них опираются тесты и bench_pose.py.
+# по-прежнему работают — на них опираются тесты и tools/bench_pose.py.
+from core import voice                                          # noqa: E402
 from core.counter import COUNTERS, PoseSequenceCounter           # noqa: E402
 from core.engine import PoseEngine, decode_image                 # noqa: E402
 from core.geometry import angle_deg, clamp, dist, mid, unit_vec  # noqa: E402
