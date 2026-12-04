@@ -10,15 +10,7 @@ import { figureToSvg, figureViewBox } from '../draw.js';
 import { ensureFigures, figures } from '../figures.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import { firstExerciseIndex, itemAmount, itemsOf, trainingStats } from '../trainings/index.js';
-
-/* Сколько сегментов рисовать под пункт плана: по одному на повтор (не больше 40,
-   как в правой колонке), у статики — один сегмент. */
-function segmentPlan(item) {
-  const reps = Number(item?.reps) || 0;
-  if (reps) return Math.max(1, Math.min(reps, 40));
-  return 1;
-}
+import { firstExerciseIndex, planRows, trainingStats } from '../trainings/index.js';
 
 // вторая поза — та, которую нужно поймать; если поза одна, берём её
 const ICON_POSE = 1;
@@ -45,58 +37,28 @@ export default defineComponent({
 
     const rows = computed(() => {
       if (!data.value) return [];
-      const out = [];
-      let number = 0;
-      let roundNow = null;
-      for (const [index, item] of itemsOf(data.value).entries()) {
-        // у программ с раундами рисуем заголовок «Раунд N» перед первым пунктом раунда
-        if (item.round != null && item.round !== roundNow) {
-          roundNow = item.round;
-          out.push({ key: `h${index}`, kind: 'round', number: item.round });
-        }
-        if (item.kind === 'rest') {
-          out.push({ key: `r${index}`, index, kind: 'rest', seconds: item.seconds || 0 });
-          continue;
-        }
-        number += 1;
-        const spec = exercise.byUuid(item.uuid);
-        const poses = spec?.poses || [];
+      // обход плана живёт в trainings/index.js: тем же planRows живёт правая колонка
+      return planRows(data.value, run.value, exercise.byUuid, {
+        currentReps: training.currentReps,
+        withRests: true,
+      }).map((row) => {
+        if (row.kind !== 'exercise') return row;
+        const poses = row.spec?.poses || [];
         const pose = poses[ICON_POSE] || poses[0] || null;
-        // пройдено повторов в этом пункте: закрытый подход берём из run.done,
-        // незакрытый — из счётчика текущего подхода
-        const doneReps = run.value
-          ? (run.value.done?.[index] ?? (run.value.index === index ? training.currentReps : 0))
-          : 0;
-        const segments = segmentPlan(item);
-        const filled = Math.max(0, Math.min(segments, Number(doneReps) || 0));
-        out.push({
-          key: `e${index}`,
-          index,
-          kind: 'exercise',
-          number,
-          uuid: item.uuid,
-          reps: item.reps || 0,
-          seconds: item.seconds || 0,
-          amount: itemAmount(item),
-          name: spec?.name || 'упражнение не найдено',
-          about: spec?.about || '',
+        return {
+          ...row,
+          // пока каталог не пришёл, «не найдено» не показываем — иначе рамка мигает красным
+          missing: row.missing && catalogReady.value,
+          about: row.spec?.about || '',
           icon: figureToSvg(figures.value?.[pose?.figure], {
             monochrome: '#ffffff',
-            highlight: spec?.trains || [],
+            highlight: row.spec?.trains || [],
             accent: '#34d399',
           }),
           // рамка по человечку: горизонтальные позы иначе выглядят точкой
           iconBox: figureViewBox(figures.value?.[pose?.figure]),
-          hold: spec?.kind === 'static_hold',
-          missing: catalogReady.value && !spec,
-          done: Boolean(run.value && run.value.done?.[index] !== undefined),
-          current: Boolean(run.value && run.value.index === index),
-          segments: Array.from({ length: segments }, (_, i) => ({ i, filled: i < filled })),
-          filled,
-          progressLabel: `сделано ${filled} из ${segments}`,
-        });
-      }
-      return out;
+        };
+      });
     });
 
     const openItem = (index) => router.push({
@@ -209,9 +171,9 @@ export default defineComponent({
               </span>
               <!-- сегментный прогресс: закрашивается по ходу тренировки -->
               <span class="training__progress flex gap-[2px] h-1.5 mt-1.5" :aria-label="row.progressLabel">
-                <span v-for="segment in row.segments" :key="segment.i"
+                <span v-for="k in row.segments" :key="k"
                       class="training__progress-segment flex-1 rounded-[1px] transition-colors duration-300"
-                      :class="segment.filled ? 'bg-emerald-400' : 'bg-slate-700/70'"></span>
+                      :class="k < row.filled ? 'bg-emerald-400' : 'bg-slate-700/70'"></span>
               </span>
             </span>
           </button>

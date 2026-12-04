@@ -162,21 +162,39 @@ export function isItemComplete(item, { currentReps = 0, sequenceStatus = '' } = 
  *
  * `repOffset` — сколько повторов этого упражнения уже было в плане до этого пункта:
  * по нему считается номер повтора в записях окна повтора.
+ *
+ * Экранов, которым нужен план, два — программа (карточки с иконками и перерывами)
+ * и правая колонка живого экрана (только упражнения). Поэтому обход один, а различия —
+ * в опциях: `withRests` добавляет строки перерывов, `currentReps` — счёт текущего
+ * подхода для незакрытого пункта. Иконку и описание карточка берёт из `spec`.
+ *
+ *     planRows(training, run, resolve, { currentReps, withRests })
+ *     planRows(training, run, resolve, currentReps)      // старый вызов, то же самое
  */
-export function planRows(training, run, resolve, currentReps = 0) {
+export function planRows(training, run, resolve, options = {}) {
+  const opts = typeof options === 'number' ? { currentReps: options } : options;
+  const currentReps = opts.currentReps || 0;
+  const withRests = Boolean(opts.withRests);
   const rows = [];
   const offsets = new Map();
   let roundNow = null;
 
   itemsOf(training).forEach((item, index) => {
-    if (item.kind !== 'exercise') return;
     const spec = resolve ? resolve(item.uuid) : null;
-    const exerciseId = spec ? spec.id : item.uuid;
     if (item.round != null && item.round !== roundNow) {
       roundNow = item.round;
       rows.push({ kind: 'round', number: item.round, key: `h${index}` });
     }
 
+    // перерыв стоит в конце раунда — заголовок к этому моменту уже выведен
+    if (item.kind === 'rest') {
+      if (withRests) {
+        rows.push({ kind: 'rest', key: `r${index}`, index, seconds: Number(item.seconds) || 0 });
+      }
+      return;
+    }
+
+    const exerciseId = spec ? spec.id : item.uuid;
     const targetReps = Number(item.reps) || 0;
     const targetHold = Number(item.seconds) || 0;
     const done = run?.done?.[index];
@@ -193,6 +211,7 @@ export function planRows(training, run, resolve, currentReps = 0) {
       index,
       uuid: item.uuid,
       exerciseId,
+      spec,                                   // карточке нужны about, trains, poses
       name: spec ? spec.name : 'упражнение не найдено',
       missing: !spec,
       amount: itemAmount(item),

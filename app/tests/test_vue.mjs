@@ -652,6 +652,23 @@ check('план: у программ с раундами есть заголов
       && echoRows[0].number === 1,
       JSON.stringify(echoRows.filter((r) => r.kind === 'round').map((r) => r.number)));
 
+// один обход плана на два экрана: опции меняют только строки перерывов и счёт текущего пункта
+const echoFull = planRows(byId('echo'), { index: 1, done: { 0: 15 }, finishedAt: null },
+  resolveSpec, { withRests: true, currentReps: 7 });
+const rests = echoFull.filter((r) => r.kind === 'rest');
+check('план: опция withRests добавляет перерывы', rests.length === 2
+      && rests[0].seconds === 90, rests.map((r) => r.seconds).join(','));
+check('план: перерыв стоит после упражнений своего раунда',
+      echoFull.findIndex((r) => r.kind === 'rest') > echoFull.findIndex((r) => r.kind === 'exercise'),
+      echoFull.slice(0, 5).map((r) => r.kind).join(' '));
+const current = echoFull.find((r) => r.kind === 'exercise' && r.current);
+check('план: опция currentReps считает текущий подход',
+      current && current.doneReps === 7 && current.filled === 7,
+      current ? `doneReps=${current.doneReps}` : 'нет текущего пункта');
+check('план: карточка получает spec для иконки и описания',
+      echoFull.filter((r) => r.kind === 'exercise').every((r) => r.spec && r.spec.name),
+      'ок');
+
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);
 exercise.replayBuffer = [];

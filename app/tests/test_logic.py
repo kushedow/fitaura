@@ -1506,7 +1506,7 @@ def test_program_cards():
     for needle, why in [
         ("poses[ICON_POSE]", "иконка не из второй позы"),
         ("monochrome: '#ffffff'", "иконка не белая"),
-        ("highlight: spec?.trains", "тренируемые части не передаются в иконку"),
+        ("highlight: row.spec?.trains", "тренируемые части не передаются в иконку"),
         ("accent: '#34d399'", "акцентный цвет не наш зелёный"),
         ("figureViewBox", "нет рамки по человечку — лежащая поза будет точкой"),
         ("training__card", "нет карточки упражнения в БЭМ-разметке"),
@@ -1528,7 +1528,7 @@ def test_program_cards():
         ("run.value.index", "продолжение не смотрит на текущий пункт прогона"),
         ("training__progress", "нет сегментного прогресса в карточке"),
         ("training__progress-segment", "нет сегментов прогресса"),
-        ("segment.filled ? 'bg-emerald-400' : 'bg-slate-700/70'", "прогресс не закрашивается"),
+        ("k < row.filled ? 'bg-emerald-400' : 'bg-slate-700/70'", "прогресс не закрашивается"),
     ]:
         if needle not in screen:
             fails.append(f"{why} ({needle})")
@@ -2181,6 +2181,45 @@ def test_lying_hints():
     return fails
 
 
+def test_plan_source():
+    """План тренировки обходится в одном месте — `planRows`, а не в каждом экране.
+
+    Экран программы и правая колонка живого экрана показывают один и тот же план:
+    раунды, пункты с дозой «× N», полоску прогресса и отметку ✓. Пока каждый экран
+    обходил `itemsOf` сам, появлялись расхождения: ступени лесенки то собирались
+    в одну строку, то считали смещение повторов по-своему. Теперь обход один,
+    различия — в опциях `withRests` и `currentReps`.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    index = (vue / "trainings" / "index.js").read_text("utf-8")
+    screen = (vue / "views" / "Training.js").read_text("utf-8")
+    tracked = (vue / "components" / "TrackedExercises.js").read_text("utf-8")
+
+    for needle, why in [
+        ("export function planRows(training, run, resolve, options = {})", "planRows без опций"),
+        ("const withRests = Boolean(opts.withRests);", "нет опции withRests"),
+        ("if (item.kind === 'rest') {", "перерывы не попадают в обход плана"),
+        ("rows.push({ kind: 'rest'", "нет строки перерыва"),
+        ("spec,                                   // карточке нужны about, trains, poses", "строка не отдаёт spec"),
+    ]:
+        if needle not in index:
+            fails.append(why)
+
+    # экран программы: план — из модуля, а не своим обходом itemsOf
+    if "planRows(" not in screen:
+        fails.append("views/Training.js не использует planRows")
+    if "withRests: true" not in screen:
+        fails.append("экран программы не просит строки перерывов")
+    if "itemsOf(" in screen or "offsets" in screen:
+        fails.append("в views/Training.js снова свой обход плана")
+
+    # правая колонка: тот же обход, без перерывов
+    if "planRows(" not in tracked:
+        fails.append("TrackedExercises.js не использует planRows")
+    return fails
+
+
 def test_figures_cache():
     """`figures.json` запрашивается один раз на приложение, а не каждым экраном.
 
@@ -2345,6 +2384,7 @@ def main():
         ("теги тренировок и фильтр", test_training_tags),
         ("правая колонка: план по пунктам", test_plan_list),
         ("подсказки лёжа: сквозь счётчик", test_lying_hints),
+        ("план строится в одном месте", test_plan_source),
         ("фигуры поз: один запрос на приложение", test_figures_cache),
         ("голос ведёт: название, перерыв, продолжаем", test_lead_voice),
     ]
