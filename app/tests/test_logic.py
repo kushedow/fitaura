@@ -1357,10 +1357,17 @@ def test_replay_url():
         fails.append("TrackedExercises: openRep не пишет uuid в адрес")
     if "rep: String(index + 1)" not in list_js:
         fails.append("TrackedExercises: openRep не пишет номер повтора в адрес")
-    if ":data-uuid=\"row.uuid\"" not in list_js:
-        fails.append("TrackedExercises: у строки нет data-uuid")
-    if ":data-rep=" not in list_js:
-        fails.append("TrackedExercises: у сегментов нет data-rep")
+
+    # data-атрибуты строк и сегментов живут в списках, а не в правой колонке
+    catalog_list = (vue / "components" / "CatalogList.js").read_text("utf-8")
+    plan_list = (vue / "components" / "PlanList.js").read_text("utf-8")
+    segments = (vue / "components" / "RepSegments.js").read_text("utf-8")
+    if ":data-uuid=\"row.uuid\"" not in catalog_list:
+        fails.append("CatalogList: у строки нет data-uuid")
+    if ":data-rep=" not in segments:
+        fails.append("RepSegments: у сегментов нет data-rep")
+    if ":rep-offset=\"row.repOffset\"" not in plan_list:
+        fails.append("PlanList: сегмент плана не передаёт смещение повторов")
 
     # 2. окно повтора берёт параметры из адреса, а не из стора
     if "uuid: { type: String" not in replay or "repNumber" not in replay:
@@ -1786,14 +1793,24 @@ def test_plan_list():
         if needle not in index:
             fails.append(f"{why} ({needle})")
 
+    plan_list = (vue / "components" / "PlanList.js").read_text("utf-8")
     for needle, why in [
-        ("planRows(", "компонент не строит строки плана"),
-        ("tracked__plan", "нет списка плана в правой колонке"),
-        ("tracked__step-amount", "у пункта плана нет дозы «× N»"),
-        ("tracked__round-label", "нет заголовка раунда в плане"),
-        ("hasPlanReplay", "нельзя открыть запись повтора из плана"),
+        ("planRows(", "правая колонка не строит строки плана"),
+        ("<plan-list", "в тренировке не показывается список плана"),
+        ("openPlanRep", "клик по сегменту плана не открывает запись повтора"),
     ]:
         if needle not in tracked:
+            fails.append(f"{why} ({needle})")
+
+    # сам список плана: пункт с дозой «× N», заголовок раунда и сегменты-кнопки
+    for needle, why in [
+        ("plan-list__step", "нет списка плана в БЭМ-разметке"),
+        ("plan-list__amount", "у пункта плана нет дозы «× N»"),
+        ("<plan-round", "нет заголовка раунда в плане"),
+        ("<rep-segments", "сегменты плана не общим компонентом"),
+        ("canOpen(row, k)", "нельзя открыть запись повтора из плана"),
+    ]:
+        if needle not in plan_list:
             fails.append(f"{why} ({needle})")
     return fails
 

@@ -13,6 +13,8 @@ import {
   TRAINING_TAGS, TAG_IDS, compositionLabel, isItemComplete, planRows, pluralForm, trainingsByTag,
 } from './trainings/index.js';
 import { MUSCLE_IDS, muscleColor, muscleLoad } from './muscles.js';
+import { countLabel, segmentCount, trackedRows } from './tracked.js';
+import { REP_IDLE, REP_UNSCORED, hasRecording, recordedScore, repSegment } from './replays.js';
 import {
   CLOSE_DEG as CLOSE_DEG_LIMIT, MID_DEG as MID_DEG_LIMIT, TARGET_LANDMARKS, angleDeg,
   BODY_PARTS, bodyFrame, createOverlayRenderer, figureToSvg, figureViewBox, poseDeviation,
@@ -668,6 +670,58 @@ check('план: опция currentReps считает текущий подхо
 check('план: карточка получает spec для иконки и описания',
       echoFull.filter((r) => r.kind === 'exercise').every((r) => r.spec && r.spec.name),
       'ок');
+
+// 15m. строки «упражнения с прогрессом» и записи повторов — чистые модули
+const freeRows = trackedRows({ exercises: catalog, tracked: [], planItems: [], activeId: 'squat' });
+check('каталог: строка на каждое упражнение', freeRows.length === catalog.length,
+      `${freeRows.length} из ${catalog.length}`);
+check('каталог: открытое упражнение помечено', freeRows.find((r) => r.exerciseId === 'squat')?.active === true,
+      freeRows.filter((r) => r.active).map((r) => r.exerciseId).join(','));
+
+const presetPlan = [
+  { kind: 'exercise', uuid: 'e26dc99e-1a50-593b-9233-eae252661938', reps: 3 },
+  { kind: 'rest', seconds: 20 },
+  { kind: 'exercise', uuid: 'e26dc99e-1a50-593b-9233-eae252661938', reps: 5 },
+];
+const planTracked = [{ exerciseId: 'pushup', exerciseUuid: '', timeMs: 90000, timeLabel: '1:30',
+  accuracy: 74, reps: 4, repScores: [70, 80], sets: 1, uuid: 'e26dc99e-1a50-593b-9233-eae252661938' }];
+const planAgg = trackedRows({ exercises: catalog, tracked: planTracked, planItems: presetPlan, resolve: resolveSpec });
+check('тренировка: два пункта одного упражнения — одна строка', planAgg.length === 1,
+      `${planAgg.length}`);
+check('тренировка: цель складывается по пунктам', planAgg[0].targetReps === 8,
+      `targetReps=${planAgg[0].targetReps}`);
+check('тренировка: прогресс приходит из трекинга', planAgg[0].reps === 4 && planAgg[0].timeLabel === '1:30',
+      `${planAgg[0].reps} / ${planAgg[0].timeLabel}`);
+check('полоска: сегмент на повтор цели', segmentCount({ targetReps: 8 }) === 8
+      && segmentCount({ reps: 0 }) === 1 && segmentCount({ targetReps: 100 }) === 40,
+      `${segmentCount({ targetReps: 8 })} / ${segmentCount({ reps: 0 })} / ${segmentCount({ targetReps: 100 })}`);
+check('полоска: счётчик «сделано/цель»', countLabel({ reps: 4, targetReps: 8 }) === '4/8'
+      && countLabel({ reps: 4, targetReps: 0 }) === '4',
+      `${countLabel({ reps: 4, targetReps: 8 })} / ${countLabel({ reps: 4, targetReps: 0 })}`);
+
+const frames = [
+  { t: 0, step: 0, holding: true, alignment: 90 },
+  { t: 100, step: 0, holding: true, alignment: 80 },
+  { t: 200, step: 1, holding: true, alignment: 60 },
+  { t: 300, step: 1, holding: false, alignment: 5 },
+];
+const replaysMap = { pushup: { reps: [{ frames, aspect: 4 / 3 }] } };
+check('запись: оценка считается по кадрам удержания', recordedScore(replaysMap, 'pushup', 0) === 73,
+      `${recordedScore(replaysMap, 'pushup', 0)}`);
+check('запись: кадры повтора находятся', hasRecording(replaysMap, 'pushup', 0)
+      && !hasRecording(replaysMap, 'pushup', 1), 'ок');
+check('сегмент: не сделано — тёмный и не открывается',
+      repSegment(replaysMap, 'pushup', 0, false).class === REP_IDLE
+      && repSegment(replaysMap, 'pushup', 0, false).has === false, 'ок');
+check('сегмент: сделан без записи — светлый', repSegment(replaysMap, 'squat', 0, true).class === REP_UNSCORED,
+      repSegment(replaysMap, 'squat', 0, true).class);
+check('сегмент: сделано с записью — цвет по точности и запись открывается',
+      repSegment(replaysMap, 'pushup', 0, true).class === accuracyStyle(73, 'bar')
+      && repSegment(replaysMap, 'pushup', 0, true).has === true,
+      repSegment(replaysMap, 'pushup', 0, true).class);
+check('сегмент: без кадров берётся сохранённая оценка',
+      repSegment({}, 'squat', 0, true, 42).class === accuracyStyle(42, 'bar'),
+      repSegment({}, 'squat', 0, true, 42).class);
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);
