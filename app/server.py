@@ -11,7 +11,7 @@ fitaura demo — сервер.
 
 API:
     GET  /api/health           состояние модели и статистика
-    GET  /api/exercises        каталог упражнений (app/data/exercises/*.json)
+    GET  /api/exercises        каталог упражнений (app/exercises/*.json)
     POST /api/frame            {session_id, exercise_id, image} -> скелет + счётчики
     POST /api/reset            {session_id, exercise_id}        -> обнулить счёт
 """
@@ -77,7 +77,7 @@ DB: "shots_db.Storage | None" = None
 
 
 def load_exercises(folder=None):
-    """Каталог упражнений: по файлу на упражнение в `data/exercises/`.
+    """Каталог упражнений: по файлу на упражнение в `exercises/`.
 
     Каждый файл — одно упражнение целиком: `id`, `uuid`, позы с порогами, голос,
     частота инференса. Два служебных поля читает только загрузчик: `order` задаёт

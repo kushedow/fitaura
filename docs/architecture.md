@@ -31,7 +31,7 @@ app/
 ├── server.py       HTTP-слой: маршруты, приём кадров, отдача клиента, main()
 ├── storage.py      SQLite: журнал кадров (shots) и записи повторов (reps)
 ├── core/           библиотека; не зависит от server — гоняется в тестах и замерах
-│   ├── paths.py      пути: модель, статика, data/exercises/, база кадров
+│   ├── paths.py      пути: модель, статика, exercises/, база кадров
 │   ├── geometry.py   расстояния, углы, центр, единичный вектор, clamp
 │   ├── metrics.py    метрики по 33 точкам, видимость, пороги, 3D-углы
 │   ├── smoothing.py  One-Euro и фильтры метрик
@@ -42,7 +42,8 @@ app/
 │   └── voice.py      голосовые подсказки: 29 условий + 50 паттернов
 ├── tools/          bench_pose.py (замеры), preview_figures.sh + .mjs (превью поз в SVG)
 ├── tests/          test_logic.py, test_vue.sh/.mjs, test_web.sh
-├── data/           exercises/<id>.json — по файлу на упражнение; fitaura.db (не в git)
+├── exercises/      по файлу на упражнение (исходники, в git)
+├── data/           fitaura.db — журнал кадров и повторы (в git не попадает)
 └── static/         клиент (vue/), figures.json
 ```
 
@@ -55,7 +56,7 @@ app/
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/api/health` | модель готова, версия mediapipe, размер и sha модели, средний инференс, сводка базы |
-| GET | `/api/exercises` | каталог упражнений (`data/exercises/*.json`) |
+| GET | `/api/exercises` | каталог упражнений (`exercises/*.json`) |
 | POST | `/api/frame` | `{session_id, exercise_id, image, t, view_override}` → скелет, метрики, `norm`, `recognized`, счётчик, события |
 | POST | `/api/reset` | `{session_id, exercise_id}` → обнулить счёт |
 | GET | `/api/shots?limit=20&training_id=…` | последние кадры журнала |
@@ -71,7 +72,7 @@ app/
 | колонка | смысл |
 |---|---|
 | `id` | порядок вставки |
-| `exercise_id` | uuid упражнения (`uuid5` от его `id`, лежит в `data/exercises/<id>.json`) |
+| `exercise_id` | uuid упражнения (`uuid5` от его `id`, лежит в `exercises/<id>.json`) |
 | `training_id` | uuid тренировки: одна сессия браузера = одна тренировка |
 | `has_fullbody` | тело распознано по правилам упражнения (тот же гейт, что красит рамку) |
 | `orientation` | `frontal` (ширина таза ≥ 0.45 торса), `angled` (0.30–0.45), `side` (< 0.30), `unknown` |
@@ -96,7 +97,7 @@ sqlite3 data/fitaura.db "SELECT orientation, COUNT(*) FROM shots GROUP BY 1"
 
 ## Упражнения
 
-Каталог — по файлу на упражнение в `data/exercises/` (формат и как добавить — в
+Каталог — по файлу на упражнение в `exercises/` (формат и как добавить — в
 [data-format.md](./data-format.md)). Упражнение = последовательность поз; поза поймана, когда
 все её условия выполнены одновременно и держатся `hold_ms`, у каждой позы свой `hold_ms`.
 
@@ -323,7 +324,7 @@ export default {
 
 Состав пишется словами: повторы одного упражнения суммируются, удержания идут секундами.
 Склонения — в файле упражнения (`forms`: `one`/`few`/`many`/`of`), «поза дерева» по общим
-правилам не просклонять. `uuid` — тот же, что в `data/exercises/<id>.json` и в
+правилам не просклонять. `uuid` — тот же, что в `exercises/<id>.json` и в
 `shots.exercise_id`; ненайденный uuid даёт предупреждение, а не пустую строку.
 Новая тренировка = новый файл рядом + строка в `TRAININGS`.
 

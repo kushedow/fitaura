@@ -12,8 +12,8 @@ cp -R "$APP_DIR/static/vue" "$TMP/app"
 rm -f "$TMP/app/index.html"
 cp "$APP_DIR/tests/test_vue.mjs" "$TMP/app/"
 
-# каталог упражнений из data/exercises/ — как ответ /api/exercises
-"$APP_DIR/.venv/bin/python" - "$APP_DIR/data/exercises" "$TMP/app/catalog.mjs" <<'PY'
+# каталог упражнений из exercises/ — как ответ /api/exercises
+"$APP_DIR/.venv/bin/python" - "$APP_DIR/exercises" "$TMP/app/catalog.mjs" <<'PY'
 import json, pathlib, sys
 folder = pathlib.Path(sys.argv[1])
 found = []

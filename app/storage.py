@@ -4,7 +4,7 @@
 Таблица shots — плоский журнал того, что камера увидела в каждом кадре:
 
     id           INTEGER  первичный ключ (внутренний, порядок вставки)
-    exercise_id  TEXT     uuid упражнения (стабильный uuid5, см. data/exercises/)
+    exercise_id  TEXT     uuid упражнения (стабильный uuid5, см. app/exercises/)
     training_id  TEXT     uuid тренировки (одна сессия = одна тренировка)
     has_fullbody INTEGER  0/1 — видны и голова, и колени (тот же гейт, что на плашке)
     orientation  TEXT     frontal | angled | side | unknown
@@ -73,7 +73,7 @@ CREATE INDEX IF NOT EXISTS idx_reps_training  ON reps (training_id, created_at);
 """
 
 # Стабильные uuid упражнений: uuid5(NAMESPACE, slug). Пересчитываются один раз при старте,
-# чтобы сверять с тем, что написано в data/exercises/.
+# чтобы сверять с тем, что написано в app/exercises/.
 _UUID_NS = uuid.uuid5(uuid.NAMESPACE_URL, "fitaura.exercise")
 
 

@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server  # noqa: E402
 import storage  # noqa: E402  (импорт лёгкий: mediapipe грузится только при старте движка)
 
-SPECS = server.load_exercises()          # по файлу на упражнение в data/exercises/
+SPECS = server.load_exercises()          # по файлу на упражнение в app/exercises/
 FPS = 15
 DT = 1000 // FPS
 
@@ -840,7 +840,7 @@ def test_target_and_hints():
     if abs(t[7][1]) > 0.01 or abs(t[8][1]) > 0.01:
         fails.append("таз эталона должен быть в нуле по высоте")
 
-    # 2. для всех фигур из data/exercises/*.json эталон существует
+    # 2. для всех фигур из exercises/*.json эталон существует
     for ex in SPECS.values():
         for pose in ex["poses"]:
             if not server.figure_target(pose.get("figure")):
@@ -1346,7 +1346,7 @@ def test_replay_url():
 
 
 def test_exercises_catalog():
-    """Каталог упражнений: по файлу на упражнение в data/exercises/.
+    """Каталог упражнений: по файлу на упражнение в app/exercises/.
 
     Проверяем сам каталог (все упражнения на месте, порядок и uuid стабильны) и
     загрузчик: порядок берётся из `order`, а не из имени файла, служебные поля в

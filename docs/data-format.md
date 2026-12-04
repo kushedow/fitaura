@@ -283,7 +283,7 @@ frames_sha256: 9f2c…
 
 ## Каталог упражнений
 
-В демо каталог — папка `app/data/exercises/`, **одно упражнение = один файл** `<id>.json.
+В демо каталог — папка `app/exercises/`, **одно упражнение = один файл** `<id>.json.
 Загрузчик (`load_exercises` в `app/server.py`) читает все `*.json` и собирает каталог для
 `GET /api/exercises`.
 

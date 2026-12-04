@@ -2,7 +2,7 @@
 
    Собирается из тех же данных, что и клиент: человечки — `figureToSvg` из
    `static/vue/draw.js` (той же функцией рисуются плитки поз на экране), позы —
-   из `data/exercises/*.json` в их порядке. Поэтому превью и приложение не могут
+   из `exercises/*.json` в их порядке. Поэтому превью и приложение не могут
    разойтись, а сам файл остаётся текстовым: диффится в git и масштабируется.
 
    Запуск — через `tools/preview_figures.sh` (он готовит список файлов: в jsc нет
@@ -39,7 +39,7 @@ const list = readJson(LIST);
 const figures = readJson('static/figures.json').figures;
 // порядок строк — как в каталоге: по полю order (без него — в конец), затем по имени файла
 const exercises = (list.exercises || [])
-  .map((file) => readJson(`data/exercises/${file}`))
+  .map((file) => readJson(`exercises/${file}`))
   .sort((a, b) => {
     const left = typeof a.order === 'number' ? a.order : Infinity;
     const right = typeof b.order === 'number' ? b.order : Infinity;

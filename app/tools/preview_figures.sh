@@ -1,5 +1,5 @@
 #!/bin/sh
-# Превью поз упражнений в SVG: собирается JS-ом (jsc) из data/exercises/*.json
+# Превью поз упражнений в SVG: собирается JS-ом (jsc) из exercises/*.json
 # и static/figures.json, тем же figureToSvg, что рисует плитки в клиенте.
 #
 #   ./tools/preview_figures.sh                    # → docs/figures.svg
@@ -21,7 +21,7 @@ mkdir -p "$APP_DIR/.cache"
 {
   printf '{"out": "%s", "exercises": [' "$OUT"
   sep=""
-  for file in "$APP_DIR"/data/exercises/*.json; do
+  for file in "$APP_DIR"/exercises/*.json; do
     printf '%s"%s"' "$sep" "$(basename "$file")"
     sep=", "
   done
