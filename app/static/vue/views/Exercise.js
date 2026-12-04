@@ -25,6 +25,8 @@ export default defineComponent({
 
     // --- контекст тренировки ---
     const run = computed(() => training.run);
+    /** Название программы, шаг которой сейчас идёт (в свободном режиме его нет). */
+    const runTitle = computed(() => (run.value ? training.runTraining?.title || '' : ''));
     const items = computed(() => training.runItems);
     const item = computed(() => training.runItem);
     const isRest = computed(() => item.value?.kind === 'rest');
@@ -189,13 +191,14 @@ export default defineComponent({
     });
 
     return {
-      exercise, training, run, isRest, restLeft, nextLabel, next, leaveToTraining, replayTarget,
+      exercise, training, run, runTitle, isRest, restLeft, nextLabel, next, leaveToTraining,
+      replayTarget,
     };
   },
   template: `
   <div class="exercise min-h-screen">
 
-    <!-- шапка: только назад и название упражнения -->
+    <!-- шапка: назад, название программы (если идёт тренировка) и упражнение -->
     <header class="exercise__header max-w-[1400px] mx-auto px-4 pt-4 flex items-center gap-3"
             :data-uuid="exercise.exercise?.uuid">
       <button @click="leaveToTraining"
@@ -203,7 +206,12 @@ export default defineComponent({
                      text-[13px] text-slate-300 hover:border-slate-600 hover:text-slate-100 transition cursor-pointer ">
         ← Назад
       </button>
-      <h1 class="exercise__title text-base font-bold truncate">{{ exercise.exercise?.name || '—' }}</h1>
+      <div class="exercise__titles min-w-0 grid leading-tight">
+        <span v-if="runTitle" class="exercise__program text-[11px] uppercase tracking-widest text-slate-500 font-bold truncate">
+          {{ runTitle }}
+        </span>
+        <h1 class="exercise__title text-base font-bold truncate">{{ exercise.exercise?.name || '—' }}</h1>
+      </div>
     </header>
 
     <div class="exercise__body max-w-[1400px] mx-auto px-4 py-4 grid gap-4 lg:grid-cols-[minmax(360px,1fr)_360px]">
