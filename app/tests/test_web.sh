@@ -182,6 +182,13 @@ else
   FAILS=$((FAILS + 1))
 fi
 
+# голос: название упражнения в начале, «Перерыв» на отдыхе, «Продолжаем. …» после
+echo "проверяю голос (название упражнения и фразы отдыха):"
+if python3 "$APP_DIR/tests/test_voice.py" --url "http://127.0.0.1:$PORT" --chrome "$CHROME"; then
+  :
+else
+  FAILS=$((FAILS + 1))
+fi
 
 echo
 if [ "$FAILS" -eq 0 ]; then

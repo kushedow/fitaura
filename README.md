@@ -28,6 +28,7 @@ curl -L -o models/pose_landmarker_full.task \
 .venv/bin/python tests/test_logic.py   # логика счёта и разметки, без камеры
 ./tests/test_vue.sh                    # логика сторов в jsc, без браузера
 ./tests/test_web.sh                    # смоук экранов в настоящем Chrome
+python3 tests/test_voice.py --url http://127.0.0.1:8765   # что тренировка говорит вслух
 ```
 
 ## Демо без бэкенда (`web/`, ветка `fork/browser-only`)

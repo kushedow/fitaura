@@ -12,7 +12,7 @@ import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
 import { isItemComplete, itemTarget } from '../trainings/index.js';
-import { sayContinue, sayRest } from '../sound.js';
+import { sayContinue, sayExercise, sayRest } from '../sound.js';
 
 export default defineComponent({
   name: 'ExerciseView',
@@ -93,6 +93,11 @@ export default defineComponent({
     const restLeft = ref(0);
     let restTimer = 0;
 
+    // Пришли с отдыха — к названию упражнения добавим «Продолжаем». Флаг ставит
+    // stopRest, а фразу говорит объявление начала упражнения: так «Продолжаем»
+    // и название звучат одним предложением, а не двумя подряд.
+    let pendingContinue = false;
+
     function stopRest(clear = true, announce = false) {
       const wasResting = Boolean(restTimer);
       if (restTimer) {
@@ -103,7 +108,7 @@ export default defineComponent({
       exercise.resume();
       // «Продолжаем» — только если отдых действительно закончился и мы не уходим
       // в свободный режим: при смене экрана это было бы лишним словом
-      if (announce && wasResting) sayContinue();
+      if (announce && wasResting) pendingContinue = true;
     }
 
     function startRest(current) {
@@ -120,6 +125,34 @@ export default defineComponent({
         }
       }, 1000);
     }
+
+    // --- начало упражнения звучит названием ---
+    /** Ключ «сейчас началось упражнение»: пункт плана или выбранное упражнение.
+        Перерыв и окно повтора начала не объявляют, поэтому ключ у них пустой. */
+    const announceKey = computed(() => {
+      if (replayTarget.value) return '';
+      if (run.value) {
+        const it = item.value;
+        return it?.kind === 'exercise' ? `${run.value.id}:${run.value.index}:${it.uuid}` : '';
+      }
+      return exercise.exercise ? `free:${exercise.exercise.uuid}` : '';
+    });
+
+    watch(announceKey, (key) => {
+      if (!key) return;
+      // имя берём по uuid пункта: в тренировке одно и то же упражнение может стоять
+      // несколько раз, и хранилище уже переключено на него
+      const it = item.value;
+      const ex = run.value && it?.kind === 'exercise' ? exercise.byUuid(it.uuid) : exercise.exercise;
+      const name = ex?.name || '';
+      if (!name) return;
+      if (pendingContinue) {
+        pendingContinue = false;
+        sayContinue(name);                 // «Продолжаем. Отжимания»
+      } else {
+        sayExercise(name);                 // «Отжимания»
+      }
+    }, { immediate: true });
 
     // --- навигация по пунктам ---
     function goItem(index) {

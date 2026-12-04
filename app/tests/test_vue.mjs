@@ -4,7 +4,7 @@ import './shim.mjs';
 import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
-import { poseFreq, ruNumber } from './sound.js';
+import { leadPhrase, poseFreq, ruNumber, sayContinue, sayExercise, sayRest } from './sound.js';
 import {
   accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
 } from './accuracy.js';
@@ -733,6 +733,34 @@ check('40 → сорок', ruNumber(40) === 'сорок', ruNumber(40));
 check('99 → девяносто девять', ruNumber(99) === 'девяносто девять', ruNumber(99));
 check('105 → сто пять', ruNumber(105) === 'сто пять', ruNumber(105));
 check('0 → ноль', ruNumber(0) === 'ноль', ruNumber(0));
+
+// 19b. ведение тренировки: название упражнения в начале и «Продолжаем. Отжимания»
+check('начало упражнения — просто название', leadPhrase('Отжимания') === 'Отжимания',
+      leadPhrase('Отжимания'));
+check('после отдыха — «Продолжаем. Отжимания»',
+      leadPhrase('Отжимания', true) === 'Продолжаем. Отжимания', leadPhrase('Отжимания', true));
+check('без названия — «Продолжаем»', leadPhrase('', true) === 'Продолжаем' && leadPhrase() === '');
+check('название не дублирует точку', leadPhrase('Планка.', true) === 'Продолжаем. Планка.');
+
+// синтезатор речи подменяем: проверяем, что экран говорит именно эти фразы
+const spoken = [];
+globalThis.window.speechSynthesis = {
+  speaking: false, pending: false,
+  getVoices: () => [],
+  speak: (u) => spoken.push(u.text),
+  cancel: () => {},
+};
+globalThis.window.SpeechSynthesisUtterance = class {
+  constructor(text) { this.text = text; }
+};
+sayExercise('Отжимания');
+sayContinue('Планка');
+sayRest();
+sayExercise('');
+const said = spoken.join(' | ');
+check('речь: название, «Продолжаем. Планка», «Перерыв»',
+      spoken[0] === 'Отжимания' && spoken[1] === 'Продолжаем. Планка' && spoken[2] === 'Перерыв'
+      && spoken.length === 3, said);
 
 // 20. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));

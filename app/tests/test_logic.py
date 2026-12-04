@@ -2181,59 +2181,88 @@ def test_lying_hints():
     return fails
 
 
-def test_rest_voice():
-    """Отдых озвучивается словами: «Перерыв» — когда таймер пошёл, «Продолжаем» — когда кончился.
+def test_lead_voice():
+    """Голос ведёт тренировку: «Перерыв», название упражнения и «Продолжаем. Отжимания».
 
-    Раньше отдых был только молчаливым таймером: человек отворачивался от экрана и не
-    понимал, что уже пора продолжать. Фразы живут в `sound.js` рядом с остальной
-    озвучкой, а `views/Exercise.js` говорит их в двух местах: на старте отдыха и на
-    выходе из него. Второе — только для настоящего отдыха (`announce && wasResting`),
-    иначе «Продолжаем» звучало бы при каждом переходе на другой экран.
+    Раньше отдых был молчаливым таймером, а упражнение никак не объявлялось: человек
+    отворачивался от экрана и не понимал, закончился ли отдых и что делать дальше.
+    Фразы собирает `leadPhrase` в `sound.js` (`sayRest`, `sayExercise`, `sayContinue`),
+    а `views/Exercise.js` решает, когда их говорить: начало упражнения — это новый пункт
+    плана или выбранное упражнение, но не перерыв и не окно повтора. Отдых помечает
+    флаг `pendingContinue`, и «Продолжаем» звучит вместе с названием одним предложением.
     """
     fails = []
     sound = (server.STATIC_DIR / "vue" / "sound.js").read_text("utf-8")
     view = (server.STATIC_DIR / "vue" / "views" / "Exercise.js").read_text("utf-8")
 
-    for name, phrase in (("sayRest", "Перерыв"), ("sayContinue", "Продолжаем")):
+    # 1. фразы: чистая функция без синтезатора речи
+    # поведение leadPhrase проверяется в test_vue.mjs (там звучит подменённый синтезатор);
+    # здесь — только что в файле именно эта ветка, а не склейка на стороне экрана
+    if "export function leadPhrase(name, fromRest = false)" not in sound:
+        fails.append("в sound.js нет leadPhrase")
+    else:
+        start = sound.index("export function leadPhrase(")
+        body = sound[start:sound.index("\n}\n", start)]
+        for piece in ("const title = name ? String(name) : '';",
+                      "if (!fromRest) return title;",
+                      "return title ? `Продолжаем. ${title}` : 'Продолжаем';"):
+            if piece not in body:
+                fails.append(f"leadPhrase без «{piece}»")
+        if "Продолжаем. ${" in view or "'Продолжаем. ' +" in view:
+            fails.append("экран сам склеивает «Продолжаем. …» — это работа sound.js")
+
+    for name in ("sayRest", "sayExercise", "sayContinue"):
         if f"export const {name}" not in sound:
             fails.append(f"в sound.js нет {name}")
-            continue
-        line = next((l for l in sound.splitlines() if f"export const {name}" in l), "")
-        if f"'{phrase}'" not in line:
-            fails.append(f"{name} говорит не «{phrase}»: {line.strip()}")
+    if "say('Перерыв', 'ru-RU')" not in sound:
+        fails.append("sayRest говорит не «Перерыв»")
 
-    if "sayRest" not in view or "sayContinue" not in view:
-        fails.append("Exercise.js не импортирует фразы отдыха из sound.js")
+    # 2. экран: начало упражнения — пункт плана или выбранное упражнение
+    match = re.search(r"const announceKey = computed\(\(\) => \{(.*?)\n    \}\);", view, re.S)
+    if not match:
+        fails.append("нет computed announceKey — начала упражнения")
+    else:
+        body = match.group(1)
+        if "replayTarget.value" not in body:
+            fails.append("окно повтора считается началом упражнения")
+        if "kind === 'exercise'" not in body:
+            fails.append("перерыв считается началом упражнения")
+        if "free:${exercise.exercise.uuid}" not in body:
+            fails.append("смена упражнения в свободном режиме не объявляется")
 
-    # старт отдыха: слово «Перерыв» — только у настоящего таймера, не у паузы между пунктами
+    watch = re.search(r"watch\(announceKey, \(key\) => \{(.*?)\n    \}, \{ immediate: true \}\);",
+                      view, re.S)
+    if not watch:
+        fails.append("нет watch(announceKey) — название не прозвучит")
+    else:
+        body = watch.group(1)
+        if "if (!key) return;" not in body:
+            fails.append("объявление не пропускает перерыв и повтор")
+        if "sayContinue(name)" not in body or "sayExercise(name)" not in body:
+            fails.append("объявление не выбирает между «Продолжаем. …» и названием")
+        if "pendingContinue = false" not in body:
+            fails.append("флаг отдыха не сбрасывается после «Продолжаем»")
+
+    # 3. отдых: «Перерыв» на старте и флаг на выходе, а не отдельная фраза
     if "if (current.seconds) sayRest();" not in view:
         fails.append("Exercise.js не говорит «Перерыв» на старте отдыха")
-    start = view[view.find("function startRest("): view.find("function goItem(")]
-    if "sayRest()" not in start:
-        fails.append("«Перерыв» звучит не в startRest")
-    if start.count("sayRest()") != 1:
-        fails.append(f"«Перерыв» звучит {start.count('sayRest()')} раз в startRest")
-
-    # выход из отдыха: «Продолжаем» только по флагу announce
     if "function stopRest(clear = true, announce = false)" not in view:
         fails.append("у stopRest нет флага announce")
     stop = view[view.find("function stopRest("): view.find("function startRest(")]
-    if "if (announce && wasResting) sayContinue();" not in stop:
-        fails.append("stopRest не проверяет announce && wasResting перед «Продолжаем»")
-    if "const wasResting = Boolean(restTimer);" not in stop:
-        fails.append("stopRest не помнит, шёл ли отдых")
+    if "if (announce && wasResting) pendingContinue = true;" not in stop:
+        fails.append("stopRest не помечает, что пришли с отдыха")
+    if "sayContinue()" in stop:
+        fails.append("stopRest говорит «Продолжаем» отдельно от названия")
 
     # оба пути выхода из отдыха — по таймеру и кнопкой — объявляют о продолжении
     if "stopRest(false, true);          // отдых кончился" not in view:
-        fails.append("на конце таймера отдыха нет «Продолжаем»")
+        fails.append("на конце таймера отдыха нет объявления")
     if "stopRest(false, true);           // отдых пропустили" not in view:
-        fails.append("при пропуске отдыха кнопкой нет «Продолжаем»")
+        fails.append("при пропуске отдыха кнопкой нет объявления")
     if "stopRest(false)" in view.replace("stopRest(false, true)", ""):
         fails.append("есть выход из отдыха без объявления")
 
     return fails
-
-
 def main():
     tests = [
         ("геометрия метрик", test_metrics_geometry),
@@ -2274,7 +2303,7 @@ def main():
         ("теги тренировок и фильтр", test_training_tags),
         ("правая колонка: план по пунктам", test_plan_list),
         ("подсказки лёжа: сквозь счётчик", test_lying_hints),
-        ("отдых: перерыв и продолжаем", test_rest_voice),
+        ("голос ведёт: название, перерыв, продолжаем", test_lead_voice),
     ]
     total_fails = []
     for name, fn in tests:

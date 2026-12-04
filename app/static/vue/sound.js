@@ -128,11 +128,20 @@ export const soundWarn = () => chime([[196, 1]], 0.14, 0.05);
 export const sayNumber = (n) => say(ruNumber(n), 'ru-RU');
 export const sayHint = (text) => say(text, 'ru-RU');
 
-/* Фразы состояния: «Перерыв» когда начинается отдых и «Продолжаем» когда он кончился.
-   Это не техника, а ведение тренировки — поэтому отдельные короткие команды,
-   и они звучат всегда, когда включён звук. */
+/* Фразы ведения тренировки: «Перерыв» на отдыхе, название упражнения в его начале
+   и «Продолжаем. Отжимания» — когда вернулись с отдыха. Имя упражнения передаётся
+   сюда аргументом, чтобы экран не склеивал фразы сам: «Продолжаем.» и название
+   звучат одним предложением, а не двумя обрывками. Это не техника, а ведение —
+   короткие команды говорятся всегда, когда включён звук. */
+export function leadPhrase(name, fromRest = false) {
+  const title = name ? String(name) : '';
+  if (!fromRest) return title;
+  return title ? `Продолжаем. ${title}` : 'Продолжаем';
+}
+
 export const sayRest = () => say('Перерыв', 'ru-RU');
-export const sayContinue = () => say('Продолжаем', 'ru-RU');
+export const sayExercise = (name) => say(leadPhrase(name), 'ru-RU');
+export const sayContinue = (name) => say(leadPhrase(name, true), 'ru-RU');
 
 /* ---------- тон удержания позы ----------
    Пока поза закрашивается, звучит ровный тон; у каждой следующей позы он выше.
