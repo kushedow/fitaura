@@ -980,7 +980,9 @@ def test_frame_css():
     Теперь стили живут в Tailwind-классах `Stage.js`, и проверяем их текстом.
     """
     fails = []
-    stage = (server.STATIC_DIR / "vue" / "components" / "Stage.js").read_text("utf-8")
+    vue = server.STATIC_DIR / "vue" / "components"
+    stage = (vue / "Stage.js").read_text("utf-8")
+    frame = (vue / "StageFrame.js").read_text("utf-8")
 
     bars = {
         "верх": "absolute left-0 right-0 top-0 h-4",
@@ -989,21 +991,23 @@ def test_frame_css():
         "право": "absolute top-4 bottom-4 right-0 w-4",
     }
     for side, markup in bars.items():
-        if markup not in stage:
-            fails.append(f"в Stage.js нет полосы «{side}» нужной геометрии")
+        if markup not in frame:
+            fails.append(f"в StageFrame.js нет полосы «{side}» нужной геометрии")
 
     # полоса от края до края с толщиной w-4 закрасила бы углы горизонтальных
-    if re.search(r"top-0 bottom-0 (left|right)-0 w-4", stage):
+    if re.search(r"top-0 bottom-0 (left|right)-0 w-4", frame):
         fails.append("боковая полоса рамки идёт от края до края — закрасит углы")
 
     for level in ("high", "mid", "low", "bad", "off"):
-        if f"{level}:" not in stage:
+        if f"{level}:" not in frame:
             fails.append(f"нет цвета уровня {level}")
 
     if "rounded-2xl" not in stage or "overflow-hidden" not in stage:
         fails.append("у контейнера видео нет rounded-2xl + overflow-hidden")
+    if "<stage-frame" not in stage:
+        fails.append("камера не собирается из компонентов: нет stage-frame")
 
-    if stage.count("h-4 ") < 2 or stage.count("w-4 ") < 2:
+    if frame.count("h-4 ") < 2 or frame.count("w-4 ") < 2:
         fails.append("толщина полос не совпадает (ожидались h-4 и w-4 у пар)")
     return fails
 
@@ -1099,30 +1103,22 @@ def test_hidden_without_skeleton():
     fails = []
     stage = (server.STATIC_DIR / "vue" / "components" / "Stage.js").read_text("utf-8")
 
-    # кольцо точности
-    ring = _re.search(r'<!-- кольцо точности.*?<div v-if="([^"]+)"', stage, _re.S)
-    if not ring:
-        fails.append("не нашёл блок кольца точности")
-    elif "recognized" not in ring.group(1):
-        fails.append(f"кольцо точности показывается при {ring.group(1)}")
-
-    # инструкция/подсказка поверх видео
-    hint = _re.search(r'<!-- инструкция/подсказка.*?<div v-if="([^"]+)"', stage, _re.S)
-    if not hint:
-        fails.append("не нашёл блок инструкции")
-    elif "recognized" not in hint.group(1):
-        fails.append(f"инструкция показывается при {hint.group(1)}")
-
-    # счётчик повторов: класс БЭМ идёт первым в атрибуте, ищем по нему
-    counter = _re.search(r'v-if="([^"]*)"\s*\n\s*class="stage__counter', stage)
-    if not counter:
-        fails.append("не нашёл блок счётчика повторов")
-    elif "recognized" not in counter.group(1):
-        fails.append(f"счётчик показывается при {counter.group(1)}")
+    # кольцо точности, счётчик и подсказка — свои компоненты, условие показа в камере
+    blocks = {
+        "кольцо точности": ("<accuracy-ring", "stage__ring"),
+        "счётчик повторов": ("<rep-counter", "stage__counter"),
+        "инструкция": ("<stage-hint", "stage__hint"),
+    }
+    for name, (tag, anchor) in blocks.items():
+        found = _re.search(r'v-if="([^"]+)"[^>]*' + _re.escape(anchor), stage, _re.S)
+        if not found or tag not in stage:
+            fails.append(f"не нашёл блок «{name}» ({tag})")
+        elif "recognized" not in found.group(1):
+            fails.append(f"{name} показывается при {found.group(1)}")
 
     # ни один из блоков не должен зависеть только от «камера включена»
-    for pattern, name in (("stage__ring ", "кольцо"), ("stage__counter ", "счётчик")):
-        m = _re.search(r'v-if="exercise\.running"\s*\n?[^>]*' + _re.escape(pattern), stage)
+    for anchor, name in (("stage__ring", "кольцо"), ("stage__hint", "подсказка")):
+        m = _re.search(r'v-if="exercise\.running"[^>]*' + _re.escape(anchor), stage)
         if m:
             fails.append(f"{name} показывается просто при включённой камере")
     return fails
