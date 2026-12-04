@@ -47,6 +47,17 @@ export function itemTarget(item) {
   return '';
 }
 
+/**
+ * Доза пункта без слова «повторов» — её подставляют к названию: «Приседания × 12».
+ * У статики доза в секундах: «Поза дерева × 20 с».
+ */
+export function itemAmount(item) {
+  if (!item) return '';
+  if (item.seconds) return `${item.seconds} с`;
+  if (item.reps) return String(item.reps);
+  return '';
+}
+
 /** Номер упражнения (1…N) по индексу пункта — перерывы не считаются. */
 export function exerciseNumber(training, index) {
   const items = itemsOf(training);
