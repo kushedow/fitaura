@@ -12,8 +12,8 @@ import { buildSegments, poseLevels, linkLevel, headLevel } from './components/Re
 import { compositionLabel, isItemComplete, pluralForm } from './trainings/index.js';
 import {
   CLOSE_DEG as CLOSE_DEG_LIMIT, MID_DEG as MID_DEG_LIMIT, TARGET_LANDMARKS, angleDeg,
-  bodyFrame, createOverlayRenderer, poseDeviation, pointsToLandmarks, rampColour,
-  skeletonColours,
+  BODY_PARTS, bodyFrame, createOverlayRenderer, figureToSvg, figureViewBox, poseDeviation,
+  pointsToLandmarks, rampColour, skeletonColours,
 } from './draw.js';
 
 const results = [];
@@ -503,6 +503,41 @@ createOverlayRenderer(noGhostCanvas).frame(bodyLms, { figure: 'stand', joints: s
 const noGhostStrokes = noGhostCanvas.ops.filter(([kind]) => kind === 'stroke').map(([, v]) => v);
 check('без силуэта скелет всё равно цветной', noGhostStrokes.includes('rgb(52, 211, 153)'),
       [...new Set(noGhostStrokes)].join(' | '));
+
+// 15g. иконка упражнения на странице программы: белая фигура во второй позе,
+// тренируемые части тела — зелёным
+const iconFig = {
+  shoulders: [[40, 34], [60, 34]], hip: [50, 58], head: [50, 22], headR: 9,
+  elbows: [[34, 46], [66, 46]], wrists: [[30, 58], [70, 58]],
+  knees: [[45, 74], [55, 74]], ankles: [[45, 90], [55, 90]], feet: 'front',
+};
+const plainIcon = figureToSvg(iconFig);
+const whiteIcon = figureToSvg(iconFig, { monochrome: '#ffffff' });
+const legsIcon = figureToSvg(iconFig, { monochrome: '#ffffff', highlight: ['legs'], accent: '#34d399' });
+check('без опций фигура остаётся цветной',
+      plainIcon.includes('#2E6B4C') && plainIcon.includes('#5A5FA8'),
+      'палитра на месте');
+check('иконка белая: палитровых цветов не осталось',
+      whiteIcon.includes('#ffffff') && !whiteIcon.includes('#2E6B4C') && !whiteIcon.includes('#5A5FA8'),
+      'белый + без палитры');
+check('тренируемая часть зелёная, остальное белое',
+      legsIcon.includes('#34d399') && legsIcon.includes('#ffffff') && !legsIcon.includes('#2E6B4C'),
+      'ноги зелёные, корпус и руки белые');
+check('руки тоже можно покрасить',
+      figureToSvg(iconFig, { monochrome: '#ffffff', highlight: ['arms'] }).includes('#34d399'), 'акцент есть');
+
+const iconBox = figureViewBox(iconFig).split(' ').map(Number);
+check('viewBox иконки — по человечку', iconBox.length === 4 && iconBox[2] > 0 && iconBox[3] > 0,
+      figureViewBox(iconFig));
+const lyingFig = {
+  shoulders: [[70, 55], [74, 58]], hip: [50, 60], head: [84, 54], headR: 8,
+  elbows: [[60, 58], [62, 60]], wrists: [[52, 60], [50, 62]],
+  knees: [[35, 62], [38, 64]], ankles: [[20, 62], [24, 64]], feet: 'side',
+};
+const lyingBox = figureViewBox(lyingFig).split(' ').map(Number);
+check('лежащая поза: рамка шире, чем выше', lyingBox[2] > lyingBox[3],
+      `${Math.round(lyingBox[2])}×${Math.round(lyingBox[3])}`);
+check('части тела для акцента объявлены', BODY_PARTS.join(',') === 'legs,torso,arms', BODY_PARTS.join(','));
 
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);

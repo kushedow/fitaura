@@ -1,12 +1,22 @@
-/* Экран одной тренировки: список упражнений и перерывов по порядку.
-   Клик по упражнению открывает экран упражнения с уже выбранным упражнением. */
-import { computed, defineComponent } from 'vue';
+/* Экран программы: карточки упражнений по порядку и перерывы между ними.
+
+   Карточка повторяет наш обычный язык: иконка упражнения, название, короткое
+   описание, чипы «что тренируется» и цель. Иконка — белый SVG человечка во
+   **второй позе** упражнения (той, которую нужно поймать), а части тела из поля
+   `trains` покрашены зелёным: видно, что именно работает. */
+import { computed, defineComponent, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { api } from '../api.js';
+import { figureToSvg, figureViewBox } from '../draw.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import { firstExerciseIndex, itemTarget, itemsOf, trainingStats } from '../trainings/index.js';
+import {
+  bodyPartLabels, firstExerciseIndex, itemTarget, itemsOf, trainingStats,
+} from '../trainings/index.js';
 
 const VIEW_LABEL = { side: 'сбоку', front: 'фронтально' };
+// вторая поза — та, которую нужно поймать; если поза одна, берём её
+const ICON_POSE = 1;
 
 export default defineComponent({
   name: 'TrainingView',
@@ -15,6 +25,15 @@ export default defineComponent({
     const router = useRouter();
     const exercise = useExerciseStore();
     const training = useTrainingStore();
+    const figures = ref(null);
+
+    onMounted(async () => {
+      try {
+        figures.value = (await api.figures()).figures;
+      } catch {
+        figures.value = null;
+      }
+    });
 
     const data = computed(() => training.trainingById(props.trainingId));
     const stats = computed(() => (data.value ? trainingStats(data.value) : null));
@@ -30,7 +49,9 @@ export default defineComponent({
           return { key: `r${index}`, index, kind: 'rest', seconds: item.seconds || 0 };
         }
         number += 1;
-        const ex = exercise.byUuid(item.uuid);
+        const spec = exercise.byUuid(item.uuid);
+        const poses = spec?.poses || [];
+        const pose = poses[ICON_POSE] || poses[0] || null;
         return {
           key: `e${index}`,
           index,
@@ -40,11 +61,20 @@ export default defineComponent({
           reps: item.reps || 0,
           seconds: item.seconds || 0,
           target: itemTarget(item),
-          name: ex?.name || 'упражнение не найдено',
-          view: ex ? (VIEW_LABEL[ex.view] || ex.view) : '',
-          hold: ex?.kind === 'static_hold',
-          hints: ex?.view_hint || '',
-          missing: !ex,
+          name: spec?.name || 'упражнение не найдено',
+          about: spec?.about || '',
+          parts: bodyPartLabels(spec),
+          icon: figureToSvg(figures.value?.[pose?.figure], {
+            monochrome: '#ffffff',
+            highlight: spec?.trains || [],
+            accent: '#34d399',
+          }),
+          // рамка по человечку: горизонтальные позы иначе выглядят точкой
+          iconBox: figureViewBox(figures.value?.[pose?.figure]),
+          view: spec ? (VIEW_LABEL[spec.view] || spec.view) : '',
+          hold: spec?.kind === 'static_hold',
+          hints: spec?.view_hint || '',
+          missing: !spec,
           done: Boolean(run.value && run.value.done?.[index] !== undefined),
           current: Boolean(run.value && run.value.index === index),
         };
@@ -83,7 +113,7 @@ export default defineComponent({
         <h1 class="training__title text-2xl font-extrabold tracking-tight">{{ data.title }}</h1>
         <p class="training__subtitle text-sm text-slate-400">{{ data.subtitle }}</p>
         <div class="training__meta flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-slate-400">
-          <span class="training__level px-2 py-0.5 rounded-lg border border-slate-600 text-slate-300">{{ data.level }}</span>
+          <span class="training__level px-2 py-0.5 rounded-lg border border-emerald-500/40 text-emerald-300">{{ data.level }}</span>
           <span>упражнений: <b class="text-slate-200">{{ stats.exercises }}</b></span>
           <span>перерывов: <b class="text-slate-200">{{ stats.rests }}</b></span>
           <span v-if="stats.reps">повторов: <b class="text-slate-200">{{ stats.reps }}</b></span>
@@ -103,8 +133,8 @@ export default defineComponent({
         </div>
       </header>
 
-      <section class="training__plan grid gap-2">
-        <h2 class="training__plan-title text-[11px] uppercase tracking-widest text-slate-500 font-bold">Порядок</h2>
+      <section class="training__plan grid gap-3">
+        <h2 class="training__plan-title text-[11px] uppercase tracking-widest text-slate-500 font-bold">Программа</h2>
 
         <template v-for="row in rows" :key="row.key">
           <!-- перерыв -->
@@ -116,25 +146,49 @@ export default defineComponent({
             <span class="text-slate-200 font-semibold">{{ row.seconds }} с</span>
           </div>
 
-          <!-- упражнение -->
+          <!-- карточка упражнения -->
           <button v-else @click="openItem(row.index)"
                   :data-uuid="row.uuid"
-                  class="training__row cursor-pointer text-left flex items-center gap-3 px-3 py-3 rounded-xl border bg-slate-900/50 transition"
+                  class="training__card cursor-pointer text-left grid grid-cols-[auto_1fr_auto] items-start gap-3
+                         px-4 py-3.5 rounded-2xl border bg-slate-900/60 transition"
                   :class="row.missing ? 'border-red-400/50'
-                          : row.current ? 'border-emerald-400/60'
-                          : 'border-slate-700/70 hover:border-slate-500'">
-            <span class="training__number w-8 h-8 shrink-0 grid place-items-center rounded-lg bg-slate-800
-                         text-[13px] font-bold tabular-nums"
-                  :class="row.done ? 'text-emerald-300' : 'text-slate-300'">
-              {{ row.done ? '✓' : row.number }}
+                          : row.current ? 'border-emerald-400/70 bg-emerald-500/5'
+                          : 'border-slate-700/70 hover:border-emerald-500/60 hover:bg-slate-900'">
+
+            <span class="training__icon w-14 h-14 shrink-0 grid place-items-center rounded-full
+                         border border-slate-700 bg-slate-950/70"
+                  :class="row.done ? 'border-emerald-500/60' : ''">
+              <svg :viewBox="row.iconBox" preserveAspectRatio="xMidYMid meet"
+                   class="training__icon-figure w-9 h-9" v-html="row.icon"></svg>
             </span>
-            <span class="training__body min-w-0 flex-1">
-              <span class="training__name block text-sm font-semibold truncate">{{ row.name }}</span>
-              <span class="training__hint block text-[11px] text-slate-500 truncate">
-                {{ row.view }}<template v-if="row.hold"> · статика</template> · {{ row.hints }}
+
+            <span class="training__body min-w-0 grid gap-1">
+              <span class="training__name block text-[17px] leading-tight font-bold text-slate-100 truncate">
+                {{ row.name }}
+              </span>
+              <span v-if="row.about" class="training__about block text-[13px] text-slate-400 leading-snug">
+                {{ row.about }}
+              </span>
+              <span class="training__chips flex flex-wrap items-center gap-1.5 pt-1">
+                <span v-for="part in row.parts" :key="part"
+                      class="training__chip px-2.5 py-0.5 rounded-lg text-[12px] font-semibold
+                             bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">{{ part }}</span>
+                <span class="training__hint text-[11px] text-slate-500">
+                  {{ row.view }}<template v-if="row.hold"> · статика</template>
+                </span>
               </span>
             </span>
-            <span class="training__target shrink-0 text-[13px] font-bold text-slate-200 tabular-nums">{{ row.target }}</span>
+
+            <span class="training__side shrink-0 grid justify-items-end gap-1.5">
+              <svg viewBox="0 0 24 24" class="training__chevron w-4 h-4 text-slate-500"
+                   fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <path d="M6 9l6 6 6-6"/>
+              </svg>
+              <span class="training__target text-[13px] font-bold text-emerald-300 tabular-nums whitespace-nowrap">
+                {{ row.target }}
+              </span>
+              <span v-if="row.done" class="training__done text-[11px] text-emerald-400 font-semibold">✓ сделано</span>
+            </span>
           </button>
         </template>
       </section>

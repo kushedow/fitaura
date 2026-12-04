@@ -1426,6 +1426,65 @@ def test_exercises_catalog():
     return fails
 
 
+def test_program_cards():
+    """Карточки программы: описание и группы мышц в данных, иконка — вторая поза.
+
+    Экран программы (`views/Training.js`) рисует карточку упражнения: иконка,
+    название, описание и чипы «что тренируется». Проверяем, что данные для этого
+    есть у каждого упражнения, что иконка берётся из **второй** позы (той, которую
+    нужно поймать) и что она белая с зелёным акцентом на тренируемых частях.
+    """
+    fails = []
+    parts = {"legs", "torso", "arms"}
+
+    for ex_id, spec in SPECS.items():
+        about = spec.get("about")
+        if not isinstance(about, str) or not about.strip():
+            fails.append(f"{ex_id}: нет поля about (описание для карточки)")
+        elif len(about) > 90:
+            fails.append(f"{ex_id}: about длинный ({len(about)} символов), карточка обрежет")
+        trains = spec.get("trains")
+        if not isinstance(trains, list) or not trains:
+            fails.append(f"{ex_id}: нет поля trains (что тренируется)")
+            continue
+        unknown = [p for p in trains if p not in parts]
+        if unknown:
+            fails.append(f"{ex_id}: неизвестные части тела {unknown}")
+        if len(set(trains)) != len(trains):
+            fails.append(f"{ex_id}: повторы в trains {trains}")
+        poses = spec.get("poses") or []
+        if len(poses) < 2:
+            fails.append(f"{ex_id}: для иконки нужна вторая поза, а поз {len(poses)}")
+        elif not poses[1].get("figure"):
+            fails.append(f"{ex_id}: у второй позы нет figure")
+
+    # иконка собирается из второй позы, белым, с зелёным акцентом
+    vue = server.STATIC_DIR / "vue"
+    screen = (vue / "views" / "Training.js").read_text("utf-8")
+    if "ICON_POSE = 1" not in screen:
+        fails.append("экран программы не берёт вторую позу для иконки")
+    for needle, why in [
+        ("poses[ICON_POSE]", "иконка не из второй позы"),
+        ("monochrome: '#ffffff'", "иконка не белая"),
+        ("highlight: spec?.trains", "тренируемые части не передаются в иконку"),
+        ("accent: '#34d399'", "акцентный цвет не наш зелёный"),
+        ("figureViewBox", "нет рамки по человечку — лежащая поза будет точкой"),
+        ("training__card", "нет карточки упражнения в БЭМ-разметке"),
+    ]:
+        if needle not in screen:
+            fails.append(f"{why} ({needle})")
+
+    # подписи частей тела на клиенте совпадают с тем, что понимает draw.js
+    draw = (vue / "draw.js").read_text("utf-8")
+    index = (vue / "trainings" / "index.js").read_text("utf-8")
+    if "export const BODY_PARTS = ['legs', 'torso', 'arms']" not in draw:
+        fails.append("в draw.js нет списка BODY_PARTS")
+    for part, label in (("legs", "Ноги"), ("torso", "Корпус"), ("arms", "Руки")):
+        if f"{part}: '{label}'" not in index:
+            fails.append(f"нет подписи для части тела {part} ({label})")
+    return fails
+
+
 def test_replay_storage():
     """Сохранение повторов на сервере: пишем, читаем, повторная отправка не плодит дубли."""
     import os
@@ -1801,6 +1860,7 @@ def main():
         ("адрес повтора", test_replay_url),
         ("повторы на сервере", test_replay_storage),
         ("каталог упражнений по файлам", test_exercises_catalog),
+        ("карточки программы: описание, мышцы, иконка", test_program_cards),
     ]
     total_fails = []
     for name, fn in tests:

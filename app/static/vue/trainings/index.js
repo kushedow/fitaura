@@ -40,6 +40,22 @@ export function trainingStats(training) {
 }
 
 /** «12 повторов» / «20 секунд» — что именно требуется в этом пункте. */
+/* Части тела, которые тренирует упражнение: подписи для карточки программы.
+   Сами части — поле `trains` в файле упражнения (лежит в app/exercises/<id>.json),
+   тем же списком красится его иконка. */
+export const BODY_PART_LABELS = {
+  legs: 'Ноги',
+  torso: 'Корпус',
+  arms: 'Руки',
+};
+
+/** Подписи частей тела по порядку: ['legs', 'torso'] → ['Ноги', 'Корпус']. */
+export function bodyPartLabels(spec) {
+  return (spec?.trains || [])
+    .map((part) => BODY_PART_LABELS[part] || part)
+    .filter(Boolean);
+}
+
 export function itemTarget(item) {
   if (!item) return '';
   if (item.seconds) return `${item.seconds} с`;

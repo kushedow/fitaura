@@ -393,9 +393,51 @@ export function createOverlayRenderer(canvas) {
   return { frame, reset };
 }
 
-/* Схема человечка из figures.json для плиток поз: статичный SVG. */
-export function figureToSvg(fig) {
+/* Части тела, которые умеет красить `figureToSvg`: ими же помечено, что тренирует
+   упражнение (поле `trains` в его файле). */
+export const BODY_PARTS = ['legs', 'torso', 'arms'];
+
+/**
+ * Границы человечка в координатах иллюстрации (0…100) — чтобы иконка заполняла
+ * свою рамку: горизонтальная планка в квадратном viewBox выглядела бы точкой.
+ * Возвращает строку вида `2 18 96 74` с небольшим полем.
+ */
+export function figureViewBox(fig, pad = 4) {
+  if (!fig) return '0 0 100 100';
+  const points = [
+    ...(fig.shoulders || []), ...(fig.elbows || []), ...(fig.wrists || []),
+    ...(fig.knees || []), ...(fig.ankles || []), fig.hip, fig.head, fig.chest,
+  ].filter(Boolean);
+  if (!points.length) return '0 0 100 100';
+  const r = (fig.headR || 8) + 2;              // голова и толщина линий
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const minX = Math.min(...xs) - r - pad;
+  const maxX = Math.max(...xs) + r + pad;
+  const minY = Math.min(...ys) - r - pad;
+  const maxY = Math.max(...ys) + r + pad;
+  const n = (v) => Math.round(v * 10) / 10;
+  return `${n(minX)} ${n(minY)} ${n(maxX - minX)} ${n(maxY - minY)}`;
+}
+
+/* Схема человечка из figures.json для плиток поз: статичный SVG.
+
+   Второй аргумент — оформление иконки:
+     monochrome — цвет всей фигуры вместо палитры (например, '#ffffff');
+     highlight  — части тела из `BODY_PARTS`, которые красятся акцентом;
+     accent     — цвет акцента (#34d399 — наш зелёный).
+
+   figureToSvg(fig) без опций даёт прежнюю цветную картинку. */
+export function figureToSvg(fig, options = {}) {
   if (!fig) return '';
+  const { monochrome = null, highlight = [], accent = '#34d399' } = options;
+  const marked = new Set(highlight);
+  /* Цвет части тела: акцент для «тренируемой», иначе белый/палитровый. */
+  const paint = (part, fallback) => {
+    if (marked.has(part)) return accent;
+    return monochrome || fallback;
+  };
+
   const n = (v) => Math.round(v * 10) / 10;
   const P = (p) => `${n(p[0])} ${n(p[1])}`;
   const line = (a, b, color, w) =>
@@ -407,17 +449,18 @@ export function figureToSvg(fig) {
   const out = [];
 
   for (let i = 0; i < 2; i++) {
-    out.push(line(hip, fig.knees[i], '#2E6B4C', 12.5));
-    out.push(line(fig.knees[i], fig.ankles[i], '#2E6B4C', 11));
+    out.push(line(hip, fig.knees[i], paint('legs', '#2E6B4C'), 12.5));
+    out.push(line(fig.knees[i], fig.ankles[i], paint('legs', '#2E6B4C'), 11));
     const a = fig.ankles[i];
     const rx = (fig.feet || 'front') === 'side' ? 6.3 : 5;
-    out.push(`<ellipse cx="${n(a[0] + (rx === 6.3 ? 3 : 0.4))}" cy="${n(a[1])}" rx="${rx}" ry="3.2" fill="#D79E6F"/>`);
+    out.push(`<ellipse cx="${n(a[0] + (rx === 6.3 ? 3 : 0.4))}" cy="${n(a[1])}" rx="${rx}" ry="3.2" fill="${paint('legs', '#D79E6F')}"/>`);
   }
 
   const tw = fig.torsoWidth || 19;
+  const shirt = paint('torso', '#5A5FA8');
   if (fig.chest) {
-    out.push(line(hip, fig.chest, '#5A5FA8', tw - 1));
-    out.push(line(fig.chest, shoC, '#5A5FA8', tw));
+    out.push(line(hip, fig.chest, shirt, tw - 1));
+    out.push(line(fig.chest, shoC, shirt, tw));
   } else {
     const dx = hip[0] - shoC[0];
     const dy = hip[1] - shoC[1];
@@ -425,17 +468,21 @@ export function figureToSvg(fig) {
     const px = -dy / len, py = dx / len;
     const hipL = [hip[0] + px * 7.6, hip[1] + py * 7.6];
     const hipR = [hip[0] - px * 7.6, hip[1] - py * 7.6];
-    out.push(`<path d="M${P(sho[0])}L${P(sho[1])}L${P(hipR)}L${P(hipL)}Z" fill="#5A5FA8" stroke="#5A5FA8" stroke-width="7" stroke-linejoin="round"/>`);
+    out.push(`<path d="M${P(sho[0])}L${P(sho[1])}L${P(hipR)}L${P(hipL)}Z" fill="${shirt}" stroke="${shirt}" stroke-width="7" stroke-linejoin="round"/>`);
   }
 
+  const sleeve = paint('arms', '#5A5FA8');
+  const skin = paint('arms', '#E9B489');
   for (let i = 0; i < 2; i++) {
-    out.push(line(sho[i], fig.elbows[i], '#5A5FA8', 8.4));
-    out.push(line(fig.elbows[i], fig.wrists[i], '#E9B489', 7.2));
-    out.push(`<circle cx="${n(fig.wrists[i][0])}" cy="${n(fig.wrists[i][1])}" r="3.6" fill="#E9B489"/>`);
+    out.push(line(sho[i], fig.elbows[i], sleeve, 8.4));
+    out.push(line(fig.elbows[i], fig.wrists[i], skin, 7.2));
+    out.push(`<circle cx="${n(fig.wrists[i][0])}" cy="${n(fig.wrists[i][1])}" r="3.6" fill="${skin}"/>`);
   }
 
-  out.push(line(shoC, [(shoC[0] + fig.head[0]) / 2, (shoC[1] + fig.head[1]) / 2], '#E9B489', 7.5));
-  out.push(`<circle cx="${n(fig.head[0])}" cy="${n(fig.head[1])}" r="${n(fig.headR)}" fill="#E9B489"/>`);
-  out.push(`<path d="M${n(fig.head[0] - fig.headR)} ${n(fig.head[1] + 2)} a ${n(fig.headR)} ${n(fig.headR)} 0 0 0 ${n(fig.headR * 2)} 0 z" fill="#2C2721"/>`);
+  const headSkin = monochrome || '#E9B489';
+  const hair = monochrome || '#2C2721';
+  out.push(line(shoC, [(shoC[0] + fig.head[0]) / 2, (shoC[1] + fig.head[1]) / 2], headSkin, 7.5));
+  out.push(`<circle cx="${n(fig.head[0])}" cy="${n(fig.head[1])}" r="${n(fig.headR)}" fill="${headSkin}"/>`);
+  out.push(`<path d="M${n(fig.head[0] - fig.headR)} ${n(fig.head[1] + 2)} a ${n(fig.headR)} ${n(fig.headR)} 0 0 0 ${n(fig.headR * 2)} 0 z" fill="${hair}"/>`);
   return `<g>${out.join('')}</g>`;
 }
