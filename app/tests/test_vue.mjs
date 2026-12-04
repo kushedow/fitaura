@@ -585,6 +585,24 @@ check('цвет мышц: середина — свой оттенок',
 check('цвет мышц: мусор в пропсе не ломает', muscleColor(undefined) === muscleColor(0),
       muscleColor(undefined));
 
+// 15i. «Отжимания лесенкой»: сто отжиманий ступенями вверх и вниз
+const ladder = byId('pushup-ladder');
+const rungs = ladder.items.filter((i) => i.kind === 'exercise').map((i) => i.reps);
+check('лесенка: 19 ступеней', rungs.length === 19, `ступеней ${rungs.length}`);
+check('лесенка: шаги 1→10 и обратно 10→1',
+      rungs.join(',') === [...Array(10).keys()].map((i) => i + 1).join(',') + ',9,8,7,6,5,4,3,2,1',
+      rungs.join(','));
+check('лесенка: в сумме сто отжиманий', rungs.reduce((s, n) => s + n, 0) === 100,
+      `сумма ${rungs.reduce((s, n) => s + n, 0)}`);
+check('лесенка: все пункты — одно упражнение',
+      new Set(ladder.items.filter((i) => i.kind === 'exercise').map((i) => i.uuid)).size === 1,
+      ladder.items[0].uuid);
+
+const ladderLoad = muscleLoad(ladder, resolveSpec);
+check('лесенка: нагрузка уходит в грудь и трицепс',
+      ladderLoad.intensity.chest === 1 && ladderLoad.intensity.triceps > 0.7,
+      `chest=${ladderLoad.intensity.chest} triceps=${ladderLoad.intensity.triceps}`);
+
 // 16. запись начинается с появления человека в кадре
 exercise.selectByUuid(catalog.find((e) => e.id === 'lunge').uuid, true);
 exercise.replayBuffer = [];

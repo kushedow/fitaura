@@ -4,6 +4,7 @@ import morning from './morning.js';
 import fullBody from './full-body.js';
 import legs from './legs.js';
 import core from './core.js';
+import pushupLadder from './pushup-ladder.js';
 /* Импорт из Freeletics: боги-тренировки. Состав — из открытых описаний WOD,
    упражнения, которых у нас нет, заменены ближайшими из каталога (см. шапку
    каждого файла). */
@@ -15,8 +16,10 @@ import erebos from './erebos.js';
 import eris from './eris.js';
 import eros from './eros.js';
 
-export const
-  TRAININGS = [morning, fullBody, legs, core, echo, elektra, empousa, enyo, erebos, eris, eros];
+export const TRAININGS = [
+  morning, fullBody, legs, core, pushupLadder,
+  echo, elektra, empousa, enyo, erebos, eris, eros,
+];
 
 export function getTraining(id) {
   return TRAININGS.find((t) => t.id === id) || null;
