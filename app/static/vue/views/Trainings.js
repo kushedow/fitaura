@@ -30,9 +30,8 @@ export default defineComponent({
         stats: training.statsOf(t),
         // «12 приседаний, 8 берпи, 20 с планки» вместо счётчиков упражнений и перерывов
         composition: compositionLabel(t, exercise.byUuid),
-        // для схемы: нормированная нагрузка по группам и подписи самых нагруженных
+        // для схемы: нормированная нагрузка по группам
         muscles: load.intensity,
-        muscleTop: load.groups.filter((g) => g.intensity >= 0.6).slice(0, 3).map((g) => g.label),
         active: training.run?.id === t.id && !training.run.finishedAt,
         done: training.run?.id === t.id ? Object.keys(training.run.done || {}).length : 0,
       };
@@ -77,8 +76,8 @@ export default defineComponent({
 
         <!-- слева схема мышц: бледные зоны — не работают, оранжевые — грузятся сильнее -->
         <div class="trainings__body flex items-start gap-3">
-          <span class="trainings__anatomy shrink-0 rounded-xl bg-slate-950/60 border border-slate-800 px-1.5 py-1">
-            <muscular-anatomy :intensity="card.muscles" :height="92" />
+          <span class="trainings__anatomy shrink-0">
+            <muscular-anatomy :intensity="card.muscles" :height="156" />
           </span>
 
           <div class="trainings__text min-w-0 grid gap-2">
@@ -96,22 +95,9 @@ export default defineComponent({
               <span class="trainings__minutes ml-auto shrink-0 text-slate-500">≈ {{ card.stats.minutes }} мин</span>
             </div>
 
-            <div v-if="card.muscleTop.length" class="trainings__muscles flex flex-wrap items-center gap-1.5">
-              <span v-for="label in card.muscleTop" :key="label"
-                    class="trainings__muscle px-2 py-0.5 rounded-lg text-[11px] font-semibold
-                           bg-orange-500/10 text-orange-300 border border-orange-500/30">{{ label }}</span>
-            </div>
-
             <div v-if="card.active" class="trainings__status flex items-center gap-2 text-[12px] text-emerald-300">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
               идёт сейчас · сделано {{ card.done }} из {{ card.stats.exercises }}
-            </div>
-
-            <div class="trainings__actions flex items-center gap-2">
-              <span class="trainings__open px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/40
-                           text-emerald-200 text-[13px] font-semibold">
-                {{ card.active ? 'Продолжить' : 'Открыть' }}
-              </span>
             </div>
           </div>
         </div>

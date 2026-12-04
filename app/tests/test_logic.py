@@ -1629,6 +1629,8 @@ def test_muscles():
         for needle, why in [
             ("class=\"anatomy\"", "у схемы нет корневого класса anatomy"),
             ("anatomy__zone", "нет зон мышц anatomy__zone"),
+            ("viewBox=\"0 0 100 200\"", "схема должна быть одной передней проекцией"),
+            ("height: { type: Number, default: 168 }", "высота схемы по умолчанию не 168"),
             ("data-muscle", "зоны не помечены data-muscle (адрес для ИИ и тестов)"),
             ("muscleColor", "цвет зоны не из muscles.js"),
             ("intensity", "схема не принимает нагрузку пропсом"),
@@ -1650,9 +1652,15 @@ def test_muscles():
         ("<muscular-anatomy", "схема не используется как иллюстрация карточки"),
         (":intensity=\"card.muscles\"", "в схему не передаётся нагрузка"),
         ("trainings__anatomy", "у схемы в карточке нет БЭМ-класса"),
-        ("trainings__muscle", "нет подписей самых нагруженных групп"),
     ]:
         if needle not in trainings:
+            fails.append(f"{why} ({needle})")
+    for needle, why in [
+        ("trainings__muscle", "вернулись чипы частей тела"),
+        ("trainings__open", "вернулась кнопка «Открыть»"),
+        ("muscleTop", "карточка снова собирает подписи групп"),
+    ]:
+        if needle in trainings:
             fails.append(f"{why} ({needle})")
     return fails
 
