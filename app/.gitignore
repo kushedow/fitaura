@@ -2,4 +2,5 @@
 .cache/
 __pycache__/
 *.pyc
-data/
+# app/data: база кадров игнорируется по маскам *.db/*.db-wal/*.db-shm,
+# а каталог упражнений (data/exercises.json) — часть исходников, он в git

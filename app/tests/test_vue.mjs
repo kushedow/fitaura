@@ -1,5 +1,5 @@
 /* Тест клиента на Vue: прогон сторов без браузера.
-   Запуск: ./test_vue.sh (копирует модули во временную папку и гоняет их в jsc). */
+   Запуск: ./tests/test_vue.sh (копирует модули во временную папку и гоняет их в jsc). */
 import './shim.mjs';
 import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';

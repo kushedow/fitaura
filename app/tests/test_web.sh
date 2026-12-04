@@ -6,13 +6,13 @@
 #   Uncaught ReferenceError: __VUE_PROD_DEVTOOLS__ is not defined
 # — она возникала на app.use(router) и оставляла пустую страницу.
 #
-#   ./test_web.sh            # порт по умолчанию 8791
-#   FITAURA_TEST_PORT=9000 ./test_web.sh
+#   ./tests/test_web.sh            # порт по умолчанию 8791
+#   FITAURA_TEST_PORT=9000 ./tests/test_web.sh
 #
 # Нужен Chrome (или Chromium). Если браузера нет — тест пропускается, а не падает.
 
 set -e
-APP_DIR=$(cd "$(dirname "$0")" && pwd)
+APP_DIR=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${FITAURA_TEST_PORT:-8791}
 
 CHROME=""

@@ -5,7 +5,7 @@
 Это и есть главный плюс архитектуры «скелет + алгоритмы» — логику можно тестировать
 без видео.
 
-    .venv/bin/python test_logic.py
+    .venv/bin/python tests/test_logic.py     # из папки app
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import server  # noqa: E402
 import storage  # noqa: E402  (импорт лёгкий: mediapipe грузится только при старте движка)
 

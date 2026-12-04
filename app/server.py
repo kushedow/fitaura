@@ -11,7 +11,7 @@ fitaura demo — сервер.
 
 API:
     GET  /api/health           состояние модели и статистика
-    GET  /api/exercises        каталог упражнений (app/exercises.json)
+    GET  /api/exercises        каталог упражнений (app/data/exercises.json)
     POST /api/frame            {session_id, exercise_id, image} -> скелет + счётчики
     POST /api/reset            {session_id, exercise_id}        -> обнулить счёт
 """
@@ -38,7 +38,7 @@ import voice_guidance as voice
 APP_DIR = Path(__file__).resolve().parent
 MODEL_PATH = APP_DIR / "models" / "pose_landmarker_full.task"
 STATIC_DIR = APP_DIR / "static"
-EXERCISES_PATH = APP_DIR / "exercises.json"
+EXERCISES_PATH = APP_DIR / "data" / "exercises.json"
 MAX_BODY = 8 * 1024 * 1024
 MAX_REPLAY_FRAMES = 200      # кадров в одной записи повтора
 DB_PATH = APP_DIR / "data" / "fitaura.db"

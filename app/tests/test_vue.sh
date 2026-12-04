@@ -2,7 +2,7 @@
 # Тест клиента на Vue без браузера: собираем временное дерево с заглушками
 # vue/pinia/vue-router и окружения, затем прогоняем сторы в jsc.
 set -e
-APP_DIR=$(cd "$(dirname "$0")" && pwd)
+APP_DIR=$(cd "$(dirname "$0")/.." && pwd)
 JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc
 [ -x "$JSC" ] || { echo "нет jsc — тест работает только на macOS"; exit 1; }
 
@@ -10,10 +10,10 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 cp -R "$APP_DIR/static/vue" "$TMP/app"
 rm -f "$TMP/app/index.html"
-cp "$APP_DIR/test_vue.mjs" "$TMP/app/"
+cp "$APP_DIR/tests/test_vue.mjs" "$TMP/app/"
 
 # каталог упражнений из exercises.json — как ответ /api/exercises
-"$APP_DIR/.venv/bin/python" - "$APP_DIR/exercises.json" "$TMP/app/catalog.mjs" <<'PY'
+"$APP_DIR/.venv/bin/python" - "$APP_DIR/data/exercises.json" "$TMP/app/catalog.mjs" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))["exercises"]
 open(sys.argv[2], "w").write("export default " + json.dumps(data, ensure_ascii=False) + ";\n")
