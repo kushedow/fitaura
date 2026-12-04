@@ -47,7 +47,7 @@ app/                 демо: сервер на Python + клиент на Vue
   server.py            HTTP-слой, приём кадров, выдача клиента
   storage.py           SQLite: журнал кадров и записи повторов
   core/                основные классы: метрики, сглаживание, эталоны, счётчик, движок, голос
-  tools/               замеры (bench_pose.py) и превью иконок (preview_figures.py)
+  tools/               замеры (bench_pose.py), превью поз (preview_figures.sh → docs/figures.svg)
   tests/               тесты
   data/exercises/      по файлу на упражнение; fitaura.db рядом (в git не попадает)
   static/              клиент (vue/), figures.json
@@ -65,4 +65,6 @@ examples/            синтетическая сессия приседа: ф�
 - [docs/data-format.md](./docs/data-format.md) — контракт `fitaura.skeleton/v1`: нормализация,
   формат кадра, метрики, частота, флаги; там же формат каталога упражнений.
 - [docs/models.md](./docs/models.md) — какие модели брать (и какие нельзя из-за лицензий).
+- [docs/figures.svg](./docs/figures.svg) — все позы упражнений одной картинкой
+  (генерируется: `cd app && ./tools/preview_figures.sh`).
 - [todo.md](./todo.md) — баги, известные ограничения и что уже исправлено.

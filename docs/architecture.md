@@ -40,7 +40,7 @@ app/
 │   ├── session.py    сессии клиентов: трекер, счётчик, фильтры
 │   ├── engine.py     PoseEngine — MediaPipe и декодирование кадра
 │   └── voice.py      голосовые подсказки: 29 условий + 50 паттернов
-├── tools/          bench_pose.py (замеры), preview_figures.py (превью иконок)
+├── tools/          bench_pose.py (замеры), preview_figures.sh + .mjs (превью поз в SVG)
 ├── tests/          test_logic.py, test_vue.sh/.mjs, test_web.sh
 ├── data/           exercises/<id>.json — по файлу на упражнение; fitaura.db (не в git)
 └── static/         клиент (vue/), figures.json
@@ -141,7 +141,8 @@ sqlite3 data/fitaura.db "SELECT orientation, COUNT(*) FROM shots GROUP BY 1"
 Позы идут строго по порядку; поймана последняя — повтор засчитан, круг начинается заново.
 Плитки под видео: текущая цель подсвечена синим, пойманная залита зелёным с галочкой (и
 короткий звук), инструкция выводится поверх видео; иллюстрации — из `static/figures.json`
-(SVG; PNG-превью — `tools/preview_figures.py`).
+(SVG; сводное превью всех поз — [figures.svg](./figures.svg), сборка:
+`cd app && ./tools/preview_figures.sh`).
 
 - Пока поза удерживается, плитка **закрашивается**: сервер отдаёт `sequence.progress`
   (0…1 по позе). Не удержал — заливка сгорает. После повтора плитки остаются закрашенными
