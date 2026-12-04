@@ -4,7 +4,7 @@
 import { defineStore } from 'pinia';
 import { api } from '../api.js';
 import {
-  holdTone, sayHint, sayNumber, soundPose, soundRep, soundWarn, stopHoldTone,
+  holdTone, sayHint, sayNumber, soundPose, soundRep, soundWarn, stopHoldTone, unlockAudio,
 } from '../sound.js';
 import { replaySource } from '../replays.js';
 import { useTrainingStore } from './training.js';
@@ -263,6 +263,9 @@ export const useExerciseStore = defineStore('exercise', {
     async startCamera() {
       if (this.running) return;
       const ui = useUiStore();
+      // клик по «Включить камеру» — это и есть жест пользователя: без него Safari
+      // молчит и держит AudioContext в suspended, то есть ни тон, ни голос не звучат
+      unlockAudio();
       try {
         this.stream = await navigator.mediaDevices.getUserMedia({
           video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: 'user' },

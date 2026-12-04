@@ -26,12 +26,6 @@ export const MUSCLE_GROUPS = [
 /** Только идентификаторы — для проверок и подсветки. */
 export const MUSCLE_IDS = MUSCLE_GROUPS.map((group) => group.id);
 
-/** Подпись группы по идентификатору ('quads' → 'Квадрицепс'). */
-export function muscleLabel(id) {
-  const found = MUSCLE_GROUPS.find((group) => group.id === id);
-  return found ? found.label : id;
-}
-
 /* Цвета нагрузки: бледный — «почти не работает», оранжевый — «грузится сильнее всех».
    Считаем плавный переход, чтобы три уровня читались как градиент, а не как флаги. */
 const PALE = [226, 232, 240];      // slate-200

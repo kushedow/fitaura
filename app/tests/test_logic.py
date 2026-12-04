@@ -2225,6 +2225,39 @@ def test_lying_hints():
     return fails
 
 
+def test_audio_unlock():
+    """Звук разблокируется жестом: `unlockAudio()` зовётся на клике по камере.
+
+    Safari и мобильный Chrome не дают ни Web Audio, ни синтезу речи до действия
+    пользователя: `AudioContext` остаётся в suspended, а `speechSynthesis.speak`
+    молчит. Клик по «Включить камеру» — самый надёжный жест, поэтому разблокировка
+    идёт оттуда. Без этой проверки её легко потерять при рефакторинге камеры.
+    """
+    fails = []
+    sound = (VUE / "sound.js").read_text("utf-8")
+    store = (VUE / "stores" / "exercise.js").read_text("utf-8")
+
+    if "export function unlockAudio()" not in sound:
+        fails.append("в sound.js нет unlockAudio")
+    if "speechSynthesis" not in sound or "SpeechSynthesisUtterance" not in sound:
+        fails.append("unlockAudio не прогревает синтез речи")
+
+    camera = store[store.find("async startCamera()"):]
+    camera = camera[:camera.find("currentFps()")] if "currentFps()" in camera else camera
+    if "unlockAudio()" not in camera:
+        fails.append("startCamera не разблокирует звук по жесту")
+    elif camera.index("unlockAudio()") > camera.index("getUserMedia"):
+        fails.append("звук разблокируется после запроса камеры — жест уже потерян")
+
+    # мёртвый код, который убрали: если вернётся, значит кто-то снова его импортирует
+    for name in ("nextExerciseIndex", "prevExerciseIndex", "muscleLabel", "isHoldToneOn"):
+        for path in VUE.rglob("*.js"):
+            if name in path.read_text("utf-8"):
+                fails.append(f"{name} вернулся в {path.relative_to(VUE)}")
+                break
+    return fails
+
+
 def test_training_menu():
     """Меню «...» у тренировки: «Забыть», «Начать заново», «Скачать JSON».
 
@@ -2484,6 +2517,7 @@ def main():
         ("теги тренировок и фильтр", test_training_tags),
         ("правая колонка: план по пунктам", test_plan_list),
         ("подсказки лёжа: сквозь счётчик", test_lying_hints),
+        ("звук разблокируется по жесту", test_audio_unlock),
         ("меню тренировки: забыть, заново, JSON", test_training_menu),
         ("план строится в одном месте", test_plan_source),
         ("фигуры поз: один запрос на приложение", test_figures_cache),

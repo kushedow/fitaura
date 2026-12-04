@@ -237,18 +237,6 @@ export function firstExerciseIndex(training) {
   return -1;
 }
 
-export function nextExerciseIndex(training, index) {
-  const items = itemsOf(training);
-  for (let i = index + 1; i < items.length; i += 1) if (items[i].kind === 'exercise') return i;
-  return -1;
-}
-
-export function prevExerciseIndex(training, index) {
-  const items = itemsOf(training);
-  for (let i = index - 1; i >= 0; i -= 1) if (items[i].kind === 'exercise') return i;
-  return -1;
-}
-
 /**
  * Разработческая проверка: все ли uuid из тренировок есть в каталоге упражнений.
  * Возвращает список жалоб — экран тренировки показывает их, чтобы опечатка в uuid

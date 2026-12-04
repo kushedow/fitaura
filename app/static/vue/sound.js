@@ -210,4 +210,3 @@ export function stopHoldTone(fade = 0.09) {
   holdOn = false;
 }
 
-export const isHoldToneOn = () => holdOn;

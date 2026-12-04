@@ -26,3 +26,6 @@ web/vendor/tasks-vision/wasm/
 
 # macOS
 .DS_Store
+
+# JetBrains/OpenIDE проектное окружение — локальное, в репозиторий не идёт
+.openidea/
