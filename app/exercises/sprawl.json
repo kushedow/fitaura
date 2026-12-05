@@ -4,7 +4,7 @@
   "id": "sprawl",
   "uuid": "88f68191-6b93-5dd6-8140-cbcca75602f4",
   "name": "Спроулз",
-  "about": "Присед, руки в пол и упор лёжа — как берпи, но без прыжка",
+  "about": "Всё тело: присед, руки в пол и упор — берпи без прыжка",
   "trains": [
     "legs",
     "torso",
@@ -12,11 +12,12 @@
   ],
   "muscles": {
     "quads": 0.6,
-    "chest": 0.4,
-    "shoulders": 0.5,
-    "triceps": 0.4,
     "abs": 0.6,
-    "lats": 0.3
+    "shoulders": 0.5,
+    "chest": 0.4,
+    "triceps": 0.4,
+    "lats": 0.3,
+    "biceps": 0.2
   },
   "forms": {
     "one": "спроулз",

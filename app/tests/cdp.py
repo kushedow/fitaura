@@ -131,7 +131,9 @@ class WS:
 class Browser:
     """Headless Chrome с открытой сессией CDP и необязательным стартовым скриптом."""
 
-    def __init__(self, chrome: str, init_script: str = ""):
+    def __init__(self, chrome: str, init_script: str = "", extra_args=None):
+        """`extra_args` — дополнительные флаги Chrome (например, программный WebGL,
+        без которого MediaPipe в браузере не считает: ему нужен WebGL даже на CPU)."""
         if not chrome:
             raise RuntimeError("Chrome не найден")
         self.port = free_port()
@@ -140,7 +142,7 @@ class Browser:
             [chrome, "--headless=new", "--no-sandbox", "--disable-gpu",
              "--no-first-run", "--no-default-browser-check", "--mute-audio",
              f"--remote-debugging-port={self.port}", f"--user-data-dir={self.profile}",
-             "about:blank"],
+             *(extra_args or []), "about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         version = wait_for(self._version, 20.0)

@@ -682,6 +682,19 @@ def test_exercise_specs():
             if pose.get("figure") not in figures:
                 fails.append(f"{name}/{pid}: нет иллюстрации {pose.get('figure')}")
 
+            # Пороги высоты таза — по живым записям: у стоящего человека hip_height ≈ 1.3…1.6
+            # (медиана 1.42 на 1299 кадрах одной сессии), ниже 0.2 не опускается и лёжа.
+            # Порог вне этого коридора — недостижимая поза. Так у казачьего приседа стоял
+            # hip_height_min: 1.7 (снят с иллюстрации, а не с человека) — стартовая стойка
+            # не засчитывалась ни разу; у прыжков со скакалкой hip_height_min: 1.95 не
+            # проходил даже по своей же картинке.
+            for key, value in (pose.get("when") or {}).items():
+                if key == "hip_height_min" and value > 1.6:
+                    fails.append(f"{name}/{pid}: hip_height_min={value} — выше человека не встать"
+                                 f" (живые записи: 1.3…1.6)")
+                if key == "hip_height_max" and value < 0.15:
+                    fails.append(f"{name}/{pid}: hip_height_max={value} — ниже лежащего не опуститься")
+
         # условия должны усиливаться: последняя поза не слабее первой
         first = poses[0].get("when") or {}
         last = poses[-1].get("when") or {}
@@ -1195,8 +1208,33 @@ def test_template_bindings():
         template = m.group(1)
         # блок возврата из setup: последний return { ... } до шаблона
         setup_part = src[:m.start()]
-        returns = _re.findall(r"return \{([^}]*)\}", setup_part, _re.S)
+        # возврат из setup — на отступе 4: `return {` внутри map-ов шаблон не считаем
+        returns = _re.findall(r"\n    return \{([^}]*)\}", setup_part)
+        if not returns:
+            returns = _re.findall(r"return \{([^}]*)\}", setup_part, _re.S)
         returned = returns[-1] if returns else ""
+
+        # любое имя в v-if / v-else-if: должно быть из setup, из props или глобальным.
+        # Так ловится промах, которого не видит компилятор: ref забыли вернуть из setup,
+        # и ветка шаблона молча никогда не показывается (именно так «фигура обведена»
+        # не появлялась на стартовом экране).
+        known = set(_re.findall(r"([A-Za-z_$][\w$]*)\s*(?:[,:}]|$)", returned, _re.M))
+        known |= set(_re.findall(r'v-for="\(?\s*([A-Za-z_$][\w$]*)', template))
+        props_block = _re.search(r"props:\s*\{(.*?)\n  \}", setup_part, _re.S)
+        if props_block:
+            known |= set(_re.findall(r"([A-Za-z_$][\w$]*)\s*:", props_block.group(1)))
+        globals_ok = {"Math", "Object", "Array", "JSON", "Number", "String", "Boolean",
+                      "Date", "performance", "window", "document", "$event",
+                      "true", "false", "null", "undefined"}
+        for expr in _re.findall(r'v-(?:else-)?if="([^"]*)"', template):
+            head = _re.match(r"\s*!?\s*([A-Za-z_$][\w$]*)", expr)
+            if not head:
+                continue
+            name = head.group(1)
+            if name in known or name in globals_ok:
+                continue
+            fails.append(f"{path.name}: в шаблоне v-if ссылается на «{name}», его нет в setup")
+
         for name in names:
             if not _re.search(r"(?<![\w.$])" + name + r"\.", template):
                 continue
@@ -1687,9 +1725,14 @@ def test_muscles():
 
     if len(used) < 10:
         fails.append(f"в каталоге используются только {len(used)} групп из {len(known)}")
+    # группа, которую не грузит ни одно упражнение, — мёртвая: её никогда не подсветить
+    idle = sorted(known - used)
+    if idle:
+        fails.append(f"группы без весов в каталоге: {idle}")
 
-    # схема мышц: компонент с БЭМ-разметкой
+    # схема мышц: компонент с БЭМ-разметкой, геометрия — в модуле фигуры
     anatomy = component("MuscularAnatomy.js")
+    figure = vue / "anatomy-figure.js"
     if not anatomy.exists():
         fails.append("нет компонента MuscularAnatomy.js")
     else:
@@ -1700,11 +1743,54 @@ def test_muscles():
             ("viewBox=\"0 0 100 200\"", "схема должна быть одной передней проекцией"),
             ("height: { type: Number, default: 168 }", "высота схемы по умолчанию не 168"),
             ("data-muscle", "зоны не помечены data-muscle (адрес для ИИ и тестов)"),
+            ("data-side", "зоны не помечены стороной data-side"),
             ("muscleColor", "цвет зоны не из muscles.js"),
             ("intensity", "схема не принимает нагрузку пропсом"),
+            ("anatomy-figure.js", "компонент не берёт геометрию из модуля фигуры"),
         ]:
             if needle not in src:
                 fails.append(f"{why} ({needle})")
+
+        # тело — одна замкнутая фигура без обводки: границей служит заливка
+        if "stroke" in src:
+            fails.append("у схемы снова появилась обводка: силуэт должен быть замкнут заливкой")
+        if "anatomy__body" not in src:
+            fails.append("нет пути тела anatomy__body")
+
+        # геометрия: модуль фигуры (собирается из person.svg) и сам мастер
+        if not figure.exists():
+            fails.append("нет anatomy-figure.js — его собирает tools/import_anatomy.sh из person.svg")
+            drawn = set()
+        else:
+            fig = figure.read_text("utf-8")
+            drawn = set(re.findall(r"^  ([a-z_]+): \[", fig, re.MULTILINE))
+            if drawn - known:
+                fails.append(f"схема рисует неизвестные группы {sorted(drawn - known)}")
+            if len(drawn) < 10:
+                fails.append(f"схема рисует только {len(drawn)} групп")
+            # сзади видимые группы спереди не рисуем
+            for group in ("lower_back", "hamstrings"):
+                if group in drawn:
+                    fails.append(f"{group} нарисована спереди — спереди её не видно")
+            # каждая группа — двумя половинами: слева и справа
+            for group in drawn:
+                block = re.search(rf"^  {group}: \[(.*?)\n  \],", fig, re.MULTILINE | re.DOTALL)
+                halves = len(re.findall(r"'M", block.group(1))) if block else 0
+                if halves != 2:
+                    fails.append(f"{group}: половин {halves}, а нужна пара (слева и справа)")
+            # координаты — внутри viewBox 100×200, иначе фигура обрежется
+            coords = [float(v) for v in re.findall(r"-?\d+(?:\.\d+)?", fig)]
+            if coords and (max(coords) > 200.5 or min(coords) < -0.5):
+                fails.append(f"в путях фигуры координаты вне viewBox: {min(coords)}..{max(coords)}")
+            # мастер и модуль не разошлись: в person.svg те же группы
+            master = vue.parent.parent.parent / "person.svg"   # app/static/vue → корень репозитория
+            if not master.exists():
+                fails.append("нет person.svg — это мастер-файл схемы мышц")
+            else:
+                named = set(re.findall(r'id="zone-([a-z_]+)-[lr]"', master.read_text("utf-8")))
+                if named != drawn:
+                    fails.append(f"person.svg и anatomy-figure.js разошлись: "
+                                 f"в мастере {sorted(named)}, в клиенте {sorted(drawn)}")
 
     # нагрузка считается в muscles.js и передаётся в карточку со схемой
     for needle, why in [
@@ -1714,45 +1800,55 @@ def test_muscles():
         if needle not in muscles_js:
             fails.append(f"{why} ({needle})")
 
-    trainings = (vue / "views" / "Trainings.js").read_text("utf-8")
+    # карточка тренировки переехала на страницу категории: там схема мышц и нагрузка
+    category = (vue / "views" / "Category.js").read_text("utf-8")
     for needle, why in [
-        ("muscleLoad(t, exercise.byUuid)", "карточка не считает нагрузку по тренировке"),
-        ("<muscular-anatomy", "схема не используется как иллюстрация карточки"),
+        ("muscleLoad(t, exercise.byUuid)", "плитка не считает нагрузку по тренировке"),
+        ("<muscular-anatomy", "схема не используется как иллюстрация плитки"),
         (":intensity=\"card.muscles\"", "в схему не передаётся нагрузка"),
-        ("trainings__anatomy", "у схемы в карточке нет БЭМ-класса"),
+        ("category__tile-anatomy", "у схемы в плитке нет БЭМ-класса"),
     ]:
-        if needle not in trainings:
+        if needle not in category:
             fails.append(f"{why} ({needle})")
     for needle, why in [
         ("trainings__muscle", "вернулись чипы частей тела"),
         ("trainings__open", "вернулась кнопка «Открыть»"),
-        ("muscleTop", "карточка снова собирает подписи групп"),
+        ("muscleTop", "плитка снова собирает подписи групп"),
     ]:
-        if needle in trainings:
+        if needle in category:
             fails.append(f"{why} ({needle})")
     return fails
 
 
 def test_training_tags():
-    """Теги тренировок: у каждой есть категория, а на экране списка — фильтр.
+    """Категории тренировок: пять плиток на экране, у каждой тренировки категория.
 
-    Теги лежат в файлах тренировок (поле `tags`, id латиницей), подписи — в
-    `trainings/index.js` (`TRAINING_TAGS`). Проверяем и данные, и разметку фильтра.
+    Категории — это же теги в файлах тренировок (поле `tags`, id латиницей), подписи
+    и порядок — в `trainings/index.js` (`TRAINING_TAGS`). Экран «Тренировки» показывает
+    их плитками 3×2, а список тренировок категории — своя страница `/workouts/<категория>`.
     """
     fails = []
     vue = server.STATIC_DIR / "vue"
     index = (vue / "trainings" / "index.js").read_text("utf-8")
-    view = (vue / "views" / "Trainings.js").read_text("utf-8")
+    router_src_for_categories = (vue / "router.js").read_text("utf-8")
+    page = (vue / "views" / "Trainings.js").read_text("utf-8")
+    category = (vue / "views" / "Category.js").read_text("utf-8")
 
-    known = set(re.findall(r"\{ id: '([a-z]+)', label: '[^']+' \}", index))
-    if len(known) != 4:
-        fails.append(f"в TRAINING_TAGS {len(known)} тегов, ожидалось 4")
-    for label in ("Зарядка", "Интенсивные", "Спокойные", "Моно"):
-        if label not in index:
-            fails.append(f"нет подписи тега «{label}»")
+    known = re.findall(r"\{ id: '([a-z]+)', slug: '[a-z]+', label: '([^']+)'", index)
+    if len(known) != 5:
+        fails.append(f"в TRAINING_TAGS {len(known)} категорий, ожидалось 5")
+    order = [label for _, label in known]
+    expect = ["Зарядка", "Спокойные", "Силовые", "Интенсивные", "Моно"]
+    if order != expect:
+        fails.append(f"порядок категорий {order}, ожидался {expect}")
 
-    files = sorted((vue / "trainings").glob("*.js"))
-    for path in files:
+    ids = {tag for tag, _ in known}
+    # у спокойных адрес свой: /workouts/chill, иначе страница зовётся не так, как просили
+    if "slug: 'chill'" not in index:
+        fails.append("у спокойных нет своего адреса chill")
+    if "tag.slug" not in router_src_for_categories:
+        fails.append("маршруты категорий строятся не по slug")
+    for path in sorted((vue / "trainings").glob("*.js")):
         if path.name == "index.js":
             continue
         src = path.read_text("utf-8")
@@ -1762,21 +1858,47 @@ def test_training_tags():
             continue
         tags = [t.strip().strip("'") for t in m.group(1).split(",") if t.strip()]
         if not tags:
-            fails.append(f"{path.name}: пустой список тегов")
-        unknown = [t for t in tags if t not in known]
+            fails.append(f"{path.name}: пустой список категорий")
+        unknown = [t for t in tags if t not in ids]
         if unknown:
-            fails.append(f"{path.name}: неизвестные теги {unknown}")
+            fails.append(f"{path.name}: неизвестные категории {unknown}")
+
+    # каждая категория должна быть непустой, иначе плитка ведёт в пустоту
+    counts = {}
+    for path in sorted((vue / "trainings").glob("*.js")):
+        if path.name == "index.js":
+            continue
+        m = re.search(r"  tags: \[([^\]]*)\],", path.read_text("utf-8"))
+        for tag in ([t.strip().strip("'") for t in m.group(1).split(",") if t.strip()] if m else []):
+            counts[tag] = counts.get(tag, 0) + 1
+    for tag in ids:
+        if not counts.get(tag):
+            fails.append(f"категория {tag} пустая: плитка ведёт в пустоту")
 
     for needle, why in [
-        ("TRAINING_TAGS", "фильтр не берёт подписи из каталога тегов"),
-        ("trainingsByTag", "нет отбора тренировок по тегу"),
-        ("trainings__filters", "нет ряда фильтров под заголовком"),
-        ("trainings__filter", "нет кнопки-фильтра"),
-        ("data-tag", "у фильтра нет data-tag (адрес для ИИ и тестов)"),
-        ("pickTag", "клик по тегу ничего не переключает"),
+        ("categoryTiles", "плитки категорий считаются не в каталоге"),
+        ("workouts__grid", "нет сетки плиток категорий"),
+        ("grid-cols-3", "плитки не по три в ряд"),
+        ("grid-rows-2", "плитки не в два ряда"),
+        ("workouts__tile", "нет самой плитки категории"),
+        ("text-5xl", "заголовок не крупный"),
+        ("data-pointer-click", "плитки не отмечены как цель указателя"),
+        ("open(tile.id)", "плитка не ведёт в категорию"),
+        ("name: `category-${tag}`", "плитки ведут не на маршрут категории"),
     ]:
-        if needle not in view:
-            fails.append(f"{why} ({needle})")
+        if needle not in page:
+            fails.append(f"экран тренировок: {why} ({needle})")
+
+    for needle, why in [
+        ("category__back", "нет крупной кнопки назад"),
+        ("← Назад", "кнопка назад не подписана"),
+        ("grid-cols-1 sm:grid-cols-2", "плитки тренировок не по две в ряд"),
+        ("category__tile", "нет плитки тренировки"),
+        ("<level-meter", "у плитки нет уровня"),
+        ("data-pointer-click", "плитки не отмечены как цель указателя"),
+    ]:
+        if needle not in category:
+            fails.append(f"страница категории: {why} ({needle})")
     return fails
 
 
@@ -2226,12 +2348,12 @@ def test_lying_hints():
 
 
 def test_audio_unlock():
-    """Звук разблокируется жестом: `unlockAudio()` зовётся на клике по камере.
+    """Звук разблокируется до первого кадра: `unlockAudio()` в `startCamera()`.
 
     Safari и мобильный Chrome не дают ни Web Audio, ни синтезу речи до действия
     пользователя: `AudioContext` остаётся в suspended, а `speechSynthesis.speak`
-    молчит. Клик по «Включить камеру» — самый надёжный жест, поэтому разблокировка
-    идёт оттуда. Без этой проверки её легко потерять при рефакторинге камеры.
+    молчит. Камеру теперь не включают кнопкой (она поднимается при старте приложения),
+    поэтому разблокировку держим в `startCamera()` — она выполняется при входе на экран.
     """
     fails = []
     sound = (VUE / "sound.js").read_text("utf-8")
@@ -2245,9 +2367,29 @@ def test_audio_unlock():
     camera = store[store.find("async startCamera()"):]
     camera = camera[:camera.find("currentFps()")] if "currentFps()" in camera else camera
     if "unlockAudio()" not in camera:
-        fails.append("startCamera не разблокирует звук по жесту")
-    elif camera.index("unlockAudio()") > camera.index("getUserMedia"):
-        fails.append("звук разблокируется после запроса камеры — жест уже потерян")
+        fails.append("startCamera не разблокирует звук")
+    if "useCameraStore().ensure()" not in camera:
+        fails.append("экран упражнения не берёт общую камеру, а поднимает свою")
+    if "getUserMedia" in camera:
+        fails.append("экран упражнения снова просит камеру сам")
+
+    # камера одна на приложение
+    cam = VUE / "stores" / "camera.js"
+    if not cam.exists():
+        fails.append("нет общего стора камеры stores/camera.js")
+    else:
+        csrc = cam.read_text("utf-8")
+        if "async ensure()" not in csrc or "getUserMedia" not in csrc:
+            fails.append("общий стор камеры не поднимает поток")
+        if "this.pending" not in csrc:
+            fails.append("два экрана разом могут запросить камеру дважды")
+        users = [p.name for p in VUE.rglob("*.js") if "getUserMedia" in p.read_text("utf-8")]
+        if sorted(users) != ["camera.js"]:
+            fails.append(f"камеру просят не только в camera.js: {users}")
+    stage = (VUE / "components" / "camera" / "Stage.js").read_text("utf-8")
+    for banned in ("Включить камеру", "stage__start-button", "startCamera()"):
+        if banned in stage:
+            fails.append(f"на экране упражнения снова просят включить камеру ({banned})")
 
     # мёртвый код, который убрали: если вернётся, значит кто-то снова его импортирует
     for name in ("nextExerciseIndex", "prevExerciseIndex", "muscleLabel", "isHoldToneOn"):
@@ -2255,6 +2397,414 @@ def test_audio_unlock():
             if name in path.read_text("utf-8"):
                 fails.append(f"{name} вернулся в {path.relative_to(VUE)}")
                 break
+    return fails
+
+
+def test_finish_screen():
+    """Экран завершения: схема с подсветкой, статистика по упражнениям, путь назад.
+
+    Итоги не считают ничего своего: берут `planRows`, `training.trackedExercises` и
+    `muscleLoad` — те же источники, что у правой колонки и карточки. Поэтому проверяем
+    не числа, а связки: экран есть, анимация включается пропсом, после последнего
+    пункта уводит на итоги, без завершённого прогона — обратно к программе.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    finish_path = vue / "views" / "Finish.js"
+    if not finish_path.exists():
+        fails.append("нет экрана views/Finish.js")
+        return fails
+    src = finish_path.read_text("utf-8")
+
+    for needle, why in [
+        ("name: 'FinishView'", "у экрана нет имени компонента"),
+        ("class=\"finish ", "у корневого элемента нет БЭМ-блока finish"),
+        ("finish__title", "нет заголовка тренировки"),
+        ("finish__stat-value", "нет итогов числами"),
+        ("finish__row", "нет строк статистики по упражнениям"),
+        ("finish__to-list", "нет кнопки возврата"),
+        ("К тренировкам", "кнопка возврата не подписана"),
+        ("<muscular-anatomy", "нет схемы мышц"),
+        ("animated", "схема показана без анимации подсветки"),
+        (":intensity=\"load.intensity\"", "схеме не передана нагрузка"),
+        ("muscleLoad", "нагрузка считается не модулем мышц"),
+        ("planRows", "строки по упражнениям берутся не из плана"),
+        ("trackedExercises", "время и точность берутся не из трекинга"),
+        ("router.replace", "нет возврата при открытии без завершённого прогона"),
+    ]:
+        if needle not in src:
+            fails.append(f"{why} ({needle})")
+
+    # маршрут и переход с последнего пункта
+    router_src = (vue / "router.js").read_text("utf-8")
+    if "name: 'finish'" not in router_src:
+        fails.append("в роутере нет маршрута finish")
+    if "/workouts/:trainingId/finish" not in router_src:
+        fails.append("у итогов нестандартный адрес")
+    exercise_src = (vue / "views" / "Exercise.js").read_text("utf-8")
+    tail = exercise_src[exercise_src.find("training.finishRun()"):][:400]
+    if "name: 'finish'" not in tail:
+        fails.append("после последнего пункта не уводит на итоги")
+
+    # анимация: пропс у схемы + keyframes в стилях
+    anatomy = component("MuscularAnatomy.js").read_text("utf-8")
+    for needle, why in [
+        ("animated: { type: Boolean", "у схемы нет пропса animated"),
+        ("anatomy__zone--lit", "нагруженные зоны не помечены для анимации"),
+        ("animationDelay", "подсветка идёт без задержки по группам"),
+    ]:
+        if needle not in anatomy:
+            fails.append(f"{why} ({needle})")
+    html = (vue / "index.html").read_text("utf-8")
+    for needle, why in [
+        ("@keyframes anatomy-glow", "нет анимации подсветки в стилях"),
+        ("anatomy--live .anatomy__zone--lit", "анимация не привязана к схеме"),
+        ("prefers-reduced-motion", "анимация не отключается при reduced-motion"),
+    ]:
+        if needle not in html:
+            fails.append(f"{why} ({needle})")
+    return fails
+
+
+def test_hand_pointer():
+    """Указатель рукой: камера вместо мыши на экране тренировок.
+
+    Нажатие — только удержанием (прицел 0.7 с, закрашивание 2.5 с), других жестов нет.
+    Проверяем связки, а не числа: кадры идут тем же путём, что у тренировки
+    (`/api/pose` — только скелет, без упражнения и записи), частота 15 в секунду,
+    удержание 2,5 с, после клика индикатор сбрасывается, камера включается лишь по
+    нажатию кнопки и гаснет при уходе с экрана.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    path = component("HandPointer.js")
+    if not path.exists():
+        return ["нет компонента components/common/HandPointer.js"]
+    src = path.read_text("utf-8")
+
+    for needle, why in [
+        ("name: 'HandPointer'", "у компонента нет имени"),
+        ('class="hand-pointer"', "у корневого элемента нет БЭМ-блока hand-pointer"),
+        ("hand-pointer__canvas", "нет слоя для круга"),
+        ("pointer-events-none", "слой круга перехватывает клики"),
+        ("hand-pointer__source", "нет скрытого элемента, с которого берутся кадры"),
+    ]:
+        if needle not in src:
+            fails.append(f"{why} ({needle})")
+
+    # библиотека та же: кадр -> /api/pose -> скелет
+    if "api.pose(" not in src:
+        fails.append("кадры уходят не через api.pose")
+    api_src = (vue / "api.js").read_text("utf-8")
+    if "/api/pose" not in api_src:
+        fails.append("в api.js нет метода pose")
+    server_src = (server.STATIC_DIR.parent / "server.py").read_text("utf-8")
+    if '"/api/pose"' not in server_src or "def _handle_pose" not in server_src:
+        fails.append("на сервере нет обработчика /api/pose")
+    pose_body = server_src[server_src.find("def _handle_pose"):]
+    pose_body = pose_body[:pose_body.find("def _handle_frame")]
+    if "eng.detect(" not in pose_body:
+        fails.append("/api/pose не распознаёт скелет той же моделью")
+    if "EXERCISES" in pose_body or "journal" in pose_body.lower():
+        fails.append("/api/pose лезет в упражнения или журнал: он только про скелет")
+
+    # частота, удержание, клик и сброс
+    for needle, why in [
+        ("FPS = 20", "частота обновления не 20 в секунду"),
+        ("1000 / FPS", "такт не считается от частоты"),
+        ("function shoulders(", "нет привязки рабочей зоны к плечам"),
+        ("ARM_DOWN", "опущенная рука тоже двигала бы курсор"),
+        ("function readHand(", "выбор руки не отделён от проверки формы"),
+        ("DWELL_MS = 700", "нет задержки перед закрашиванием"),
+        ("DWELL_PX = 24", "нет допуска дрожания за время прицеливания"),
+        ("armedAt", "закрашивание не отделено от прицеливания"),
+        ("if (drift > DWELL_PX)", "закрашивание начинается, даже если рука гуляет"),
+        ("HOLD_MS = 2500", "удержание не 2,5 секунды"),
+        ("requestAnimationFrame", "кольцо не рисуется плавно между кадрами"),
+        ("el.click()", "по удержанию не нажимается объект"),
+        ("resetHold()", "индикатор не сбрасывается"),
+        ("COOLDOWN_MS", "нет паузы после клика: один жест нажмёт дважды"),
+        ("Math.PI / 2", "кольцо рисуется не от верхней точки"),
+        ("SMOOTH_TAU", "курсор прыгает между кадрами, а не догоняет"),
+        ("Math.exp(-dt / SMOOTH_TAU)", "сглаживание зависит не от времени, а от частоты кадров"),
+        ("SNAP_PX", "нет переноса курсора, когда рука появилась далеко"),
+        ("holdStep(now)", "удержание считается не по сглаженному положению"),
+        ("HOVER_CLASS = 'hand-pointer-hover'", "нет класса подсветки цели под рукой"),
+        ("classList.add(HOVER_CLASS)", "подсветка не ставится на объект"),
+        ("classList.remove(HOVER_CLASS)", "подсветка не снимается с прежнего объекта"),
+        ("function setHover(el)", "подсветкой не управляет отдельная функция"),
+        ("const HOLD_VAR = '--hold'", "прогресс удержания не отдаётся самому объекту"),
+        ("style.setProperty(HOLD_VAR", "объект не получает свой прогресс"),
+        ("style.removeProperty(HOLD_VAR)", "заливка не снимается, когда рука ушла"),
+        ("onMounted(() => { start(true); })", "указатель не включается по умолчанию"),
+        ("step(now)", "шаг сглаживания не вызывается из отрисовки"),
+        ("elementFromPoint", "цель берётся не под кругом"),
+        ("data-pointer-click", "в цели нет разметки для нестандартных объектов"),
+    ]:
+        if needle not in src:
+            fails.append(f"{why} ({needle})")
+
+    # камера: отказы пойманы, при уходе гаснет
+    if "await camera.ensure()" not in src:
+        fails.append("указатель не берёт общую камеру")
+    # пустой кадр не отправляем и не выключаемся с первого сбоя: так ломался
+    # серверный режим на плитках — видео отдаёт videoWidth = 0 в первых тактах
+    if "const image = capture();" not in src or "if (!image)" not in src:
+        fails.append("пустой кадр уходит на сервер — указатель выключится на первом такте")
+    if "MAX_FAILS" not in src:
+        fails.append("один сбой распознавания выключает указатель")
+    if "getUserMedia" in src:
+        fails.append("указатель поднимает камеру сам — потоков станет два")
+    start = src[src.find("async function start("):]
+    start = start[:start.find("function stop(")]
+    if "catch (err)" not in start:
+        fails.append("отказ в доступе к камере не обработан")
+    if "onBeforeUnmount" not in src or "camera.detach(" not in src:
+        fails.append("указатель не отпускает камеру при уходе с экрана")
+    if "(1 - clamp01(" not in src:
+        fails.append("курсор не зеркален, как превью камеры")
+
+    # нажатие — только удержанием: жестов по движению руки нет
+    # все константы-КАПСОМ, которые встречаются в коде, должны быть объявлены:
+    # так ловится «удалил блок и зацепил соседние константы» — молча ломается указатель
+    declared = set(re.findall(r"const ([A-Z][A-Z0-9_]{2,}) =", src))
+    used = set(re.findall(r"\b([A-Z][A-Z0-9_]{2,})\b", src))
+    external = {"GPU", "CPU", "CSS", "HTML", "JSON", "API", "URL", "PNG", "JPEG"}
+    missing = sorted(used - declared - external)
+    if missing:
+        fails.append(f"объявлений нет у констант: {missing}")
+    for banned in ("POKE_V", "pokeStep", "pokeCheck", "jabAt", "prevJab"):
+        if banned in src:
+            fails.append(f"жест по движению руки вернулся ({banned}) — нажимаем только удержанием")
+    if "pointer.speed" in src or "speed" in (vue / "stores" / "pointer.js").read_text("utf-8"):
+        fails.append("осталась скорость рывка: она нужна была только порогу тычка")
+    if src.count("fireClick(") < 2:
+        fails.append("клик не идёт через общий fireClick")
+    if "now - hold.armedAt >= HOLD_MS" not in src:
+        fails.append("клик не ждёт закрашивания")
+
+    # закрашивание стартует от armedAt, а не от касания объекта
+    prog = src[src.find("function progress()"):]
+    prog = prog[:prog.find("function draw(")]
+    if "hold.armedAt" not in prog or "hold.since" in prog:
+        fails.append("прогресс считается от касания, а не от конца прицеливания")
+    click_at = src[src.find("if (!hold.fired"):][:220]
+    if "now - hold.armedAt >= HOLD_MS" not in click_at:
+        fails.append("клик не учитывает время прицеливания")
+
+    # подсветка: ставится из шага, снимается при потере руки и при выключении
+    lost = src[src.find("if (!point) {"):]
+    lost = lost[:lost.find("}") + 1]
+    if "setHover(null)" not in lost:
+        fails.append("подсветка не снимается, когда рука пропала")
+    if "setHover(null)" not in src[src.find("function stop("):]:
+        fails.append("подсветка не снимается при выключении указателя")
+    if "setHover(el)" not in src[src.find("function holdStep"):]:
+        fails.append("подсветка не обновляется вместе с целью под кругом")
+    if "setHover(el)" in src[src.find("function applyPose"):src.find("function step(")]:
+        fails.append("подсветка ставится по сырым точкам, а не по сглаженному положению")
+
+    # стили подсветки: контур и свечение, с отключением превращения
+    html = (vue / "index.html").read_text("utf-8")
+    hover_css = html[html.find("body .hand-pointer-hover"):]
+    hover_css = hover_css[:hover_css.find("</style>")]
+    for needle, why in [
+        ("outline: 2px solid", "подсветка без контура"),
+        ("box-shadow", "подсветка без свечения"),
+        ("transition:", "подсветка появляется и исчезает скачком"),
+        ("prefers-reduced-motion", "подсветка не учитывает reduced-motion"),
+    ]:
+        if needle not in hover_css:
+            fails.append(f"{why} ({needle})")
+
+    # рисуется сглаженное положение: цель в рисовании не используется напрямую
+    paint = src[src.find("function draw("):]
+    paint = paint[:paint.find("function track(")]
+    if "cursor.x * dpr" not in paint:
+        fails.append("рисуется не сглаженное положение курсора")
+    if "cursor.tx" in paint:
+        fails.append("рисуется цель, а не догнанное положение: сглаживание не видно")
+
+    # рабочая зона: рука не достаёт до краёв кадра, а экран должен быть весь
+    for needle, why in [
+        ("const REACH = {", "нет рабочей зоны кадра: низ и правый край экрана недостижимы"),
+        ("function anchorBox(", "рабочая зона не привязана к плечам"),
+        ("function followBody(", "зона не едет за человеком: он сместился — края стали мёртвыми"),
+        ("dataset.box", "рабочая зона не видна в разметке — нечем проверить края"),
+        ("function calibrate(", "рабочая зона не подстраивается под человека"),
+        ("function toScreenX(", "нет пересчёта точки кадра в экран по X"),
+        ("function toScreenY(", "нет пересчёта точки кадра в экран по Y"),
+        ("clamp01(", "координаты не прижимаются к краям экрана"),
+        ("box.ready = false", "рабочая зона не сбрасывается при включении"),
+    ]:
+        if needle not in src:
+            fails.append(f"{why} ({needle})")
+    if "wrist[1] >= shoulder[1]" in src:
+        fails.append("указатель требует кисть выше плеча — низ экрана недостижим")
+    # проверку локтя убрали: на world-точках она отсекала вытянутую к камере руку
+    for banned in ("ELBOW_STRAIGHT", "armAngle("):
+        if banned in src:
+            fails.append(f"проверка локтя вернулась ({banned}) — она ломала указатель")
+    if "toScreenX(point[0])" not in src or "toScreenY(point[1])" not in src:
+        fails.append("курсор не пересчитывается через рабочую зону")
+    if ".sort(" not in src or "candidates[0]" not in src:
+        fails.append("из двух рук не выбирается ближайшая к камере")
+
+    # круг поверх содержимого страницы: иначе он терялся бы под карточками
+    canvas_z = src[src.find("hand-pointer__canvas"):][:220]
+    if "z-50" not in canvas_z:
+        fails.append("круг может оказаться под содержимым страницы")
+
+    # подключён на обоих экранах: список тренировок и программа
+    for view, why in [("Trainings.js", "список тренировок"), ("Training.js", "программа")]:
+        src_view = (vue / "views" / view).read_text("utf-8")
+        for needle, what in [
+            ("import HandPointer", "указатель не импортирован"),
+            ("<hand-pointer />", "указатель не выведен"),
+        ]:
+            if needle not in src_view:
+                fails.append(f"{why}: {what} ({needle})")
+        reg = next((ln for ln in src_view.splitlines() if "components: {" in ln), "")
+        if "HandPointer" not in reg:
+            fails.append(f"{why}: указатель не зарегистрирован в компонентах")
+
+    trainings = (vue / "views" / "Trainings.js").read_text("utf-8")
+    # на стартовый экран можно вернуться: сам он после прохождения не открывается
+    if "openIntro" not in trainings or "name: 'init-loading'" not in trainings:
+        fails.append("из списка не попасть на знакомство с камерой: вход не добавлен")
+    if "data-pointer-click" not in trainings:
+        fails.append("карточки тренировок не отмечены как цель указателя")
+
+    # на программе кликабельное — настоящие кнопки и ссылки, разметка не нужна
+    for comp in ("plan/TrainingCard.js", "panel/PlanList.js"):
+        text = (vue / "components" / comp).read_text("utf-8")
+        if "@click" in text and "<button" not in text and 'role="button"' not in text:
+            fails.append(f"{comp}: клик висит не на кнопке и не на role=button — указатель не увидит цель")
+
+    # панель в углу убрана: состояние и причины уходят в стор, экран показывает сам
+    for banned in ("hand-pointer__toggle", "hand-pointer__preview", "hand-pointer__hint",
+                   "hand-pointer__blocked", "hand-pointer__speed"):
+        if banned in src:
+            fails.append(f"панель в углу не убрана ({banned})")
+    for needle, why in [
+        ("pointer.setBlocked(", "отказ камеры не отдаётся экрану"),
+        ("pointer.setNote(", "причина «руки не видно» не отдаётся экрану"),
+        ("useCameraStore", "указатель не берёт общий стор камеры"),
+        ("if (!quiet) ui.toast", "старт по умолчанию ругается тостом на отказ камеры"),
+    ]:
+        if needle not in src:
+            fails.append(f"{why} ({needle})")
+    return fails
+
+
+def test_init_flow():
+    """Знакомство с камерой: четыре шага своими адресами, каждый переключает себя сам.
+
+    Проверяем связки, а не картинку: главная всегда ведёт в `/init/loading`, шаги —
+    дочерние маршруты одной оболочки (камера и указатель не пересоздаются), загрузка
+    уступает место руке, рука — обводке, обводка — кнопке, кнопка — `/workouts`.
+    По дороге проверяются: камера на весь экран, фигура две трети высоты, крупная кнопка,
+    заливка кнопки по прогрессу, голос на каждом шаге и то, что указатель на знакомстве
+    считает скелет в браузере, а не на сервере.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    shell = vue / "views" / "Init.js"
+    if not shell.exists():
+        return ["нет оболочки знакомства views/Init.js"]
+    src = shell.read_text("utf-8")
+    for needle, why in [
+        ("name: 'InitView'", "у оболочки нет имени компонента"),
+        ('class="init ', "у корневого элемента нет БЭМ-блока init"),
+        ("<camera-view />", "камера не показана на весь экран"),
+        ("<router-view />", "шаги не выводятся внутри оболочки"),
+        ('<hand-pointer source="browser" />', "указатель ходит на сервер за инференсом"),
+        ("init-loading", "нет шага загрузки в списке шагов"),
+        ("init-point", "нет шага с рукой в списке шагов"),
+        ("init-circle", "нет шага обводки в списке шагов"),
+        ("init-select", "нет шага кнопки в списке шагов"),
+        ("name: 'workouts'", "после проверки не уходит к тренировкам"),
+        ("start__", "остались классы старого экрана"),
+        ("skip", "нет выхода без проверки"),
+    ]:
+        if needle in ("start__",):
+            if needle in src:
+                fails.append(f"{why} ({needle})")
+            continue
+        if needle not in src:
+            fails.append(f"{why} ({needle})")
+
+    # шаги: у каждого свой файл, свой блок и свой переход дальше
+    steps = [
+        ("Loading.js", "init-loading", "Запускаем распознавание", "init-point",
+         ["init-loading__ring", "init-loading__arc", "animate-spin", "<muscular-anatomy"]),
+        ("Point.js", "init-point", "Вытяните руку в центр экрана", "init-circle",
+         ["TARGET_PX", "KEEP_MS", "requestAnimationFrame"]),
+        ("Circle.js", "init-circle", "Обведите точки", "init-select",
+         ["<trace-figure", "Фигура — ", "Обведите фигуру вытянутой рукой."]),
+        ("Select.js", "init-select", "Нажмите кнопку", "workouts",
+         ["before:w-[calc(var(--hold,0)*100%)]", "before:bg-emerald-400", "min-w-[320px]"]),
+    ]
+    for file, block, caption, next_step, extra in steps:
+        path = vue / "components" / "init" / file
+        if not path.exists():
+            fails.append(f"нет шага components/init/{file}")
+            continue
+        text = path.read_text("utf-8")
+        if f'class="{block} ' not in text:
+            fails.append(f"{file}: у корневого элемента нет БЭМ-блока {block}")
+        if caption not in text:
+            fails.append(f"{file}: нет подписи «{caption}»")
+        if f"name: '{next_step}'" not in text:
+            fails.append(f"{file}: не ведёт на следующий шаг {next_step}")
+        if "saySequence(" not in text:
+            fails.append(f"{file}: шаг не проговаривается голосом")
+        for needle in extra:
+            if needle and needle not in text:
+                fails.append(f"{file}: нет «{needle}»")
+
+    # камера: поток из стора, зеркально, на весь экран
+    cam = vue / "components" / "common" / "CameraView.js"
+    if not cam.exists():
+        fails.append("нет components/common/CameraView.js")
+    else:
+        csrc = cam.read_text("utf-8")
+        for needle, why in [
+            ('class="camera-view ', "у камеры нет БЭМ-блока camera-view"),
+            ("useCameraStore", "камера не берёт поток из общего стора"),
+            ("camera.attach(", "поток не подставляется в элемент видео"),
+            ("[transform:scaleX(-1)]", "камера не зеркальна — круг разойдётся с рукой"),
+            ("object-cover", "камера не заполняет экран"),
+        ]:
+            if needle not in csrc:
+                fails.append(f"{why} ({needle})")
+        if "getUserMedia" in csrc:
+            fails.append("камера снимает сама — потоков должно быть не больше одного")
+
+    # роутер: шаги знакомства и переименованные тренировки
+    router = (vue / "router.js").read_text("utf-8")
+    for needle, why in [
+        ("path: '/init'", "нет общего префикса шагов"),
+        ("path: 'loading', name: 'init-loading'", "нет маршрута загрузки"),
+        ("path: 'point', name: 'init-point'", "нет маршрута руки"),
+        ("path: 'circle', name: 'init-circle'", "нет маршрута обводки"),
+        ("path: 'select', name: 'init-select'", "нет маршрута кнопки"),
+        ("redirect: '/init/loading'", "главная открывается не с загрузки"),
+        ("path: '/workouts', name: 'workouts'", "нет маршрута тренировок"),
+        ("path: '/workouts/:trainingId', name: 'training'", "программа не под /workouts"),
+        ("path: '/workouts/:trainingId/finish', name: 'finish'", "итоги не под /workouts"),
+        ("redirect: '/workouts'", "неизвестный адрес ведёт не к тренировкам"),
+    ]:
+        if needle not in router:
+            fails.append(f"{why} ({needle})")
+    if "path: '/trainings" in router:
+        fails.append("в роутере остались старые адреса /trainings")
+
+    # никто не ссылается на старые имена маршрутов
+    for path in list((vue / "views").glob("*.js")) + list((vue / "components").rglob("*.js")):
+        text = path.read_text("utf-8")
+        if "name: 'trainings'" in text or "name: 'start'" in text:
+            fails.append(f"{path.name}: ссылка на старый маршрут")
     return fails
 
 
@@ -2518,6 +3068,9 @@ def main():
         ("правая колонка: план по пунктам", test_plan_list),
         ("подсказки лёжа: сквозь счётчик", test_lying_hints),
         ("звук разблокируется по жесту", test_audio_unlock),
+        ("экран завершения: подсветка, статистика, возврат", test_finish_screen),
+        ("указатель рукой: 20 к/с, прицеливание, удержание", test_hand_pointer),
+        ("знакомство с камерой: четыре шага и адреса", test_init_flow),
         ("меню тренировки: забыть, заново, JSON", test_training_menu),
         ("план строится в одном месте", test_plan_source),
         ("фигуры поз: один запрос на приложение", test_figures_cache),

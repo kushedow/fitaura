@@ -118,6 +118,45 @@ function say(text, lang) {
   } catch { /* ignore */ }
 }
 
+/**
+ * Несколько фраз подряд: каждая начинается, когда договорена предыдущая.
+ *
+ * Обычный `say()` обрывает текущую речь, поэтому для инструкции из нескольких
+ * предложений нужен свой порядок. Пауза между фразами даёт человеку вдохнуть и
+ * не превращает инструкцию в скороговорку. Если синтезатора нет — молча выходим:
+ * подсказки и без голоса видны на экране.
+ */
+export function saySequence(phrases, gap = 320) {
+  const list = (phrases || []).filter(Boolean).map(String);
+  const synth = window.speechSynthesis;
+  if (!enabled || !list.length || !synth || typeof window.SpeechSynthesisUtterance !== 'function') {
+    return;
+  }
+  const run = (i) => {
+    if (i >= list.length) return;
+    let utter;
+    try { utter = new window.SpeechSynthesisUtterance(list[i]); } catch { return; }
+    utter.lang = 'ru-RU';
+    const voice = pickVoice('ru-RU');
+    if (voice) utter.voice = voice;
+    utter.rate = 1.0;
+    utter.pitch = 1.02;
+    utter.volume = 0.92;
+    utter.onend = () => setTimeout(() => run(i + 1), gap);
+    utter.onerror = () => setTimeout(() => run(i + 1), gap);
+    try { synth.speak(utter); } catch { /* ignore */ }
+  };
+  try { synth.cancel(); } catch { /* ignore */ }
+  run(0);
+}
+
+/** Замолчать: ушли с экрана — инструкция не должна договаривать в пустоту. */
+export function stopSpeaking() {
+  const synth = window.speechSynthesis;
+  if (!synth) return;
+  try { synth.cancel(); } catch { /* ignore */ }
+}
+
 export const soundPose = (step = 0) => {
   const f = poseFreq(step);
   // та же нота, что держал тон удержания: поза поймана — она и звенит

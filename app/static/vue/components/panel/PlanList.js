@@ -57,7 +57,7 @@ export default defineComponent({
             {{ row.name }}
           </span>
           <span class="plan-list__amount shrink-0 text-[13px] font-bold tabular-nums"
-                :class="row.current ? 'text-emerald-300' : 'text-slate-400'">× {{ row.amount }}</span>
+                :class="row.current ? 'text-emerald-300' : 'text-white'">× {{ row.amount }}</span>
           <span v-if="row.done" class="plan-list__done ml-auto shrink-0 text-[12px] text-emerald-400 font-semibold">✓</span>
         </div>
 

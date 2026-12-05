@@ -4,9 +4,9 @@ export default {
   id: 'legs',
   uuid: '4b87d2bb-c1d0-424d-b036-1d9341a4f204',
   title: 'Ноги и ягодицы',
-  subtitle: 'Два захода приседаний с выпадами и прыжками',
+  subtitle: 'Ноги и ягодицы: приседания, выпады и прыжки',
   level: 'средний',
-  tags: ['intense'],
+  tags: ['strength'],
   items: [
     // Приседания — сбоку
     { kind: 'exercise', uuid: '38e233f3-b32c-5fc1-8ac0-87b2ef9165bb', reps: 20 },

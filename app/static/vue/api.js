@@ -20,6 +20,9 @@ export const api = {
 
   frame: (payload) => call('/api/frame', { method: 'POST', body: JSON.stringify(payload) }),
 
+  /** Только скелет: указатель рукой на экране тренировок (без упражнения и счётчиков). */
+  pose: (payload) => call('/api/pose', { method: 'POST', body: JSON.stringify(payload) }),
+
   /** Сохранить запись повтора на сервере (если включена галочка). */
   saveReplay: (payload) => call('/api/replay', { method: 'POST', body: JSON.stringify(payload) }),
 

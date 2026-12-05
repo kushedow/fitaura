@@ -4,7 +4,7 @@
   "id": "cossack_squat",
   "uuid": "b2388cef-20d6-57e4-9950-4c65d057c835",
   "name": "Казачий присед",
-  "about": "Широкая стойка и присед по очереди к каждой пятке, вторая нога прямая",
+  "about": "Ноги и подвижность: присед к каждой пятке на широкой стойке",
   "trains": [
     "legs"
   ],
@@ -42,10 +42,10 @@
       "figure": "cossack_stand",
       "hold_ms": 300,
       "when": {
-        "ankle_span_min": 1.2,
-        "knee_l_min": 150,
-        "knee_r_min": 150,
-        "hip_height_min": 1.7
+        "ankle_span_min": 1.0,
+        "knee_l_min": 145,
+        "knee_r_min": 145,
+        "hip_height_min": 1.15
       },
       "hint": "Ноги шире плеч, носки наружу"
     },
@@ -54,10 +54,9 @@
       "figure": "cossack_down",
       "hold_ms": 400,
       "when": {
-        "ankle_span_min": 1.2,
-        "knee_l_max": 110,
-        "knee_r_min": 150,
-        "hip_height_max": 1.55
+        "ankle_span_min": 1.0,
+        "knee_l_max": 115,
+        "knee_r_min": 145
       },
       "hint": "Таз к левой пятке, правая нога прямая"
     },
@@ -66,10 +65,10 @@
       "figure": "cossack_stand",
       "hold_ms": 300,
       "when": {
-        "ankle_span_min": 1.2,
-        "knee_l_min": 150,
-        "knee_r_min": 150,
-        "hip_height_min": 1.7
+        "ankle_span_min": 1.0,
+        "knee_l_min": 145,
+        "knee_r_min": 145,
+        "hip_height_min": 1.15
       },
       "hint": "Вернитесь в центр"
     },
@@ -78,10 +77,9 @@
       "figure": "cossack_down_r",
       "hold_ms": 400,
       "when": {
-        "ankle_span_min": 1.2,
-        "knee_r_max": 110,
-        "knee_l_min": 150,
-        "hip_height_max": 1.55
+        "ankle_span_min": 1.0,
+        "knee_r_max": 115,
+        "knee_l_min": 145
       },
       "hint": "Теперь к правой пятке — и снова в центр"
     },
@@ -90,10 +88,10 @@
       "figure": "cossack_stand",
       "hold_ms": 300,
       "when": {
-        "ankle_span_min": 1.2,
-        "knee_l_min": 150,
-        "knee_r_min": 150,
-        "hip_height_min": 1.7
+        "ankle_span_min": 1.0,
+        "knee_l_min": 145,
+        "knee_r_min": 145,
+        "hip_height_min": 1.15
       },
       "hint": "Повтор закончен"
     }

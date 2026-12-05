@@ -1,0 +1,80 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 23,
+  "id": "seated_prayer",
+  "uuid": "a9b526b2-4185-51a2-b843-77d2d734152d",
+  "name": "Намасте сидя",
+  "about": "Осанка и дыхание: ладони вместе на уровне груди",
+  "trains": [
+    "torso",
+    "arms"
+  ],
+  "muscles": {
+    "abs": 0.3,
+    "lower_back": 0.3,
+    "shoulders": 0.2,
+    "traps": 0.2
+  },
+  "forms": {
+    "one": "намасте сидя",
+    "few": "намасте сидя",
+    "many": "намасте сидя",
+    "of": "намасте сидя"
+  },
+  "kind": "static_hold",
+  "counter": "poses",
+  "sequence_mode": "hold",
+  "step_hold_ms": 400,
+  "release_ms": 400,
+  "max_step_ms": 30000,
+  "view": "front",
+  "view_hint": "Сядьте по-турецки лицом к камере, ладони сложите на груди",
+  "requires_basis": "hip_line",
+  "angles_3d": "off",
+  "sound": "chime",
+  "infer_fps": 5,
+  "recognition": [
+    "head",
+    "knees",
+    "hands"
+  ],
+  "poses": [
+    {
+      "id": "sit",
+      "name": "Сел по-турецки",
+      "figure": "seated_knees",
+      "hold_ms": 700,
+      "hint": "Сядьте на коврик, ноги скрестно, спина прямая",
+      "when": {
+        "hip_height_max": 1.1
+      }
+    },
+    {
+      "id": "palms",
+      "name": "Ладони вместе",
+      "figure": "seated_prayer",
+      "hold_ms": 1500,
+      "hint": "Сложите ладони вместе на уровне груди",
+      "when": {
+        "hip_height_max": 1.1,
+        "hand_span_max": 0.55,
+        "elbow_max": 130
+      }
+    },
+    {
+      "id": "breathe",
+      "name": "Дыхание",
+      "figure": "seated_prayer",
+      "hold_ms": 3000,
+      "hint": "Ладони вместе, локти чуть вниз, дышите ровно",
+      "when": {
+        "hip_height_max": 1.1,
+        "hand_span_max": 0.45,
+        "elbow_max": 110,
+        "trunk_max": 12
+      }
+    }
+  ],
+  "checkpoints": [],
+  "match_grace_ms": 300
+}

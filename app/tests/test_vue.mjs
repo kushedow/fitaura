@@ -10,7 +10,8 @@ import {
 } from './accuracy.js';
 import { buildSegments, poseLevels, linkLevel, headLevel } from './levels.js';
 import {
-  TRAINING_TAGS, TAG_IDS, compositionLabel, isItemComplete, planRows, pluralForm, trainingsByTag,
+  TRAINING_TAGS, TAG_IDS, categoryTiles, compositionLabel, isItemComplete,
+  planRows, pluralForm, trainingsByTag,
 } from './trainings/index.js';
 import { MUSCLE_IDS, muscleColor, muscleLoad } from './muscles.js';
 import { countLabel, segmentCount, trackedRows } from './tracked.js';
@@ -582,8 +583,8 @@ check('нагрузка: незнакомая группа игнорирует�
       weird.intensity.martian === undefined && weird.intensity.quads === 1,
       `quads=${weird.intensity.quads}`);
 
-check('цвет мышц: 0 — бледный, 1 — оранжевый',
-      muscleColor(0) === 'rgb(226, 232, 240)' && muscleColor(1) === 'rgb(249, 115, 22)',
+check('цвет мышц: 0 — тёмно-серый, 1 — оранжевый',
+      muscleColor(0) === 'rgb(71, 85, 105)' && muscleColor(1) === 'rgb(249, 115, 22)',
       `${muscleColor(0)} / ${muscleColor(1)}`);
 check('цвет мышц: середина — свой оттенок',
       muscleColor(0.5) !== muscleColor(0) && muscleColor(0.5) !== muscleColor(1),
@@ -610,9 +611,19 @@ check('лесенка: нагрузка уходит в грудь и трице
       `chest=${ladderLoad.intensity.chest} triceps=${ladderLoad.intensity.triceps}`);
 
 // 15j. теги тренировок: подписи фильтра и отбор
-check('теги: четыре подписи как просили',
-      TRAINING_TAGS.map((t) => t.label).join(',') === 'Зарядка,Интенсивные,Спокойные,Моно',
+check('категории: пять подписей в порядке плиток',
+      TRAINING_TAGS.map((t) => t.label).join(',') === 'Зарядка,Спокойные,Силовые,Интенсивные,Моно',
       TRAINING_TAGS.map((t) => t.label).join(','));
+check('категории: у каждой есть адрес и она не пустая',
+      TRAINING_TAGS.every((t) => t.slug && t.id) &&
+        TRAINING_TAGS.every((t) => trainingsByTag(training.trainings, t.id).length > 0),
+      TRAINING_TAGS.map((t) => `${t.slug}:${trainingsByTag(training.trainings, t.id).length}`).join(' '));
+check('категории: спокойные живут на /workouts/chill',
+      (TRAINING_TAGS.find((t) => t.id === 'calm') || {}).slug === 'chill',
+      (TRAINING_TAGS.find((t) => t.id === 'calm') || {}).slug);
+check('категории: плитки для экрана считаются каталогом',
+      categoryTiles(training.trainings).length === TRAINING_TAGS.length,
+      `${categoryTiles(training.trainings).length}`);
 check('теги: у каждой тренировки есть известный тег',
       training.trainings.every((t) => (t.tags || []).length && t.tags.every((x) => TAG_IDS.includes(x))),
       training.trainings.filter((t) => !(t.tags || []).length).map((t) => t.id).join(',') || 'все с тегами');
@@ -620,12 +631,15 @@ check('теги: пустой фильтр показывает всё',
       trainingsByTag(training.trainings, '').length === training.trainings.length,
       `${trainingsByTag(training.trainings, '').length}`);
 const warm = trainingsByTag(training.trainings, 'warmup').map((t) => t.id);
-check('теги: «Зарядка» — утренняя и Echo', warm.includes('morning') && warm.includes('echo'),
+check('теги: «Зарядка» — утренняя, Echo и четыре новых',
+      ['morning', 'echo', 'warmup-quick', 'warmup-joints', 'warmup-back', 'warmup-balance']
+        .every((id) => warm.includes(id)),
       warm.join(','));
 const mono = trainingsByTag(training.trainings, 'mono').map((t) => t.id);
 check('теги: «Моно» — лесенка и Eris', mono.includes('pushup-ladder') && mono.includes('eris'),
       mono.join(','));
-check('теги: «Спокойные» — корпус', trainingsByTag(training.trainings, 'calm').map((t) => t.id).join(',') === 'core',
+check('теги: «Спокойные» — корпус и баланс на дыхании',
+      trainingsByTag(training.trainings, 'calm').map((t) => t.id).sort().join(',') === 'core,warmup-balance',
       trainingsByTag(training.trainings, 'calm').map((t) => t.id).join(','));
 check('теги: неизвестный тег даёт пусто', trainingsByTag(training.trainings, 'нет-такого').length === 0);
 

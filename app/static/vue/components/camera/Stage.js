@@ -51,28 +51,14 @@ export default defineComponent({
     <!-- рамка по краям: цвет стороны = состояние части тела -->
     <stage-frame v-if="exercise.running" class="stage__frame" :levels="exercise.frameLevels" />
 
-    <!-- кнопка «Включить камеру» -->
-    <div v-if="!exercise.running" class="stage__start absolute inset-0 grid place-content-center justify-items-center gap-3
-              bg-slate-950/85 backdrop-blur-sm text-center px-6">
-      <span class="text-slate-400 text-sm max-w-xs">
-        {{ exercise.error || 'камера выключена — включите, чтобы начать' }}
+    <!-- Камеру не включают кнопкой: она поднимается при старте приложения и работает
+         на всех экранах. Здесь только ждём первых кадров и объясняем, если её нет. -->
+    <div v-if="!exercise.running" class="stage__waiting absolute inset-0 grid place-content-center
+              justify-items-center gap-2 bg-slate-950/80 backdrop-blur-sm text-center px-6">
+      <span class="stage__waiting-text text-slate-300 text-lg">
+        {{ exercise.error || 'камера запускается…' }}
       </span>
-      <button class="stage__start-button px-7 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950
-                     font-bold text-base shadow-lg shadow-emerald-500/25 transition cursor-pointer "
-              @click="exercise.startCamera()">
-        Включить камеру
-      </button>
-      <span class="text-[11px] text-slate-500">браузер спросит разрешение на доступ к камере</span>
     </div>
-
-    <!-- стоп -->
-    <button v-if="exercise.running"
-            class="stage__stop absolute top-6 right-6 flex items-center gap-2 px-4 py-2 rounded-full
-                   border border-red-400/60 bg-slate-950/80 text-red-200 text-sm font-semibold
-                   backdrop-blur hover:bg-red-950/80 transition cursor-pointer "
-            @click="exercise.stopCamera()">
-      <i class="w-2.5 h-2.5 rounded-sm bg-red-500"></i>Стоп
-    </button>
 
     <!-- кольцо точности: без распознанного скелета точность показывать не от чего -->
     <accuracy-ring v-if="exercise.recognized" class="stage__ring absolute left-6 bottom-5 w-24 h-24"

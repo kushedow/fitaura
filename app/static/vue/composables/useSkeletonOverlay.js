@@ -35,6 +35,8 @@ export function useSkeletonOverlay(video, canvas, exercise) {
   onMounted(() => {
     renderer = createOverlayRenderer(canvas.value);
     if (video.value) exercise.attachVideo(video.value);
+    // камера общая и уже поднята при старте приложения: подключаемся к ней сразу
+    exercise.startCamera();
     raf = requestAnimationFrame(paint);
   });
 

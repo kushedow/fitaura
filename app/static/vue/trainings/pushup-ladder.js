@@ -8,9 +8,9 @@ export default {
   id: 'pushup-ladder',
   uuid: '3389bccb-d925-4ca2-b973-109e327ddd9b',
   title: 'Отжимания лесенкой',
-  subtitle: 'Сто отжиманий ступенями: 1 → 10 и обратно 10 → 1',
+  subtitle: 'Выносливость рук и груди: сто отжиманий ступенями',
   level: 'сложный',
-  tags: ['intense', 'mono'],
+  tags: ['strength', 'mono'],
   items: [
     { kind: 'exercise', uuid: 'e26dc99e-1a50-593b-9233-eae252661938', reps: 1 },  // ступень 1
     { kind: 'rest', seconds: 20 },

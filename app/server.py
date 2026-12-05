@@ -13,6 +13,7 @@ API:
     GET  /api/health           состояние модели и статистика
     GET  /api/exercises        каталог упражнений (app/exercises/*.json)
     POST /api/frame            {session_id, exercise_id, image} -> скелет + счётчики
+    POST /api/pose             {image} -> только скелет (курсор-указатель рукой)
     POST /api/reset            {session_id, exercise_id}        -> обнулить счёт
 """
 
@@ -194,8 +195,34 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def _model(self):
+        """Отдать модель распознавания браузеру: `/models/<файл>.task`.
+
+        Нужна для MediaPipe в браузере (стартовый экран считает скелет сам, без серверного
+        инференса). Модели лежат вне статики, поэтому отдаём их отдельным маршрутом, а имя
+        файла проверяем: только `.task` и без разделителей пути.
+        """
+        name = self.path.split("?", 1)[0][len("/models/"):]
+        if "/" in name or "\\" in name or not name.endswith(".task") or name.startswith("."):
+            return self._json({"error": "not found"}, 404)
+        path = MODEL_PATH.parent / name
+        if not path.is_file():
+            return self._json({"error": "not found"}, 404)
+        body = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        # модель неизменна: пусть браузер держит её у себя
+        self.send_header("Cache-Control", "public, max-age=604800, immutable")
+        self.end_headers()
+        self.wfile.write(body)
+        return True
+
     # --- routes
     def do_GET(self):
+        if self.path.startswith("/models/"):
+            if self._model():
+                return
         if self.path.startswith("/api/health"):
             eng = ENGINE
             return self._json({
@@ -266,7 +293,7 @@ class Handler(SimpleHTTPRequestHandler):
         """Vue-клиент живёт на /vue/ с обычными адресами (history-режим роутера).
 
         Файл отдаёт статический обработчик, а всё остальное — например
-        /vue/trainings/morning, открытый по ссылке — должно вернуть точку входа,
+        /vue/workouts/morning, открытый по ссылке — должно вернуть точку входа,
         иначе браузер получит 404 вместо приложения.
         """
         path = self.path.split("?", 1)[0].split("#", 1)[0]
@@ -294,7 +321,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
-        if path not in ("/api/frame", "/api/reset", "/api/replay"):
+        if path not in ("/api/frame", "/api/reset", "/api/replay", "/api/pose"):
             return self._json({"error": "not found"}, 404)
         try:
             payload = self._body()
@@ -302,6 +329,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": str(exc)}, 413)
         except json.JSONDecodeError:
             return self._json({"error": "bad json"}, 400)
+
+        if path == "/api/pose":
+            return self._handle_pose(payload)
 
         if path == "/api/replay":
             return self._save_replay(payload)
@@ -346,6 +376,41 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": f"не удалось сохранить: {DB.last_error}"}, 500)
         return self._json({"ok": True, "id": row_id, "rep": rep,
                            "frames": len(frames), "source": source})
+
+    def _handle_pose(self, payload):
+        """Только скелет, без упражнения: камера-указатель на экране тренировок.
+
+        Тот же детектор, что у /api/frame, но без счётчиков повторов, распознавания
+        поз и записи в журнал: клиент рисует по точкам курсор и ничего не засчитывает.
+        Своя сессия, чтобы не сбивать прогон тренировки в другом окне.
+        """
+        eng = ENGINE
+        if not eng or not eng.ready:
+            return self._json({"error": "модель не загружена: " + (eng.error if eng else "?")}, 503)
+
+        image = payload.get("image") or ""
+        if "," in image:
+            image = image.split(",", 1)[1]
+        try:
+            raw = base64.b64decode(image, validate=False)
+        except Exception:  # noqa: BLE001
+            return self._json({"error": "bad image"}, 400)
+        if not raw:
+            return self._json({"error": "empty image"}, 400)
+
+        try:
+            lms, _world, w, h, ms, mode = eng.detect(raw, get_session("pointer"))
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            return self._json({"error": f"inference failed: {exc}"}, 500)
+
+        return self._json({
+            "detected": bool(lms),
+            "landmarks": [[round(v, 5) for v in p] for p in lms] if lms else None,
+            "width": w, "height": h,
+            "infer_ms": round(ms, 1),
+            "mode": mode,
+        })
 
     def _handle_frame(self, payload):
         eng = ENGINE

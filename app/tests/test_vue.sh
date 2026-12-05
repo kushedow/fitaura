@@ -58,6 +58,7 @@ export const computed = (f) => ({ get value() { return f(); } });
 export const watch = () => {};
 export const nextTick = (f) => f && f();
 export const createApp = () => ({ use() { return this; }, mount() {} });
+export const markRaw = (v) => v;          // MediaStream не должен становиться реактивным
 JS
 cat > "$TMP/stubs/pinia.mjs" <<'JS'
 /* Мини-реализация Pinia: стейт, геттеры, экшены. */

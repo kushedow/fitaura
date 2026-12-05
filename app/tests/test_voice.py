@@ -57,8 +57,14 @@ def main() -> int:
     browser = Browser(chrome, STUB)
 
     def said() -> list[str]:
+        """Что прозвучало: пустую фразу прогревочного `unlockAudio()` не считаем.
+
+        Камера поднимается сама при входе на экран, а вместе с ней греется синтезатор —
+        он говорит пустую строку. Это не подсказка тренировки.
+        """
         value = browser.js("JSON.stringify(window.__said || [])")
-        return json.loads(value) if isinstance(value, str) else []
+        lines = json.loads(value) if isinstance(value, str) else []
+        return [line for line in lines if line.strip()]
 
     def spoken(phrase: str, timeout: float = 15.0) -> bool:
         return bool(wait_for(lambda: phrase in said(), timeout))

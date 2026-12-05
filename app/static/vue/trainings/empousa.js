@@ -10,7 +10,7 @@ export default {
   id: 'empousa',
   uuid: '62796c85-7bcc-4802-b2f9-12c526274b72',
   title: 'Empousa',
-  subtitle: '5 раундов: 20 касаний плеча, 10 высоких коленей, 20 выпрыгиваний, 10 складок',
+  subtitle: 'Плечи, пресс и прыгучесть: упор на руках держится весь раунд',
   level: 'средний',
   tags: ['intense'],
   slug: 'empousa',

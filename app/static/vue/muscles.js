@@ -13,6 +13,7 @@ export const MUSCLE_GROUPS = [
   { id: 'chest', label: 'Грудь', side: 'front' },
   { id: 'lats', label: 'Широчайшие', side: 'back' },
   { id: 'triceps', label: 'Трицепс', side: 'back' },
+  { id: 'biceps', label: 'Бицепс', side: 'front' },
   { id: 'forearms', label: 'Предплечья', side: 'front' },
   { id: 'abs', label: 'Пресс', side: 'front' },
   { id: 'obliques', label: 'Косые', side: 'front' },
@@ -26,15 +27,16 @@ export const MUSCLE_GROUPS = [
 /** Только идентификаторы — для проверок и подсветки. */
 export const MUSCLE_IDS = MUSCLE_GROUPS.map((group) => group.id);
 
-/* Цвета нагрузки: бледный — «почти не работает», оранжевый — «грузится сильнее всех».
-   Считаем плавный переход, чтобы три уровня читались как градиент, а не как флаги. */
-const PALE = [226, 232, 240];      // slate-200
-const ORANGE = [249, 115, 22];     // orange-500
+/* Цвета нагрузки: неактивная мышца — тёмно-серая (чуть светлее тела, но не белая),
+   самая нагруженная — оранжевая. Считаем плавный переход, чтобы уровни читались
+   градиентом, а не флагами. */
+const IDLE = [71, 85, 105];        // slate-600 — «почти не работает»
+const ORANGE = [249, 115, 22];     // orange-500 — «грузится сильнее всех»
 
-/** Цвет зоны по нагрузке 0…1: бледный → оранжевый. */
+/** Цвет зоны по нагрузке 0…1: тёмно-серый → оранжевый. */
 export function muscleColor(intensity) {
   const t = Math.max(0, Math.min(1, Number(intensity) || 0));
-  const mix = PALE.map((c, i) => Math.round(c + (ORANGE[i] - c) * t));
+  const mix = IDLE.map((c, i) => Math.round(c + (ORANGE[i] - c) * t));
   return `rgb(${mix[0]}, ${mix[1]}, ${mix[2]})`;
 }
 

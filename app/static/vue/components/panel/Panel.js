@@ -22,7 +22,7 @@ export default defineComponent({
       training.reset();
       exercise.resetCounter();
       ui.toast('тренировка сброшена', 'ok');
-      router.push({ name: 'trainings' });
+      router.push({ name: 'workouts' });
     }
 
     return { training, ui, resetTraining };

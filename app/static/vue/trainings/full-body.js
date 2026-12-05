@@ -4,9 +4,9 @@ export default {
   id: 'full-body',
   uuid: '8ac57800-5d55-44be-b4f6-ac6f13ab9cec',
   title: 'Круговая на всё тело',
-  subtitle: 'Ноги, корпус и кардио в одном круге',
+  subtitle: 'Сила и кардио на всё тело за один круг',
   level: 'средний',
-  tags: ['intense'],
+  tags: ['strength'],
   items: [
     // Приседания — сбоку
     { kind: 'exercise', uuid: '38e233f3-b32c-5fc1-8ac0-87b2ef9165bb', reps: 15 },

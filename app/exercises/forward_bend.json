@@ -1,0 +1,80 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 21,
+  "id": "forward_bend",
+  "uuid": "0127daed-9058-5ad5-aee2-9ff4d4dc38fe",
+  "name": "Наклон вперёд",
+  "about": "Задняя поверхность бедра и спина: мягкий наклон к стопам",
+  "trains": [
+    "legs",
+    "torso"
+  ],
+  "muscles": {
+    "hamstrings": 1.0,
+    "lower_back": 0.5,
+    "calves": 0.4,
+    "glutes": 0.3
+  },
+  "forms": {
+    "one": "наклон вперёд",
+    "few": "наклона вперёд",
+    "many": "наклонов вперёд",
+    "of": "наклона вперёд"
+  },
+  "kind": "static_hold",
+  "counter": "poses",
+  "sequence_mode": "hold",
+  "step_hold_ms": 400,
+  "release_ms": 400,
+  "max_step_ms": 30000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере, наклоняйтесь к стопам с прямыми коленями",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "chime",
+  "infer_fps": 5,
+  "recognition": [
+    "head",
+    "knee"
+  ],
+  "poses": [
+    {
+      "id": "arms_up",
+      "name": "Руки вверх",
+      "figure": "stand",
+      "hold_ms": 700,
+      "hint": "Встаньте ровно, руки поднимите над головой",
+      "when": {
+        "trunk_max": 12,
+        "hands_overhead_min": 0.05
+      }
+    },
+    {
+      "id": "bend",
+      "name": "Наклон к стопам",
+      "figure": "forward_bend",
+      "hold_ms": 1500,
+      "hint": "Наклонитесь к стопам, колени почти прямые",
+      "when": {
+        "trunk_min": 45,
+        "knee_min": 135,
+        "hands_overhead_max": 0.0
+      }
+    },
+    {
+      "id": "deep",
+      "name": "Тянемся глубже",
+      "figure": "forward_bend",
+      "hold_ms": 3000,
+      "hint": "Тянитесь руками к стопам, спина длинная",
+      "when": {
+        "trunk_min": 60,
+        "knee_min": 150,
+        "hands_overhead_max": -0.3,
+        "elbow_min": 150
+      }
+    }
+  ],
+  "checkpoints": [],
+  "match_grace_ms": 300
+}

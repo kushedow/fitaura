@@ -6,7 +6,7 @@ export default {
   title: 'Корпус и осанка',
   subtitle: 'Статика и удержания: спина, пресс, баланс',
   level: 'спокойный',
-  tags: ['calm'],
+  tags: ['calm', 'strength'],
   items: [
     // Наклон в сторону сидя — фронтально
     { kind: 'exercise', uuid: '5c20a865-56f7-5ba5-b714-5ed429f39095', seconds: 20 },

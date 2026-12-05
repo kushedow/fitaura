@@ -1,6 +1,11 @@
 /* Каталог тренировок: одна тренировка — один js-файл в этой папке.
    Чтобы добавить новую, положите файл рядом и допишите его в TRAININGS. */
 import morning from './morning.js';
+/* Зарядки: короткая, суставная и две спокойные (спина, баланс) — под разное утро. */
+import warmupQuick from './warmup-quick.js';
+import warmupJoints from './warmup-joints.js';
+import warmupBack from './warmup-back.js';
+import warmupBalance from './warmup-balance.js';
 import fullBody from './full-body.js';
 import legs from './legs.js';
 import core from './core.js';
@@ -17,21 +22,36 @@ import eris from './eris.js';
 import eros from './eros.js';
 
 export const TRAININGS = [
-  morning, fullBody, legs, core, pushupLadder,
+  morning, warmupQuick, warmupJoints, warmupBack, warmupBalance,
+  fullBody, legs, core, pushupLadder,
   echo, elektra, empousa, enyo, erebos, eris, eros,
 ];
 
-/* Теги тренировок для фильтра на экране списка: id лежит в файле тренировки
-   (поле `tags`), подписи — здесь. «Моно» — программы, где одно движение
-   повторяется ступенями (лесенка отжиманий, Eris). */
+/* Категории тренировок: это же и теги в файлах тренировок (поле `tags`).
+   Порядок — как на экране «Тренировки»: плитки 3×2, крупные.
+   «Силовые» — программы на силу и мышцы; «Моно» — где одно движение повторяется
+   ступенями (лесенка отжиманий, Eris); «Зарядка» — короткие разогревы; «Спокойные» —
+   растяжка, пресс и баланс; «Интенсивные» — WOD из Freeletics и всё, что на пульс. */
+/* `slug` — адрес страницы категории: спокойные живут на /workouts/chill, остальные
+   совпадают с id. Имена маршрутов — по id (`category-<id>`), чтобы не зависеть от адреса. */
 export const TRAINING_TAGS = [
-  { id: 'warmup', label: 'Зарядка' },
-  { id: 'intense', label: 'Интенсивные' },
-  { id: 'calm', label: 'Спокойные' },
-  { id: 'mono', label: 'Моно' },
+  { id: 'warmup', slug: 'warmup', label: 'Зарядка', icon: '☀️', note: 'размяться' },
+  { id: 'calm', slug: 'chill', label: 'Спокойные', icon: '🌙', note: 'растяжка и пресс' },
+  { id: 'strength', slug: 'strength', label: 'Силовые', icon: '🏋️', note: 'сила и мышцы' },
+  { id: 'intense', slug: 'intense', label: 'Интенсивные', icon: '🔥', note: 'на пульс' },
+  { id: 'mono', slug: 'mono', label: 'Моно', icon: '🔁', note: 'одно движение' },
 ];
 
 export const TAG_IDS = TRAINING_TAGS.map((tag) => tag.id);
+
+/** Плитки категорий: сколько тренировок в каждой — считаем здесь, а не на экране. */
+export function categoryTiles(trainings) {
+  const list = trainings || [];
+  return TRAINING_TAGS.map((tag) => ({
+    ...tag,
+    count: list.filter((training) => (training.tags || []).includes(tag.id)).length,
+  }));
+}
 
 /** Тренировки с тегом; пустой тег — все. */
 export function trainingsByTag(trainings, tag) {
@@ -121,7 +141,12 @@ export function pluralForm(count, forms, fallback = '') {
  * Повторы одного упражнения суммируются, удержания показываются секундами.
  * `resolve` — поиск упражнения по uuid (каталог есть только у клиента).
  */
-export function compositionLabel(training, resolve) {
+/**
+ * Состав тренировки строками: та же сводка, что `compositionLabel`, но число и название
+ * отдельно — в карточке число выделяется, а каждое упражнение идёт своей строкой.
+ * Повторы одного упражнения из разных раундов складываются: это «сколько всего».
+ */
+export function compositionRows(training, resolve) {
   const groups = new Map();
   for (const item of itemsOf(training)) {
     if (item.kind !== 'exercise') continue;
@@ -130,16 +155,24 @@ export function compositionLabel(training, resolve) {
     group.seconds += item.seconds || 0;
     groups.set(item.uuid, group);
   }
-  const parts = [];
+  const rows = [];
   for (const [uuid, group] of groups) {
     const spec = resolve(uuid);
     if (!spec) continue;
     const forms = spec.forms || {};
     const name = (spec.name || '').toLowerCase();
-    if (group.seconds) parts.push(`${group.seconds} с ${forms.of || name}`);
-    else if (group.reps) parts.push(`${group.reps} ${pluralForm(group.reps, forms, name)}`);
+    if (group.seconds) {
+      rows.push({ key: `${uuid}-s`, amount: `${group.seconds} с`, name: forms.of || name });
+    } else if (group.reps) {
+      rows.push({ key: `${uuid}-r`, amount: `${group.reps}`, name: pluralForm(group.reps, forms, name) });
+    }
   }
-  return parts.join(', ');
+  return rows;
+}
+
+/** «12 приседаний, 8 берпи, 20 с планки» — одной строкой: для выгрузки и проверок. */
+export function compositionLabel(training, resolve) {
+  return compositionRows(training, resolve).map((row) => `${row.amount} ${row.name}`).join(', ');
 }
 
 /**

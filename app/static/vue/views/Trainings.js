@@ -1,140 +1,73 @@
-/* Экран «Тренировки»: список готовых тренировок и вход в свободный режим. */
-import { computed, defineComponent, ref } from 'vue';
+/* Экран «Тренировки»: плитки категорий, крупно — под управление рукой.
+
+   Раньше здесь был список тренировок с фильтром по тегам; фильтр мелкий, а курсором
+   в воздухе в мелкое не попасть. Теперь первый шаг — выбор категории: пять больших
+   плиток 3×2 (шестая — вход на проверку камеры), из каждой ведёт своя страница
+   `/workouts/<категория>` с плитками тренировок. */
+import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import { TRAINING_TAGS, compositionLabel, trainingsByTag, validateTrainings } from '../trainings/index.js';
-import { muscleLoad } from '../muscles.js';
-import MuscularAnatomy from '../components/common/MuscularAnatomy.js';
-
-const LEVEL_STYLE = {
-  'лёгкий': 'bg-sky-500/15 text-sky-300 border-sky-400/40',
-  'средний': 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40',
-  'спокойный': 'bg-violet-500/15 text-violet-300 border-violet-400/40',
-  'сложный': 'bg-amber-500/15 text-amber-300 border-amber-400/40',
-};
+import { categoryTiles, validateTrainings } from '../trainings/index.js';
+import HandPointer from '../components/common/HandPointer.js';
 
 export default defineComponent({
   name: 'TrainingsView',
-  components: { MuscularAnatomy },
+  components: { HandPointer },
   setup() {
     const router = useRouter();
     const exercise = useExerciseStore();
     const training = useTrainingStore();
 
-    // фильтр по тегам: '' — все тренировки
-    const activeTag = ref('');
-    const tags = TRAINING_TAGS;
-    const pickTag = (id) => {
-      activeTag.value = activeTag.value === id ? '' : id;
-    };
-
-    const filtered = computed(() => trainingsByTag(training.trainings, activeTag.value));
-
-    const cards = computed(() => filtered.value.map((t) => {
-      // нагрузка на группы мышц: схема слева в карточке показывает, что грузится сильнее
-      const load = muscleLoad(t, exercise.byUuid);
-      return {
-        ...t,
-        stats: training.statsOf(t),
-        // «12 приседаний, 8 берпи, 20 с планки» вместо счётчиков упражнений и перерывов
-        composition: compositionLabel(t, exercise.byUuid),
-        // для схемы: нормированная нагрузка по группам
-        muscles: load.intensity,
-        active: training.run?.id === t.id && !training.run.finishedAt,
-        done: training.run?.id === t.id ? Object.keys(training.run.done || {}).length : 0,
-      };
-    }));
-
+    const tiles = computed(() => categoryTiles(training.trainings));
     // опечатки в uuid из trainings/*.js видно сразу, а не «упражнение пропало»
     const problems = computed(() => validateTrainings(exercise.exercises));
 
-    const openTraining = (id) => router.push({ name: 'training', params: { trainingId: id } });
-    const openFree = () => router.push({ name: 'exercise' });
+    // маршрут каждой категории свой: имя `category-<id>` (адрес может быть slug'ом)
+    const open = (tag) => router.push({ name: `category-${tag}` });
+    const openIntro = () => router.push({ name: 'init-loading' });
 
-    return {
-      cards, problems, openTraining, openFree, training, exercise,
-      activeTag, tags, pickTag,
-      levelStyle: (level) => LEVEL_STYLE[level] || 'bg-slate-700/40 text-slate-300 border-slate-600',
-    };
+    return { tiles, problems, open, openIntro };
   },
   template: `
-  <div class="trainings max-w-[1100px] mx-auto px-4 py-6 grid gap-5">
+  <div class="workouts max-w-[1100px] mx-auto px-6 py-10 grid gap-8">
 
-    <header class="trainings__header grid gap-3">
-      <div class="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 class="trainings__title text-2xl font-extrabold tracking-tight">Тренировки</h1>
-        </div>
-        <button @click="openFree"
-                class="trainings__free px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sm
-                       font-semibold text-slate-200 hover:border-emerald-500/60 hover:text-emerald-200 transition cursor-pointer ">
-          Свободный режим
-        </button>
-      </div>
-
-      <!-- фильтр по тегам: клик выбирает, повторный — снимает -->
-      <div class="trainings__filters flex flex-wrap items-center gap-1.5">
-        <button class="trainings__filter cursor-pointer px-3 py-1 rounded-lg text-[12px] font-semibold border transition"
-                :class="activeTag === '' ? 'trainings__filter--active bg-emerald-500/15 text-emerald-200 border-emerald-400/50'
-                                        : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:border-slate-500'"
-                @click="activeTag = ''">Все</button>
-        <button v-for="tag in tags" :key="tag.id"
-                class="trainings__filter cursor-pointer px-3 py-1 rounded-lg text-[12px] font-semibold border transition"
-                :class="activeTag === tag.id ? 'trainings__filter--active bg-emerald-500/15 text-emerald-200 border-emerald-400/50'
-                                            : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:border-slate-500'"
-                :data-tag="tag.id"
-                @click="pickTag(tag.id)">{{ tag.label }}</button>
-      </div>
+    <header class="workouts__head grid gap-2">
+      <h1 class="workouts__title text-5xl tracking-tight">Тренировки</h1>
+      <p class="workouts__lead text-xl text-slate-400">Выберите, что тренировать</p>
     </header>
 
-    <div v-if="exercise.loading" class="trainings__loading text-sm text-slate-500">загружаю каталог упражнений…</div>
-    <div v-else-if="exercise.error" class="trainings__error text-sm text-red-300">{{ exercise.error }}</div>
+    <!-- пять категорий крупными плитками 3×2; шестая — возврат к проверке камеры -->
+    <div class="workouts__grid grid grid-cols-3 grid-rows-2 gap-5">
+      <button v-for="tile in tiles" :key="tile.id"
+              class="workouts__tile grid content-between justify-items-start gap-2 rounded-3xl
+                     bg-slate-800/70 px-6 py-5 text-left transition
+                     hover:bg-emerald-500/15 ring-1 ring-slate-700/60 hover:ring-emerald-400/60
+                     min-h-[150px] cursor-pointer"
+              data-pointer-click
+              @click="open(tile.id)">
+        <span class="workouts__tile-icon text-3xl" aria-hidden="true">{{ tile.icon }}</span>
+        <span class="workouts__tile-label text-3xl font-semibold tracking-tight text-slate-100">{{ tile.label }}</span>
+        <span class="workouts__tile-meta text-base text-slate-400">
+          {{ tile.note }} · {{ tile.count }} {{ tile.count === 1 ? 'программа' : 'программ' }}
+        </span>
+      </button>
 
-    <div v-if="problems.length"
-         class="trainings__problems rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-[12px] text-amber-200 grid gap-1">
-      <b class="text-amber-100">Проверьте файлы тренировок:</b>
-      <div v-for="p in problems" :key="p">· {{ p }}</div>
+      <button class="workouts__tile workouts__tile--intro grid content-between justify-items-start gap-2
+                     rounded-3xl bg-slate-900/60 px-6 py-5 text-left transition min-h-[150px] cursor-pointer
+                     ring-1 ring-slate-800 hover:ring-slate-500"
+              data-pointer-click
+              @click="openIntro">
+        <span class="workouts__tile-icon text-3xl" aria-hidden="true">📷</span>
+        <span class="workouts__tile-label text-2xl font-semibold tracking-tight text-slate-300">Проверка камеры</span>
+        <span class="workouts__tile-meta text-base text-slate-500">настроить руку</span>
+      </button>
     </div>
 
-    <p v-if="!cards.length" class="trainings__empty text-sm text-slate-500">
-      В этой категории пока пусто — выберите другой тег.
+    <p v-if="problems.length" class="workouts__problems text-base text-amber-300/80">
+      {{ problems.join(' · ') }}
     </p>
 
-    <div class="trainings__list grid gap-3 md:grid-cols-2">
-      <article v-for="card in cards" :key="card.id"
-               class="trainings__card rounded-2xl border bg-slate-900/50 p-4 grid gap-3 content-start cursor-pointer transition"
-               :class="card.active ? 'trainings__card--active border-emerald-400/60' : 'border-slate-700/70 hover:border-slate-500'"
-               @click="openTraining(card.id)">
-
-        <!-- слева схема мышц: бледные зоны — не работают, оранжевые — грузятся сильнее -->
-        <div class="trainings__body flex items-start gap-3">
-          <span class="trainings__anatomy shrink-0">
-            <muscular-anatomy :intensity="card.muscles" :height="156" />
-          </span>
-
-          <div class="trainings__text min-w-0 grid gap-2">
-            <div class="trainings__card-head flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <h2 class="trainings__card-title text-lg font-bold leading-tight">{{ card.title }}</h2>
-                <p class="trainings__card-subtitle text-[13px] text-slate-400 mt-0.5">{{ card.subtitle }}</p>
-              </div>
-              <span class="trainings__level shrink-0 px-2 py-0.5 rounded-lg border text-[11px] font-bold"
-                    :class="levelStyle(card.level)">{{ card.level }}</span>
-            </div>
-
-            <div class="trainings__composition flex items-baseline gap-x-3 gap-y-1 text-[12px] text-slate-400">
-              <p class="trainings__composition-text leading-snug">{{ card.composition }}</p>
-              <span class="trainings__minutes ml-auto shrink-0 text-slate-500">≈ {{ card.stats.minutes }} мин</span>
-            </div>
-
-            <div v-if="card.active" class="trainings__status flex items-center gap-2 text-[12px] text-emerald-300">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              идёт сейчас · сделано {{ card.done }} из {{ card.stats.exercises }}
-            </div>
-          </div>
-        </div>
-      </article>
-    </div>
+    <hand-pointer />
   </div>`,
 });

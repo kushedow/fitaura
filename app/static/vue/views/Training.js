@@ -7,6 +7,8 @@
 import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import DropdownMenu from '../components/common/DropdownMenu.js';
+import LevelMeter from '../components/common/LevelMeter.js';
+import HandPointer from '../components/common/HandPointer.js';
 import PlanCard from '../components/plan/TrainingCard.js';
 import PlanRest from '../components/plan/PlanRest.js';
 import PlanRound from '../components/plan/PlanRound.js';
@@ -18,7 +20,7 @@ import { firstExerciseIndex, planRows, trainingJson, trainingStats } from '../tr
 
 export default defineComponent({
   name: 'TrainingView',
-  components: { DropdownMenu, PlanCard, PlanRest, PlanRound },
+  components: { DropdownMenu, HandPointer, LevelMeter, PlanCard, PlanRest, PlanRound },
   props: { trainingId: { type: String, required: true } },
   setup(props) {
     const router = useRouter();
@@ -63,7 +65,12 @@ export default defineComponent({
       openItem(index);
     };
 
-    const back = () => router.push({ name: 'trainings' });
+    // назад — в категорию программы (первый её тег), иначе к плиткам категорий
+    const back = () => {
+      const tag = (data.value?.tags || [])[0];
+      if (tag) router.push({ name: `category-${tag}` });
+      else router.push({ name: 'workouts' });
+    };
 
     // --- меню «...»: забыть, начать заново, скачать JSON ---
     const menuItems = [
@@ -119,9 +126,12 @@ export default defineComponent({
   template: `
   <div class="training max-w-[900px] mx-auto px-4 py-6 grid gap-5">
 
-    <button @click="back" class="training__back cursor-pointer justify-self-start text-[13px] text-slate-400 hover:text-slate-200 transition">
-      ← все тренировки
-    </button>
+    <!-- крупная кнопка назад: это экран для управления рукой, мелкое в углу не годится -->
+    <button @click="back"
+            class="training__back cursor-pointer justify-self-start rounded-2xl bg-slate-800/80 px-7 py-3.5
+                   text-xl font-semibold tracking-tight text-slate-100 transition
+                   hover:bg-emerald-500/20 ring-1 ring-slate-700 hover:ring-emerald-400/60"
+            data-pointer-click>← назад</button>
 
     <div v-if="!data" class="training__missing rounded-xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
       Тренировка «{{ trainingId }}» не найдена — проверьте файлы в trainings/.
@@ -132,8 +142,8 @@ export default defineComponent({
         <!-- кнопка справа от названия: пока прогон идёт, она продолжает с текущего пункта -->
         <div class="training__head flex items-start justify-between gap-4">
           <div class="training__titles min-w-0 grid gap-1.5">
-            <h1 class="training__title text-2xl font-extrabold tracking-tight">{{ data.title }}</h1>
-            <p class="training__subtitle text-sm text-slate-400">{{ data.subtitle }}</p>
+            <h1 class="training__title text-4xl tracking-tight">{{ data.title }}</h1>
+            <p class="training__subtitle text-lg text-slate-400">{{ data.subtitle }}</p>
           </div>
           <div class="training__actions flex items-center gap-2 shrink-0">
             <button @click="start"
@@ -146,7 +156,7 @@ export default defineComponent({
           </div>
         </div>
         <div class="training__meta flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-slate-400">
-          <span class="training__level px-2 py-0.5 rounded-lg border border-emerald-500/40 text-emerald-300">{{ data.level }}</span>
+          <level-meter class="training__level" :level="data.level" />
           <span>упражнений: <b class="text-slate-200">{{ stats.exercises }}</b></span>
           <span>перерывов: <b class="text-slate-200">{{ stats.rests }}</b></span>
           <span v-if="stats.reps">повторов: <b class="text-slate-200">{{ stats.reps }}</b></span>
@@ -158,11 +168,14 @@ export default defineComponent({
           <span v-else-if="run" class="training__status text-slate-500">
             пройдена {{ Object.keys(run.done || {}).length }} из {{ stats.exercises }}
           </span>
+          <router-link v-if="run && run.finishedAt"
+                       class="training__results text-emerald-300 underline decoration-emerald-500/40 hover:text-emerald-200"
+                       :to="{ name: 'finish', params: { trainingId: trainingId } }">итоги тренировки</router-link>
         </div>
       </header>
 
       <section class="training__plan grid gap-3">
-        <h2 class="training__plan-title text-[11px] uppercase tracking-widest text-slate-500 font-bold">Программа</h2>
+        <h2 class="training__plan-title text-[11px] uppercase tracking-widest text-slate-500">Программа</h2>
 
         <template v-for="row in rows" :key="row.key">
           <!-- заголовок раунда: только у программ, где пункты размечены по раундам -->
@@ -178,5 +191,8 @@ export default defineComponent({
 
       <footer class="training__uuid text-[11px] text-slate-500 font-mono">{{ data.uuid }}</footer>
     </template>
+
+    <!-- указатель рукой: включён по умолчанию, кнопка в углу выключает -->
+    <hand-pointer />
   </div>`,
 });

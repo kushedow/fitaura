@@ -10,7 +10,7 @@ export default {
   id: 'erebos',
   uuid: '27918924-e759-4f1d-9e85-195d829c63e3',
   title: 'Erebos',
-  subtitle: '4 длинных раунда: 10 подъёмов ног, 20 выпадов со сменой, 25 берпи',
+  subtitle: 'Дыхание на длинной дистанции: ноги и пресс без остановки',
   level: 'сложный',
   tags: ['intense'],
   slug: 'erebos',

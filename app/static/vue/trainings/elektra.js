@@ -10,7 +10,7 @@ export default {
   id: 'elektra',
   uuid: '0e391a6e-87e2-4fb0-b01d-3eebfcf8b308',
   title: 'Elektra',
-  subtitle: '4 раунда: складной нож, берпи, приседания, планка с касанием плеча',
+  subtitle: 'Корпус и ноги: складки с берпи в одном темпе',
   level: 'средний',
   tags: ['intense'],
   slug: 'elektra',

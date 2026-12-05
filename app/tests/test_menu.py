@@ -36,7 +36,7 @@ def main() -> int:
         return 0
 
     report = {"fails": []}
-    page = f"{args.url.rstrip('/')}/vue/trainings/{TRAINING}"
+    page = f"{args.url.rstrip('/')}/vue/workouts/{TRAINING}"
     downloads = tempfile.mkdtemp(prefix="fitaura-downloads-")
     browser = Browser(chrome)
 

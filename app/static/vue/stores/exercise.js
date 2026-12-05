@@ -8,6 +8,7 @@ import {
 } from '../sound.js';
 import { replaySource } from '../replays.js';
 import { useTrainingStore } from './training.js';
+import { useCameraStore } from './camera.js';
 import { useUiStore } from './ui.js';
 
 // Частота отправки кадров берётся из упражнения (infer_fps): асанам хватает 5 к/с,
@@ -260,26 +261,25 @@ export const useExerciseStore = defineStore('exercise', {
     },
 
     // ---------- камера ----------
+    /**
+     * Камеру не просим, а берём: она поднимается при старте приложения (общий стор
+     * `camera`) и работает на всех экранах. Здесь только цепляем её поток к своему
+     * `<video>` и запускаем цикл кадров. Если камеры нет — показываем почему, без кнопки.
+     */
     async startCamera() {
       if (this.running) return;
       const ui = useUiStore();
-      // клик по «Включить камеру» — это и есть жест пользователя: без него Safari
-      // молчит и держит AudioContext в suspended, то есть ни тон, ни голос не звучат
+      // разблокировка звука: без жеста Safari держит AudioContext в suspended,
+      // то есть ни тон, ни голос не звучат
       unlockAudio();
-      try {
-        this.stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: 'user' },
-          audio: false,
-        });
-      } catch (err) {
-        this.error = err.name === 'NotAllowedError'
-          ? 'доступ к камере запрещён — разрешите его в браузере'
-          : `камера недоступна: ${err.message}`;
-        ui.toast(this.error, 'error');
+      const stream = await useCameraStore().ensure();
+      if (!stream) {
+        this.error = useCameraStore().error;
         return;
       }
+      this.stream = stream;
       if (this.video) {
-        this.video.srcObject = this.stream;
+        this.video.srcObject = stream;
         await this.video.play().catch(() => {});
       }
       this.error = '';
@@ -289,7 +289,6 @@ export const useExerciseStore = defineStore('exercise', {
       this.replayBuffer = [];
       this.missStreak = 0;
       this.t0 = performance.now();
-      ui.toast('камера включена', 'ok');
       this._loop();
     },
 
@@ -489,10 +488,8 @@ export const useExerciseStore = defineStore('exercise', {
       stopHoldTone(0.03);
       this.lastFrameAt = 0;
       clearTimeout(this._timer);
-      if (this.stream) {
-        for (const track of this.stream.getTracks()) track.stop();
-        this.stream = null;
-      }
+      // камера общая: её не гасим, только отпускаем свой поток
+      this.stream = null;
       if (this.video) this.video.srcObject = null;
       this.landmarks = null;
       this.body = null;

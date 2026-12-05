@@ -10,7 +10,7 @@ export default {
   id: 'eris',
   uuid: 'e540b740-4f5d-4534-8e54-0bcf346c6436',
   title: 'Eris',
-  subtitle: '5 раундов: 10 отжиманий и 10 приседов на одной ноге',
+  subtitle: 'Сила без инвентаря: отжимания и присед на одной ноге в паре',
   level: 'сложный',
   tags: ['intense', 'mono'],
   slug: 'eris',

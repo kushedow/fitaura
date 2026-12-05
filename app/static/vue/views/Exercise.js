@@ -175,12 +175,13 @@ export default defineComponent({
       stopRest();
       training.finishRun();
       ui.toast('тренировка пройдена — так держать', 'ok');
-      router.push({ name: 'training', params: { trainingId: run.value.id } });
+      // последний пункт — на экран итогов: схема с подсветкой и статистика
+      router.push({ name: 'finish', params: { trainingId: run.value.id } });
     }
 
     function leaveToTraining() {
       if (run.value) router.push({ name: 'training', params: { trainingId: run.value.id } });
-      else router.push({ name: 'trainings' });
+      else router.push({ name: 'workouts' });
     }
 
     // --- что показать по адресу ---
@@ -249,7 +250,7 @@ export default defineComponent({
         <span v-if="runTitle" class="exercise__program text-[11px] uppercase tracking-widest text-slate-500 font-bold truncate">
           {{ runTitle }}
         </span>
-        <h1 class="exercise__title text-base font-bold truncate">{{ exercise.exercise?.name || '—' }}</h1>
+        <h1 class="exercise__title text-base truncate">{{ exercise.exercise?.name || '—' }}</h1>
       </div>
     </header>
 

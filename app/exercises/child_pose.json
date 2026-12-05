@@ -1,0 +1,82 @@
+{
+  "schema": "fitaura.exercise/v1",
+  "order": 22,
+  "id": "child_pose",
+  "uuid": "2af85424-856b-5adf-8fd0-a92fa21a8825",
+  "name": "Поза ребёнка",
+  "about": "Спина и поясница: спокойное складывание с выдохом",
+  "trains": [
+    "torso",
+    "legs"
+  ],
+  "muscles": {
+    "lower_back": 0.8,
+    "glutes": 0.4,
+    "abs": 0.3,
+    "quads": 0.3,
+    "shoulders": 0.2
+  },
+  "forms": {
+    "one": "поза ребёнка",
+    "few": "позы ребёнка",
+    "many": "поз ребёнка",
+    "of": "позы ребёнка"
+  },
+  "kind": "static_hold",
+  "counter": "poses",
+  "sequence_mode": "hold",
+  "step_hold_ms": 400,
+  "release_ms": 400,
+  "max_step_ms": 30000,
+  "view": "side",
+  "view_hint": "Встаньте боком к камере: колени на полу, руки вытянуты вперёд",
+  "requires_basis": "image",
+  "angles_3d": "off",
+  "sound": "chime",
+  "infer_fps": 5,
+  "recognition": [
+    "head",
+    "arm",
+    "hips"
+  ],
+  "poses": [
+    {
+      "id": "kneel",
+      "name": "Опускаемся на колени",
+      "figure": "crouch",
+      "hold_ms": 900,
+      "hint": "Опуститесь на колени, таз на пятки",
+      "when": {
+        "hip_height_max": 1.0,
+        "knee_max": 120
+      }
+    },
+    {
+      "id": "fold",
+      "name": "Складываемся вперёд",
+      "figure": "child",
+      "hold_ms": 1500,
+      "hint": "Наклонитесь вперёд и положите лоб на коврик",
+      "when": {
+        "hip_height_max": 0.8,
+        "knee_max": 110,
+        "trunk_min": 35
+      }
+    },
+    {
+      "id": "breathe",
+      "name": "Дышим в позе",
+      "figure": "child",
+      "hold_ms": 3000,
+      "hint": "Руки тянутся вперёд, дышите спокойно",
+      "when": {
+        "hip_height_max": 0.7,
+        "knee_max": 100,
+        "trunk_min": 50,
+        "elbow_min": 140
+      }
+    }
+  ],
+  "checkpoints": [],
+  "match_grace_ms": 300
+}
