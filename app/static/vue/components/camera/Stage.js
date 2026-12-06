@@ -2,8 +2,12 @@
 
    Сам компонент отвечает за поток и раскладку: `<video>` и `<canvas>` живут здесь,
    оверлей рисует `useSkeletonOverlay`. Всё, что поверх, — отдельные компоненты:
-   рамка по краям (`StageFrame`), кольцо точности (`AccuracyRing`), счётчик повторов
-   (`RepCounter`) и подсказка (`StageHint`).
+   рамка по краям (`StageFrame`), счётчик повторов (`RepCounter`) и подсказка
+   (`StageHint`). Кольца точности здесь нет: точность показывается в плитках поз и в
+   панели справа.
+
+   Отдельная подсказка приходит пропом `hint` — это перерыв: пока он идёт, внизу кадра
+   висит «перерыв 12 с · дальше: Приседания», и она важнее любых подсказок по технике.
 
    Точность, счётчик и подсказка показываются только когда скелет распознан
    (`exercise.recognized` — видно требуемые упражнением части тела). Без человека
@@ -19,15 +23,18 @@ import { useExerciseStore } from '../../stores/exercise.js';
 import { useUiStore } from '../../stores/ui.js';
 import { useSkeletonOverlay } from '../../composables/useSkeletonOverlay.js';
 import { gestureSeen, speechProblem, speechWorked, unlockByButton } from '../../sound.js';
-import AccuracyRing from './AccuracyRing.js';
 import RepCounter from './RepCounter.js';
 import StageFrame from './StageFrame.js';
 import StageHint from './StageHint.js';
 
 export default defineComponent({
   name: 'CameraStage',
-  components: { AccuracyRing, RepCounter, StageFrame, StageHint },
-  setup() {
+  components: { RepCounter, StageFrame, StageHint },
+  props: {
+    /** Готовая подсказка сверху (перерыв). Пусто — показываем обычные подсказки. */
+    hint: { type: String, default: '' },
+  },
+  setup(props) {
     const exercise = useExerciseStore();
     const ui = useUiStore();
 
@@ -40,8 +47,12 @@ export default defineComponent({
        («встаньте боком», «встаньте лицом», «встаньте, чтобы вас было видно»). Дальше
        свежая подсказка на несколько секунд, потом постоянная подсказка текущей позы. */
     const frameHint = computed(() => exercise.frameHint);
-    const hintText = computed(() => frameHint.value
+    const ownHint = computed(() => frameHint.value
       || (ui.hintActive() ? ui.hintText : exercise.currentHint));
+    /* Идёт перерыв — говорим только про него: ракурс и техника в этот момент не нужны. */
+    const hintText = computed(() => props.hint || ownHint.value);
+    /* Янтарная — только про кадр: во время перерыва даже она уступает место отдыху. */
+    const hintTone = computed(() => (frameHint.value && !props.hint ? 'warn' : 'hint'));
     const counterUnit = computed(() => (exercise.isHold ? 'удержаний' : 'повторов'));
 
     /* Кнопка нужна только тому, кто совсем не трогает мышь и клавиатуру: любой настоящий
@@ -53,7 +64,8 @@ export default defineComponent({
     const problem = computed(() => (speechWorked.value ? '' : speechProblem.value));
 
     return {
-      exercise, ui, video, canvas, hintText, frameHint, counterUnit, needSound, problem,
+      exercise, ui, video, canvas, hintText, hintTone, frameHint, counterUnit,
+      needSound, problem,
       unlockSound: unlockByButton,
     };
   },
@@ -84,8 +96,10 @@ export default defineComponent({
     <!-- Низ кадра одним блоком: сверху объявления про звук, под ними показатели
          (скорость распознавания слева, счётчик повторов справа), в самом низу — подсказка.
          Так подсказка может растягиваться по ширине (до 75 % кадра), не наезжая ни на
-         показатели, ни на кнопку звука: всё стоит столбиком. -->
-    <div class="stage__bottom absolute inset-x-0 bottom-0 z-10 px-4 pb-3
+         показатели, ни на кнопку звука: всё стоит столбиком. Нижнего отступа у блока нет
+         («pb-0»): плашка подсказки прижата к нижней границе кадра, как ярлык панели —
+         к правой. -->
+    <div class="stage__bottom absolute inset-x-0 bottom-0 z-10 px-4 pb-0
                 flex flex-col items-center gap-2 pointer-events-none">
 
       <!-- объявления про звук: кнопки живые, поэтому события мыши им возвращаем -->
@@ -136,9 +150,9 @@ export default defineComponent({
 
       <!-- ракурс и видимость важнее техники: их подсказка показывается и без распознанного
            скелета, потому что именно из-за неё скелета и не хватает -->
-      <div v-if="frameHint || (exercise.recognized && hintText)"
+      <div v-if="hint || frameHint || (exercise.recognized && hintText)"
            class="stage__hint flex w-full justify-center">
-        <stage-hint class="max-w-[75%]" :text="hintText" :tone="frameHint ? 'warn' : 'hint'" />
+        <stage-hint class="max-w-[75%]" :text="hintText" :tone="hintTone" />
       </div>
     </div>
   </div>`,

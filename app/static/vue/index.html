@@ -42,23 +42,28 @@
      в разметке класс был, а правило висело на другом селекторе). */
   .mirrored { transform: scaleX(-1); }
 
-  /* Плашка сверху экрана упражнения: трапеция шире сверху, уже снизу, все углы
-     скруглены. Форму рисует SVG (`TabShape.js`), здесь только цвета и отступы. */
-  .exercise__tab {
+  /* Плашка сверху экрана упражнения (компонент `components/camera/ExerciseTab.js`):
+     трапеция шире сверху, уже снизу, все углы скруглены. Форму рисует SVG (`TabShape.js`),
+     здесь только цвета и отступы. Размеры у режимов разные — пауза ниже (в ней одна
+     строка), счёт и перерыв выше (плюс полоса прогресса). */
+  .exercise-tab {
     position: relative;
+    display: grid;                /* полоса прогресса и строка кнопок — в столбик */
+    gap: 6px;
     min-width: 340px;
     max-width: min(620px, 92vw);
     padding: 12px 34px 16px;
   }
-  .exercise__tab--start {
+  .exercise-tab--start {
     padding: 8px 34px 12px;
   }
-  .exercise__tab--start .exercise__start {
+  .exercise-tab--free { min-width: 300px; }
+  /* кнопка «Начать» — это текст на плашке, а не кнопка с фоном: убираем оформление */
+  .exercise-tab__start {
     background: none;
     border: 0;
     font-size: inherit;
   }
-  .exercise__tab--free { min-width: 300px; }
 
   .tab-shape__path {
     fill: rgba(15, 23, 42, 0.95);
@@ -67,24 +72,26 @@
   }
   /* Ярлык-переключатель списка упражнений у правого края: тёмная трапеция,
      широкая сторона прижата к краю кадра. */
-  .exercise__panel-toggle .tab-shape__path {
+  .panel-toggle .tab-shape__path {
     fill: rgba(15, 23, 42, 0.95);
     stroke: none;                 /* обводки нет: форму читает заливка */
   }
-  .exercise__panel-toggle:hover .tab-shape__path {
+  .panel-toggle:hover .tab-shape__path {
     fill: rgba(30, 41, 59, 0.98);
   }
+  /* Полоски хода тренировки: сделанные упражнения горят, остальные ждут. */
+  .panel-toggle__bar--todo { background: rgba(71, 85, 105, 0.8); }
+  .panel-toggle__bar--done { background: rgba(110, 231, 183, 0.95); }
 
-  /* Подсказка внизу кадра: та же трапеция, но основанием вниз и с голубым контуром. */
+  /* Подсказка внизу кадра: та же трапеция, но основанием вниз и без контура — форму
+     читает заливка, как у ярлыка панели. Тон предупреждения остаётся только в цвете
+     текста (`.stage-hint--warn`), рамки вокруг него нет. */
   .stage-hint .tab-shape__path {
-    fill: rgba(2, 6, 23, 0.88);
-    stroke: rgba(56, 189, 248, 0.45);
-  }
-  .stage-hint--warn .tab-shape__path {
-    stroke: rgba(251, 191, 36, 0.55);
+    fill: rgba(2, 6, 23, 0.9);
+    stroke: none;
   }
 
-  .exercise__tab--start .tab-shape__path {
+  .exercise-tab--start .tab-shape__path {
     fill: rgb(52, 211, 153);
     stroke: rgb(52, 211, 153);
   }

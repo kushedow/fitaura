@@ -240,7 +240,7 @@ class PoseSequenceCounter:
             hint = voice.describe(
                 errors, self.hint_count,
                 failed=self.failed_conditions(pose, m),
-                pose_hint=pose.get("hint"),
+                pose_hint=voice.pose_hint_variant(pose.get("hint"), self.hint_count),
             )
             if hint:
                 self.t_hint = t
@@ -348,7 +348,12 @@ class PoseSequenceCounter:
                 "caught": caught,
                 "progress": [1.0] * total if (self.status == "done" or window) else list(self.progress),
                 "names": [p.get("name", f"поза {i + 1}") for i, p in enumerate(self.poses)],
-                "hints": [p.get("hint", "") for p in self.poses],
+                # вариант авторской подсказки: в файле это строка или список фраз,
+                # клиенту всегда уходит одна строка (счёт подсказок двигает выбор)
+                "hints": [
+                    voice.pose_hint_variant(p.get("hint"), self.hint_count) or ""
+                    for p in self.poses
+                ],
                 "holds": [p.get("hold_ms", self.step_hold_ms) for p in self.poses],
                 "status": self.status,
             },

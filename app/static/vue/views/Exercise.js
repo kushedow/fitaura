@@ -21,23 +21,25 @@
        кнопок («Начать», «пропустить перерыв», план справа) можно добраться рукой.
    Жест «руки скрещены» держим 3 с, и это ровно нажатие «⏸»: то же toggleCounting,
       та же пауза, только без мыши. */
-import { computed, defineComponent, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import StageArea from '../components/camera/StageArea.js';
+import ExerciseTab from '../components/camera/ExerciseTab.js';
 import PoseSteps from '../components/camera/Poses.js';
-import RestCard from '../components/common/RestCard.js';
 import HandPointer from '../components/common/HandPointer.js';
-import TabShape from '../components/common/TabShape.js';
+import PanelToggle from '../components/camera/PanelToggle.js';
 import SidePanel from '../components/panel/Panel.js';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
-import { isItemComplete, itemTarget } from '../trainings/index.js';
+import { isItemComplete, itemTarget, planRows } from '../trainings/index.js';
 import { sayContinue, sayExercise, sayRest } from '../sound.js';
 
 export default defineComponent({
   name: 'ExerciseView',
-  components: { StageArea, PoseSteps, RestCard, SidePanel, HandPointer, TabShape },
+  components: {
+    StageArea, ExerciseTab, PoseSteps, SidePanel, HandPointer, PanelToggle,
+  },
   setup() {
     const route = useRoute();
     const router = useRouter();
@@ -110,12 +112,30 @@ export default defineComponent({
 
     // --- перерыв ---
     const restLeft = ref(0);
+    const restTotal = ref(0);       // сколько секунд было в начале: по нему считается прогресс
     let restTimer = 0;
+
+    /* Перерыв показывается двумя местами: заполняющийся прогресс в плашке сверху (вместо
+       сегментов по повторам) и текст в подсказке внизу кадра. Отдельной карточки больше
+       нет — она отнимала у камеры высоту, а говорила то же самое. */
+    const restProgress = computed(() => {
+      const total = restTotal.value;
+      if (!total) return 0;
+      return Math.max(0, Math.min(1, (total - restLeft.value) / total));
+    });
+    const restHint = computed(() => (isRest.value
+      ? `перерыв ${restLeft.value} с · дальше: ${nextLabel.value}`
+      : ''));
 
     // Пришли с отдыха — к названию упражнения добавим «Продолжаем». Флаг ставит
     // stopRest, а фразу говорит объявление начала упражнения: так «Продолжаем»
     // и название звучат одним предложением, а не двумя подряд.
     let pendingContinue = false;
+
+    /* Перерыв кончился или его пропустили — следующее упражнение должно **считаться
+       сразу**. Иначе переход на новый пункт ставил бы паузу (обычный вход в тренировку
+       ждёт «Начать»), и человек после каждого отдыха нажимал бы кнопку заново. */
+    let autoContinue = false;
 
     function stopRest(clear = true, announce = false) {
       const wasResting = Boolean(restTimer);
@@ -134,12 +154,14 @@ export default defineComponent({
       stopRest();
       if (current?.kind !== 'rest') return;
       exercise.pause();
-      restLeft.value = current.seconds || 30;
+      restTotal.value = current.seconds || 30;
+      restLeft.value = restTotal.value;
       if (current.seconds) sayRest();
       restTimer = setInterval(() => {
         restLeft.value = Math.max(0, restLeft.value - 1);
         if (restLeft.value === 0) {
-          stopRest(false, true);          // отдых кончился — «Продолжаем»
+          autoContinue = true;            // отдых кончился — считаем следующее сразу
+          stopRest(false, true);          // и говорим «Продолжаем»
           next();
         }
       }, 1000);
@@ -178,20 +200,30 @@ export default defineComponent({
       router.push({ name: 'exercise', query: { training: run.value.id, item: String(index) } });
     }
 
+    /* «Пропустить перерыв»: тот же переход, но с продолжением счёта. */
+    function skipRest() {
+      autoContinue = true;
+      next();
+    }
+
     function next() {
       const idx = run.value?.index;
-      if (idx == null) return;
+      if (idx == null) {              // свободный режим: переходить некуда
+        autoContinue = false;
+        return;
+      }
       if (item.value?.kind === 'exercise') {
         const reps = training.currentReps;
         if (reps > 0 || training.currentHoldMs > 0) training.finishSet();
         training.completeItem(idx, reps);
       }
       if (idx + 1 < items.value.length) {
-        stopRest(false, true);           // отдых пропустили кнопкой — тоже «Продолжаем»
+        stopRest(false, true);           // уходим с отдыха — объявление скажет «Продолжаем»
         goItem(idx + 1);
         return;
       }
       stopRest();
+      autoContinue = false;           // страница уходит на итоги: флаг больше не нужен
       training.finishRun();
       ui.toast('тренировка пройдена — так держать', 'ok');
       // последний пункт — на экран итогов: схема с подсветкой и статистика
@@ -215,6 +247,58 @@ export default defineComponent({
        мониторе камера получает всё место, а план возвращается одним нажатием. */
     const panelOpen = ref(true);
     const togglePanel = () => { panelOpen.value = !panelOpen.value; };
+
+    /* Полоски на ярлыке — это ход тренировки: одна полоска на упражнение плана (перерывы
+       не считаем), закрашены сделанные. Номер раунда берём из пункта: по нему ярлык
+       разводит полоски на группы с увеличенным просветом. В свободном режиме плана нет —
+       ярлык показывает нейтральные полоски. */
+    const toggleBars = computed(() => (run.value
+      ? planRows(training.runTraining, run.value, exercise.byUuid, {
+        currentReps: training.currentReps,
+      })
+        .filter((row) => row.kind === 'exercise')
+        .map((row) => ({
+          key: row.key,
+          done: Boolean(row.done),
+          round: items.value[row.index]?.round ?? null,
+        }))
+      : []));
+
+    /* Режим плашки одним словом — по нему компонент решает, что показать в середине и
+       справа: «Начать» / сегменты повторов с паузой / прогресс отдыха с пропуском /
+       просто название. */
+    const tabMode = computed(() => {
+      if (!run.value) return 'free';
+      if (isRest.value) return 'rest';
+      return counting.value ? 'running' : 'start';
+    });
+
+    /* Высота плашки и отступ плиток поз под ней. Высота у режимов разная (65…95 px),
+       поэтому не константа, а замер: раньше в `Poses.js` стояло 112 px, и в паузе под
+       плашкой зияло полсотни пикселей пустоты, а при настройке плашки отступ врал. */
+    const tabEl = ref(null);
+    const tabH = ref(0);
+    let tabObserver = null;
+    let tabFrame = 0;
+
+    function measureTab() {
+      const el = tabEl.value && tabEl.value.$el;
+      const h = el ? el.getBoundingClientRect().height : 0;
+      if (h) tabH.value = Math.round(h);
+    }
+
+    function scheduleTabMeasure() {
+      if (tabFrame) return;
+      tabFrame = requestAnimationFrame(() => {
+        tabFrame = 0;
+        measureTab();
+      });
+    }
+
+    /* Плитки начинаются через 12 px после плашки: зазор, чтобы рамка плитки не липла
+       к скосу трапеции. Пока высота не измерена — прежние 112 px, чтобы плитки не
+       прыгали на первом кадре. */
+    const posesTop = computed(() => (tabH.value ? tabH.value + 12 : 112));
 
     /* Плашка сверху: в тренировке это «Раунд X. Название», в свободном режиме —
        просто название упражнения. Номер раунда берём из пункта плана: он есть только
@@ -315,8 +399,12 @@ export default defineComponent({
         if (current?.kind === 'exercise') exercise.selectByUuid(current.uuid, true);
         else if (!exercise.exerciseId && exercise.exercises.length) exercise.select(exercise.exercises[0].id);
         startRest(current);
-        // пришли из списка тренировок — ждём кнопки «Начать», кадры не считаем
-        if (current?.kind === 'exercise') exercise.pause();
+        /* Пришли из списка тренировок — ждём кнопки «Начать», кадры не считаем.
+           Но если это продолжение после перерыва, счёт идёт сразу: пауза там была бы
+           лишним нажатием, а распознавание — выключенным до него. */
+        const carryOn = autoContinue;
+        autoContinue = false;
+        if (current?.kind === 'exercise' && !carryOn) exercise.pause();
         return;
       }
 
@@ -344,15 +432,29 @@ export default defineComponent({
       // подтягиваем упражнение того повтора, который открыли
       if (!q.training && q.replay) exercise.selectByUuid(String(q.replay));
     }, { immediate: true });
+    onMounted(() => {
+      nextTick(scheduleTabMeasure);
+      const el = tabEl.value && tabEl.value.$el;
+      if (typeof ResizeObserver === 'function' && el) {
+        tabObserver = new ResizeObserver(scheduleTabMeasure);
+        tabObserver.observe(el);
+      }
+      window.addEventListener('resize', scheduleTabMeasure);
+    });
+
     onBeforeUnmount(() => {
       stopRest();
       clearAdvance();
+      if (tabObserver) tabObserver.disconnect();
+      if (tabFrame) cancelAnimationFrame(tabFrame);
+      window.removeEventListener('resize', scheduleTabMeasure);
     });
 
     return {
-      exercise, training, run, isRest, restLeft, nextLabel, next, leaveToTraining,
+      exercise, training, run, isRest, restLeft, nextLabel, next, skipRest, leaveToTraining,
       replayTarget, counting, toggleCounting, uiMode, startLabel, panelOpen, togglePanel,
-      headerTitle, segments,
+      toggleBars, headerTitle, segments, restHint, restProgress,
+      tabMode, tabEl, posesTop,
     };
   },
   template: `
@@ -361,116 +463,39 @@ export default defineComponent({
     <div class="exercise__body w-full flex-1 min-h-0 px-4 py-3 grid gap-4"
          :class="panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_380px]' : 'lg:grid-cols-1'">
 
-      <section class="exercise__main relative min-h-0 flex flex-col gap-3">
-        <!-- перерыв между упражнениями -->
-        <rest-card v-if="isRest" :left="restLeft" :next="nextLabel" @skip="next" />
+      <!-- Колонка кадра: плашка висит поверх её верха (absolute), камера занимает всё
+           остальное. Ничего не перекрывается по вертикали: позы и ярлык панели стоят
+           внутри кадра и отсчитываются от измеренной высоты плашки. -->
+      <section class="exercise__main relative min-h-0 flex flex-col">
 
-        <!-- видео или повтор на его месте; во время перерыва камера остаётся
-             смонтированной, просто на паузе -->
-
-    <!-- Плашка сверху по центру. В паузе — одна зелёная кнопка «Начать»; во время
-         выполнения — назад, «Раунд X. Упражнение», пауза и сегментированный прогресс.
-         Форма плашки — трапеция с косыми боками (см. index.html, .exercise__tab). -->
-        <!-- плашка висит над верхом основной колонки: и над кадром, и над карточкой перерыва -->
-        <header class="exercise__header absolute left-1/2 -translate-x-1/2 top-0 z-20
-                       grid justify-items-center"
+        <header class="exercise__header absolute left-1/2 top-0 z-20 -translate-x-1/2"
                 :data-uuid="exercise.exercise?.uuid">
+          <!-- Плашка-трапеция: одна разметка на четыре режима (пауза, счёт, перерыв,
+               свободный режим) — см. components/camera/ExerciseTab.js -->
+          <exercise-tab ref="tabEl"
+                        :mode="tabMode" :title="headerTitle" :start-label="startLabel"
+                        :segments="segments" :rest-progress="restProgress"
+                        @back="leaveToTraining" @toggle="toggleCounting" @skip="skipRest" />
+        </header>
 
-      <!-- пауза: только «Начать», как в макете -->
-      <div v-if="run && !counting && !isRest"
-           class="exercise__tab exercise__tab--start grid grid-cols-[auto_1fr_auto] items-center gap-3">
-        <tab-shape class="exercise__tab-shape" />
-
-        <button class="exercise__back grid place-items-center w-9 h-9 shrink-0 rounded-lg text-emerald-950/80
-                       hover:text-emerald-950 transition"
-                data-pointer-click
-                aria-label="назад"
-                @click="leaveToTraining">←</button>
-
-        <button class="exercise__start cursor-pointer text-center font-bold text-emerald-950 transition
-                       hover:text-emerald-900"
-                data-pointer-click
-                :data-running="counting ? 'yes' : 'no'"
-                @click="toggleCounting">{{ counting ? 'Пауза' : startLabel }}</button>
-
-        <!-- распорка той же ширины, что кнопка «назад»: средний столбец стоит по центру -->
-        <span class="exercise__gap w-9" aria-hidden="true"></span>
-      </div>
-
-      <!-- выполнение: назад, название с раундом, пауза и сегменты прогресса -->
-      <div v-else-if="run && !isRest" class="exercise__tab exercise__tab--running grid gap-1.5">
-        <tab-shape class="exercise__tab-shape" />
-        <span class="exercise__segments flex items-center gap-1">
-          <span v-for="segment in segments" :key="segment.i"
-                class="exercise__segment h-2 flex-1 rounded-sm transition-colors"
-                :class="segment.done
-                  ? 'exercise__segment--done bg-emerald-400'
-                  : segment.current ? 'exercise__segment--current bg-slate-100' : 'bg-slate-600'"
-                :data-done="segment.done ? '1' : '0'"
-                :data-current="segment.current ? '1' : '0'"></span>
-        </span>
-
-        <span class="exercise__row grid grid-cols-[auto_1fr_auto] items-center gap-3">
-          <button class="exercise__back grid place-items-center w-9 h-9 shrink-0 rounded-lg text-slate-300
-                         hover:text-slate-100 transition"
-                  data-pointer-click
-                  aria-label="назад"
-                  @click="leaveToTraining">←</button>
-
-          <span class="exercise__title min-w-0 px-6 truncate text-center">{{ headerTitle }}</span>
-
-          <button class="exercise__pause grid place-items-center w-9 h-9 shrink-0 rounded-lg text-slate-300
-                         hover:text-amber-200 transition"
-                  data-pointer-click
-                  aria-label="пауза"
-                  @click="toggleCounting">⏸</button>
-        </span>
-      </div>
-
-      <!-- свободный режим: упражнение смотрят, вести нечего — только назад и название -->
-      <div v-else class="exercise__tab exercise__tab--free">
-        <tab-shape class="exercise__tab-shape" />
-        <span class="exercise__row grid grid-cols-[auto_1fr_auto] items-center gap-3">
-          <button class="exercise__back grid place-items-center w-9 h-9 shrink-0 rounded-lg text-slate-300
-                         hover:text-slate-100 transition"
-                  data-pointer-click
-                  aria-label="назад"
-                  @click="leaveToTraining">←</button>
-          <span class="exercise__title min-w-0 truncate text-center">{{ headerTitle }}</span>
-          <span class="exercise__gap w-9" aria-hidden="true"></span>
-        </span>
-      </div>
-    </header>
         <div class="exercise__stage relative flex-1 min-h-0">
-          <stage-area :replay="replayTarget" />
+          <stage-area :replay="replayTarget" :hint="restHint" />
 
-          <!-- ярлык-переключатель списка упражнений: трапеция, прижатая к правому краю.
-             Широкая сторона — у края кадра, скос смотрит внутрь, поэтому форма отражена
-             слева направо (base="right"). -->
-        <button class="exercise__panel-toggle absolute right-0 top-1/2 -translate-y-1/2 z-20
-                       grid justify-items-center content-center gap-1.5 pl-4 pr-3 py-10
-                       cursor-pointer transition"
-                :title="panelOpen ? 'свернуть список упражнений' : 'показать список упражнений'"
-                :aria-expanded="panelOpen ? 'true' : 'false'"
-                data-pointer-click
-                @click="togglePanel">
-          <tab-shape class="exercise__panel-shape" base="right" :slant="16" :radius="14" />
-          <!-- три полоски: широкая, широкая, узкая — как в макете -->
-          <span class="exercise__panel-bar h-1.5 rounded-sm bg-slate-300" style="width: 30px"></span>
-          <span class="exercise__panel-bar h-1.5 rounded-sm bg-slate-300" style="width: 30px"></span>
-          <span class="exercise__panel-bar h-1.5 rounded-sm bg-slate-300" style="width: 18px"></span>
-        </button>
+          <!-- ярлык-переключатель списка упражнений: полоски на нём — ход тренировки -->
+          <panel-toggle :open="panelOpen" :items="toggleBars" @toggle="togglePanel" />
 
-        <!-- эталонные позы — поверх кадра слева, сверху вниз: глаз и так на камере,
+          <!-- эталонные позы — поверх кадра слева, сверху вниз: глаз и так на камере,
                а отдельной полосой под ней они отнимали высоту у видео -->
-          <pose-steps v-if="!replayTarget" class="exercise__poses absolute left-3 top-[7rem]" />
+          <pose-steps v-if="!replayTarget" :top-inset="posesTop"
+                      class="exercise__poses absolute left-3" />
         </div>
       </section>
 
       <!-- min-w-0: длинное название упражнения в плане иначе растягивает колонку
-           и вылезает за окно — сетка уважает min-content детей -->
+           и вылезает за окно — сетка уважает min-content детей. Ни рамки, ни фона нет:
+           панель живёт на общем фоне экрана, и кадр с ней не спорят. -->
       <aside v-if="panelOpen"
-             class="exercise__aside min-w-0 min-h-0 overflow-y-auto rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">
+             class="exercise__aside min-w-0 min-h-0 overflow-y-auto rounded-2xl p-4 grid gap-3 content-start">
         <side-panel />
       </aside>
     </div>

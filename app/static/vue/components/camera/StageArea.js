@@ -13,6 +13,8 @@ export default defineComponent({
   props: {
     /** {uuid, index} если в адресе открыт повтор, иначе null */
     replay: { type: Object, default: null },
+    /** Готовая подсказка сверху: перерыв («перерыв 12 с · дальше: …»). Пусто — нет её. */
+    hint: { type: String, default: '' },
   },
   setup(props) {
     const replaying = computed(() => Boolean(props.replay));
@@ -23,6 +25,8 @@ export default defineComponent({
   <div class="stage-area h-full min-h-0 grid gap-3">
     <replay-panel v-if="replaying" class="stage-area__replay"
                   :uuid="replay.uuid" :rep-number="replay.index" />
-    <div v-show="!replaying" class="stage-area__camera h-full min-h-0"><camera-stage /></div>
+    <div v-show="!replaying" class="stage-area__camera h-full min-h-0">
+      <camera-stage :hint="hint" />
+    </div>
   </div>`,
 });

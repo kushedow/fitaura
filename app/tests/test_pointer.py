@@ -296,11 +296,11 @@ def test_crossed_arms(report):
                 .config.globalProperties.$pinia.state.value.exercise;
               return JSON.stringify({ paused: s.paused, gesture: s.gesture,
                 pointer: !!document.querySelector('.hand-pointer__canvas'),
-                button: (document.querySelector('.exercise__start') || {}).textContent?.trim() }); })()""")
+                button: (document.querySelector('.exercise-tab__start') || {}).textContent?.trim() }); })()""")
 
         cdp.check(report, 'в паузе указатель рукой включён', '\"pointer\":true' in (state() or ''),
                   str(state()))
-        browser.js("document.querySelector('.exercise__start').click()")
+        browser.js("document.querySelector('.exercise-tab__start').click()")
         time.sleep(1.5)
         cdp.check(report, 'во время счёта указателя нет', '\"pointer\":false' in (state() or ''),
                   str(state()))

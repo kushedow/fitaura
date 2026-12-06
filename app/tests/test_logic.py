@@ -857,6 +857,52 @@ def test_alignment_score():
     return fails
 
 
+def test_hint_variants():
+    """Авторская подсказка позы: одна фраза или несколько вариантов.
+
+    `hint` в файле упражнения может быть строкой или списком строк — тогда каждая
+    следующая подсказка берёт следующий вариант (`pose_hint_variant` на сервере,
+    `poseHint` на клиенте). У отжиманий список есть: «Примите упор лёжа», «Выпрямите
+    руки», «Выпрямите ноги» — человеку мало одной формулировки.
+    """
+    import json as _json
+    fails = []
+    for path in sorted((server.EXERCISES_DIR).glob("*.json")):
+        spec = _json.loads(path.read_text("utf-8"))
+        for pose in spec.get("poses") or []:
+            hint = pose.get("hint")
+            if hint is None:
+                continue
+            variants = hint if isinstance(hint, list) else [hint]
+            if not all(isinstance(line, str) and line.strip() for line in variants):
+                fails.append(f"{path.name}/{pose.get('id')}: подсказка не строка и не список строк")
+
+    # на сервере варианты идут по кругу
+    sys.path.insert(0, str(server.APP_DIR))
+    from core import voice as _voice
+    picked = [_voice.pose_hint_variant(["а", "б"], i) for i in range(3)]
+    if picked != ["а", "б", "а"]:
+        fails.append(f"pose_hint_variant не чередует варианты: {picked}")
+    if _voice.pose_hint_variant("одна фраза", 5) != "одна фраза":
+        fails.append("pose_hint_variant испортил строку-подсказку")
+    if _voice.pose_hint_variant([], 0) is not None:
+        fails.append("pose_hint_variant на пустом списке вернул не None")
+
+    # счётчик берёт вариант из спеки, а не сырое поле
+    counter_src = (server.APP_DIR / "core" / "counter.py").read_text("utf-8")
+    if "voice.pose_hint_variant(" not in counter_src:
+        fails.append("счётчик подставляет варианты подсказок как есть — нужен pose_hint_variant")
+
+    pushup = _json.loads((server.EXERCISES_DIR / "pushup.json").read_text("utf-8"))
+    phrases = [line for pose in pushup["poses"]
+               for line in (pose.get("hint") if isinstance(pose.get("hint"), list) else [pose.get("hint")])]
+    for phrase in ("Примите упор лёжа", "Выпрямите руки", "Выпрямите ноги",
+                   "Опуститесь вниз", "Поднимитесь вверх"):
+        if phrase not in phrases:
+            fails.append(f"у отжиманий нет подсказки «{phrase}»")
+    return fails
+
+
 def test_target_and_hints():
     """Эталонный скелет позы и голосовые подсказки: расхождения → паттерн → фраза."""
     from core import voice as vg
@@ -1093,13 +1139,12 @@ def test_components_split():
     stage = component("Stage.js").read_text("utf-8")
     poses = component("Poses.js").read_text("utf-8")
     area = component("StageArea.js").read_text("utf-8")
-    rest = component("RestCard.js").read_text("utf-8")
 
     # 1. в экране — только компоненты, без сырой разметки видео и поз
     for tag in ("<video", "<canvas", "<svg"):
         if tag in view:
             fails.append(f"в экране упражнения остался сырой тег {tag}")
-    for block in ("<stage-area", "<pose-steps", "<rest-card", "<side-panel"):
+    for block in ("<stage-area", "<pose-steps", "<side-panel"):
         if block not in view:
             fails.append(f"экран не использует компонент {block}")
 
@@ -1120,9 +1165,25 @@ def test_components_split():
     if "v-show" not in area:
         fails.append("StageArea.js размонтирует камеру (нужен v-show, иначе поток гаснет)")
 
-    # 5. карточка перерыва ничего не считает сама: время приходит пропом
-    if "props:" not in rest or "emits:" not in rest:
-        fails.append("RestCard.js должен брать время пропом и сообщать о пропуске")
+    # 5. перерыв не отдельная карточка: время и прогресс живут в экране, а показывают их
+    #    плашка сверху и подсказка внизу кадра (карточку `rest` убрали)
+    if "<rest-card" in view or "RestCard" in view:
+        fails.append("перерыв снова отдельной карточкой: текст идёт в подсказку кадра")
+    if "<exercise-tab" not in view or "restProgress" not in view:
+        fails.append("плашка не вынесена в компонент <exercise-tab>")
+    tab = component("ExerciseTab.js").read_text("utf-8")
+    for needle, why in [
+        ("'exercise-tab--' + mode", "в плашке нет модификатора режима"),
+        ("isRest", "в плашке нет режима перерыва"),
+        ("exercise-tab__segments", "в плашке нет сегментов по повторам"),
+        ("restProgress", "перерыв без заполняющегося прогресса"),
+    ]:
+        if needle not in tab:
+            fails.append(f"{why} ({needle})")
+    # разметка плашки живёт в компоненте, а не в экране
+    for doubled in ("exercise-tab__back", "exercise-tab__title", "exercise-tab__row"):
+        if doubled in view:
+            fails.append(f"в экране осталась разметка плашки: {doubled}")
     return fails
 
 
@@ -1309,9 +1370,9 @@ def test_accuracy_accounting():
     if "liveAccuracy()" not in exercise:
         fails.append("нет геттера liveAccuracy")
 
-    # плитки поз показывают точность рядом с зелёной галочкой
-    if "poses__accuracy" not in poses:
-        fails.append("на плитке позы нет точности")
+    # точности на плитке нет: она показывается в панели, а не рядом с каждым шагом
+    if "poses__accuracy" in poses:
+        fails.append("на плитке позы снова точность — она должна жить в панели")
 
     # среднее по оценкам — отдельная функция
     if "export function meanScores" not in accuracy:
@@ -1599,15 +1660,20 @@ def test_program_cards():
     if "export const BODY_PARTS = ['legs', 'torso', 'arms']" not in draw:
         fails.append("в draw.js нет списка BODY_PARTS")
 
-    # кнопка «Начать / Пауза» — на экране упражнения, справа вверху
+    # кнопка «Начать / Продолжить / Пауза» — в плашке, состояние считает экран
     screen = (vue / "views" / "Exercise.js").read_text("utf-8")
+    tab = component("ExerciseTab.js").read_text("utf-8")
     for needle, why in [
-        ("exercise__start", "нет кнопки «Начать / Пауза» на экране упражнения"),
-        ("{{ counting ? 'Пауза' : 'Начать' }}", "кнопка не меняет подпись на «Пауза»"),
+        ("<exercise-tab", "нет плашки упражнения на экране"),
+        ("@toggle=\"toggleCounting\"", "кнопка плашки не переключает счёт"),
         ("exercise.pause()", "счёт не встаёт на паузу по кнопке"),
+        ("'Продолжить' : 'Начать'", "подпись не меняется на «Продолжить» после старта"),
+        ("start-label", "экран не передаёт подпись в плашку"),
     ]:
         if needle not in screen:
             fails.append(f"{why} ({needle})")
+    if "exercise-tab__start" not in tab or "exercise-tab__pause" not in tab:
+        fails.append("в плашке нет кнопок «Начать» и «Пауза»")
     return fails
 
 
@@ -2355,7 +2421,7 @@ def test_audio_unlock():
         gsrc = gestures.read_text("utf-8")
         for needle, why in [
             ("export function armsCrossed", "нет распознавания скрещённых рук"),
-            ("CROSSED_HOLD_MS = 2000", "жест держится не 2 секунды"),
+            ("CROSSED_HOLD_MS = 3000", "жест держится не 3 секунды"),
         ]:
             if needle not in gsrc:
                 fails.append(f"жесты: {why} ({needle})")
@@ -2419,8 +2485,9 @@ def test_audio_unlock():
     poses = (VUE / "components" / "camera" / "Poses.js").read_text("utf-8")
     if "monochrome: '#ffffff'" not in poses or "accent: '#34d399'" not in poses:
         fails.append("фигурка позы не в цветах программы (белое тело, зелёный акцент)")
-    if "w-24 h-24" not in poses:
-        fails.append("фигурка позы не увеличена (нужен w-24 h-24)")
+    # фигурка масштабируется под кадр (`sizeOf` → width/height в style), а не классом
+    if "sizeOf" not in poses or "sizeOf(i) + 'px'" not in poses:
+        fails.append("фигурка позы не масштабируется под кадр (нужен sizeOf)")
 
     stage = (VUE / "components" / "camera" / "Stage.js").read_text("utf-8")
     for banned in ("Включить камеру", "stage__start-button", "startCamera()"):
@@ -3064,11 +3131,12 @@ def test_init_flow():
 def test_training_menu():
     """Меню тренировки: «Забыть», «Начать заново», «Скачать JSON».
 
-    Отдельной страницы программы больше нет, поэтому меню живёт в шапке экрана
-    упражнения: действия те же, но кнопки стоят рядом с «Начать / Пауза».
+    Отдельной страницы программы больше нет, а в узкой плашке сверху для меню не
+    нашлось места: оно переехало в правую панель, рядом с «Сбросить тренировку»
+    (`components/panel/Panel.js`). Пункты и действия — те же.
     """
     fails = []
-    screen = (server.STATIC_DIR / "vue" / "views" / "Exercise.js").read_text("utf-8")
+    screen = (server.STATIC_DIR / "vue" / "components" / "panel" / "Panel.js").read_text("utf-8")
 
     # 1. пункты меню
     for label in ("Забыть", "Начать заново", "Скачать JSON"):
@@ -3239,10 +3307,16 @@ def test_lead_voice():
         fails.append("stopRest говорит «Продолжаем» отдельно от названия")
 
     # оба пути выхода из отдыха — по таймеру и кнопкой — объявляют о продолжении
-    if "stopRest(false, true);          // отдых кончился" not in view:
-        fails.append("на конце таймера отдыха нет объявления")
-    if "stopRest(false, true);           // отдых пропустили" not in view:
-        fails.append("при пропуске отдыха кнопкой нет объявления")
+    # и продолжают счёт: флаг autoContinue (см. applyRoute), пауза не ставится
+    timer = re.search(r"restLeft\.value === 0\) \{(.*?)\}", view, re.S)
+    if not timer or "autoContinue = true;" not in timer.group(1) \
+            or "stopRest(false, true);" not in timer.group(1):
+        fails.append("на конце таймера отдыха нет объявления и продолжения счёта")
+    skip = re.search(r"function skipRest\(\) \{(.*?)\n    \}", view, re.S)
+    if not skip or "autoContinue = true;" not in skip.group(1) or "next();" not in skip.group(1):
+        fails.append("при пропуске отдыха кнопкой нет объявления и продолжения счёта")
+    if "if (current?.kind === 'exercise' && !carryOn) exercise.pause();" not in view:
+        fails.append("после отдыха ставится пауза — счёт не продолжается")
     if "stopRest(false)" in view.replace("stopRest(false, true)", ""):
         fails.append("есть выход из отдыха без объявления")
 

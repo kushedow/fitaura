@@ -9,6 +9,7 @@ import {
   stopSpeaking, unlockByButton, voiceReport,
 } from './sound.js';
 import { viewPhrase } from './engine/pipeline.js';
+import { poseHint } from './engine/figures.js';
 import { armsCrossed, CROSSED_HOLD_MS } from './engine/gestures.js';
 import {
   accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
@@ -893,6 +894,18 @@ check('заливка полоски ограничена 0…100',
 check('подпись «86%» и «—»', accuracyLabel(86) === '86%' && accuracyLabel(null) === '—',
       `${accuracyLabel(86)} / ${accuracyLabel(null)}`);
 
+// варианты авторской подсказки позы: строка или список, список идёт по кругу
+check('подсказка позы: строкой тоже работает', poseHint('Выпрямите руки', 2) === 'Выпрямите руки',
+      poseHint('Выпрямите руки', 2));
+const rotation = [0, 1, 2, 3, 4].map((i) => poseHint(['а', 'б', 'в'], i)).join('');
+check('подсказка позы: варианты идут по кругу', rotation === 'абваб', rotation);
+check('подсказка позы: пустой список — пусто', poseHint([], 0) === '', poseHint([], 0));
+const pushupSpec = catalog.find((e) => e.id === 'pushup');
+const pushupHints = (pushupSpec.poses || []).flatMap((pose) => (Array.isArray(pose.hint) ? pose.hint : [pose.hint]));
+for (const phrase of ['Примите упор лёжа', 'Выпрямите руки', 'Выпрямите ноги', 'Опуститесь вниз', 'Поднимитесь вверх']) {
+  check(`отжимания: подсказка «${phrase}»`, pushupHints.includes(phrase), pushupHints.join(' / '));
+}
+
 // 19. счёт повторов голосом — по-русски, как и подсказки
 check('1 → один', ruNumber(1) === 'один', ruNumber(1));
 check('2 → два', ruNumber(2) === 'два', ruNumber(2));
@@ -1248,6 +1261,25 @@ check('кадр между позами не портит точность', hel
 exercise._apply(frameReply(0, 1, 0, 'done:0'));
 check('окно после повтора не считается удержанием', exercise.liveAccuracy === null,
       `live=${exercise.liveAccuracy}`);
+
+// 22c. Рамка по краям: при съёмке сбоку дальняя рука закрыта корпусом, и её «не видно» —
+// норма. Бока красятся по одной, передней руке; у фронтальных — каждый за свою.
+const levelsOf = (body) => {
+  exercise.body = body;
+  return JSON.stringify(exercise.frameLevels);
+};
+const hiddenFarArm = { head: 0.92, legs: 0.9, arm_l: 0.16, arm_r: 0.93, arm: 0.93 };
+check('рамка: боком — обе стороны по передней руке',
+      levelsOf(hiddenFarArm) === '{"top":"high","bottom":"high","left":"high","right":"high"}',
+      levelsOf(hiddenFarArm));
+exercise.selectByUuid(catalog.find((e) => e.id === 'arm_raise').uuid, true);
+check('рамка: фронтально — закрытая рука краснеет',
+      levelsOf(hiddenFarArm) === '{"top":"high","bottom":"high","left":"bad","right":"high"}',
+      levelsOf(hiddenFarArm));
+check('рамка: без поля «передняя рука» считаем по лучшей из пары',
+      levelsOf({ head: 0.92, legs: 0.9, arm_l: 0.16, arm_r: 0.93 })
+        === '{"top":"high","bottom":"high","left":"bad","right":"high"}',
+      levelsOf({ head: 0.92, legs: 0.9, arm_l: 0.16, arm_r: 0.93 }));
 
 const failing = results.filter((r) => !r.ok);
 

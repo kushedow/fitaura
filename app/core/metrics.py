@@ -270,7 +270,8 @@ def body_visibility(metrics):
     """Видимость частей тела для рамки по краям видео, 0…1.
 
     Верх — голова, низ — ноги, бока — руки. Берём «лучшую» из парных точек:
-    при съёмке сбоку дальняя нога закрыта, и это нормально.
+    при съёмке сбоку дальняя нога закрыта, и это нормально. `arm` — «лучшая» из рук,
+    передняя: по ней красятся бока, когда упражнение снимают сбоку.
     """
     if not metrics:
         return None
@@ -279,11 +280,15 @@ def body_visibility(metrics):
         return float(metrics.get(name) or 0.0)
 
     legs = min(max(get("vis_knees"), get("vis_knee")), get("vis_ankles"))
+    arm_l = get("vis_arm_l")
+    arm_r = get("vis_arm_r")
     return {
         "head": round(get("vis_head"), 3),
         "legs": round(legs, 3),
-        "arm_l": round(get("vis_arm_l"), 3),
-        "arm_r": round(get("vis_arm_r"), 3),
+        "arm_l": round(arm_l, 3),
+        "arm_r": round(arm_r, 3),
+        # передняя рука: при съёмке сбоку дальняя закрыта корпусом, и краснеть ей не за что
+        "arm": round(max(arm_l, arm_r), 3),
     }
 
 

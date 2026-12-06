@@ -76,7 +76,7 @@ def main() -> int:
             return s.run ? s.run.id : ''; })()"""))
 
     def start_label() -> str:
-        return js("(document.querySelector('.exercise__start') || {}).textContent?.trim()") or ''
+        return js("(document.querySelector('.exercise-tab__start') || {}).textContent?.trim()") or ''
 
     try:
         print("проверяю меню тренировки:")
@@ -93,17 +93,17 @@ def main() -> int:
               items == ["Забыть", "Начать заново", "Скачать JSON"], " / ".join(items))
 
         # клик мимо закрывает меню
-        js("document.querySelector('.exercise__title').click()")
+        js("document.querySelector('.exercise-tab__title').click()")
         time.sleep(0.3)
         check(report, "клик мимо закрывает меню", visible_items() == [], " / ".join(visible_items()))
 
         # счёт по кнопке: пришли из тренировки — «Начать», после нажатия — «Пауза»
         check(report, "после выбора тренировки счёт стоит на паузе", start_label() == "Начать",
               start_label())
-        js("document.querySelector('.exercise__start').click()")
+        js("document.querySelector('.exercise-tab__start').click()")
         time.sleep(1.5)
         check(report, "кнопка «Начать» становится «Паузой»", start_label() == "Пауза", start_label())
-        js("document.querySelector('.exercise__start').click()")
+        js("document.querySelector('.exercise-tab__start').click()")
         time.sleep(1.0)
         check(report, "повторное нажатие возвращает «Начать»", start_label() == "Начать", start_label())
 
@@ -117,7 +117,7 @@ def main() -> int:
         # «Начать заново»: свежий прогон, первый пункт, счёт на паузе
         browser.open(page)
         browser.wait_js("document.querySelector('.menu__button') ? 1 : 0", 20.0)
-        js("document.querySelector('.exercise__start').click()")      # прогон начат
+        js("document.querySelector('.exercise-tab__start').click()")      # прогон начат
         time.sleep(1.5)
         open_menu()
         js("""[...document.querySelectorAll('.menu__item')]

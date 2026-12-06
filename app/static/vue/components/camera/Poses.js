@@ -1,10 +1,9 @@
-/* Плитки поз: схема человечка из figures.json, имя, полоса прогресса удержания
-   и точность, с которой поза взята.
+/* Плитки поз: схема человечка из figures.json, имя и полоса прогресса удержания.
 
-   Плитка и точность отвечают на разные вопросы: зелёная плитка — «поза поймана»
-   (условия выполнялись hold_ms), а число рядом — с какой техникой её держали
-   (средняя точность кадров удержания). Без числа зелёные плитки и низкая
-   точность упражнения выглядели противоречием.
+   Точности на плитке нет: число рядом с каждым шагом дублировало то, что и так видно в
+   панели справа (средняя точность упражнения), и отнимало у плиток высоту — столбик
+   хуже влезал в кадр. Сама оценка никуда не делась: она по-прежнему считается по позам
+   (`training.poseAccuracy`) и показывается в панели.
 
    Фигурка нарисована теми же цветами, что человечек на плитках программ: белое тело,
    тренируемые части (`trains`) — зелёным акцентом. Поэтому плитки тёмные, как карточки
@@ -24,26 +23,28 @@
    текущую видно по размеру — она вдвое крупнее. Подпись позы масштабируется вместе с
    кадром (`--pose-font`), иначе на большом окне она утопает, а на маленьком не влезает. */
 
-const TOP_INSET = 112;      // плитки начинаются ниже плашки сверху
+const TOP_INSET = 112;      // запасной отступ: пока плашку не измерили (проп `topInset`)
 const BOTTOM_INSET = 92;    // и не доходят до плашки скорости распознавания
 const GAP = 0;              // плитки стоят вплотную, зазоров нет
-const NAME_H = 56;          // подпись с точностью под фигуркой
+const NAME_H = 56;          // подпись под фигуркой
 const NAME_H_COMPACT = 18;  // в тесном режиме у неактивных плиток подписи нет
 const MIN_UNIT = 26;        // меньше фигурка уже не читается
 const COMFORT = 56;         // если фигурки пришлось уменьшить мельче — лучше спрятать подписи
 const MAX_UNIT = 96;        // обычный размер неактивной позы
 import { computed, defineComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { accuracyLabel, accuracyStyle } from '../../accuracy.js';
 import { figureToSvg } from '../../draw.js';
 import { ensureFigures, figures } from '../../figures.js';
 import { useExerciseStore } from '../../stores/exercise.js';
-import { useTrainingStore } from '../../stores/training.js';
 
 export default defineComponent({
   name: 'PoseSteps',
-  setup() {
+  props: {
+    /** Насколько плитки отступают от верха кадра: высота плашки сверху + зазор.
+        Меряет экран (`posesTop` в `views/Exercise.js`) — у режимов плашки она разная. */
+    topInset: { type: Number, default: TOP_INSET },
+  },
+  setup(props) {
     const exercise = useExerciseStore();
-    const training = useTrainingStore();
 
     // фигуры общие на всё приложение: свой запрос на каждую плитку не нужен
     onMounted(ensureFigures);
@@ -66,11 +67,11 @@ export default defineComponent({
       const reserve = bottom
         ? bottom.getBoundingClientRect().height + 12
         : BOTTOM_INSET;
-      available.value = Math.max(0, height - TOP_INSET - reserve);
+      available.value = Math.max(0, height - props.topInset - reserve);
     }
 
-    /* Следим и за кадром, и за самим столбиком: его высота меняется, когда появляется
-       подпись точности, — без этого пересчёта столбик вырастал уже после подгонки.
+    /* Следим и за кадром, и за самим столбиком: его высота меняется, когда меняются
+       подписи поз, — без этого пересчёта столбик вырастал уже после подгонки.
        Наблюдателя ставим, когда элемент появился: на монтировании плиток ещё нет
        (`v-if`), и ссылка пустая. */
     /* Всё, что читает и меняет размеры, — только через кадр: в обработчике ResizeObserver
@@ -93,10 +94,8 @@ export default defineComponent({
 
     const poses = computed(() => {
       const spec = exercise.exercise;
-      const scores = training.poseAccuracy || [];
       const list = (exercise.poses || []).map((pose, i) => {
         const figure = spec?.poses?.[i]?.figure;
-        const accuracy = typeof scores[i] === 'number' ? scores[i] : null;
         return {
           ...pose,
           svg: figureToSvg(figures.value?.[figure], {
@@ -105,9 +104,6 @@ export default defineComponent({
             accent: '#34d399',
           }),
           fill: Math.min(1, pose.done ? 1 : pose.progress || 0) * 100,
-          accuracy,
-          accuracyLabel: accuracy == null ? '' : accuracyLabel(accuracy),
-          accuracyClass: accuracy == null ? '' : accuracyStyle(accuracy, 'text'),
         };
       });
       /* Текущая поза — первой: она вдвое крупнее и должна быть видна всегда, даже если
@@ -119,8 +115,8 @@ export default defineComponent({
     /* Раскладка столбика: текущая поза вдвое крупнее, остальные одного размера.
        Размер подбираем **по факту**: после отрисовки меряем высоту столбика и, если она
        больше доступной, уменьшаем фигурки (и в конце прячем подписи у неактивных поз).
-       Считать «на бумаге» бесполезно: высоту плитки задают ещё подпись, точность и
-       отступы, и любая формула разъезжается с реальностью. */
+       Считать «на бумаге» бесполезно: высоту плитки задают ещё подпись и отступы, и
+       любая формула разъезжается с реальностью. */
     const unit = ref(MAX_UNIT);
     const compact = ref(false);
     let adjustLeft = 0;
@@ -195,15 +191,20 @@ export default defineComponent({
     /* Пересчёт запускаем ПОСЛЕ отрисовки: в момент срабатывания вотчера элемента ещё нет,
        и ссылка на контейнер пустая. */
     watch(() => poses.value.length, () => nextTick(restack));
+    /* Плашка сменила режим — высота другая, а значит и место под плитки: пересчитываем
+       доступную высоту и заново подгоняем размер фигурок. */
+    watch(() => props.topInset, () => nextTick(restack));
     watch(available, () => { adjustLeft = 8; nextTick(adjust); });
     onMounted(() => nextTick(restack));
 
-    return { setRoot, poses, sizeOf, compact, nameSize };
+    const topInset = computed(() => props.topInset);
+
+    return { setRoot, poses, sizeOf, compact, nameSize, topInset };
   },
   template: `
   <div v-if="poses.length" :ref="setRoot"
        class="poses pointer-events-none flex flex-col items-stretch"
-       :style="{ gap: '0px', '--pose-font': nameSize + 'px' }">
+       :style="{ gap: '0px', '--pose-font': nameSize + 'px', top: topInset + 'px' }">
     <div v-for="(pose, i) in poses" :key="pose.index"
          class="poses__item relative overflow-hidden rounded-xl border px-2 pt-2 pb-1.5
  grid justify-items-center gap-1 transition-all duration-200 bg-slate-900/80 backdrop-blur-sm"
@@ -225,10 +226,6 @@ export default defineComponent({
            :class="pose.done ? 'text-emerald-200' : pose.active ? 'text-sky-200' : 'text-slate-400'">
         {{ pose.name }}
       </div>
-
-      <span v-if="pose.accuracyLabel && (!compact || pose.active)"
-            class="poses__accuracy t-pose relative leading-none tabular-nums font-bold"
-            :class="pose.accuracyClass">{{ pose.accuracyLabel }}</span>
 
       <span v-if="pose.done"
             class="poses__check absolute top-0.5 right-1.5 text-emerald-400 font-black">✓</span>

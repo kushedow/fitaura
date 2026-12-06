@@ -88,7 +88,7 @@ def main() -> int:
         return bool(wait_for(lambda: phrase in said(), timeout))
 
     def title() -> str:
-        text = browser.js("(document.querySelector('.exercise__title') || {}).textContent || ''")
+        text = browser.js("(document.querySelector('.exercise-tab__title') || {}).textContent || ''")
         return (text or "").strip()
 
     try:

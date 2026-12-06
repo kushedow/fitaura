@@ -394,6 +394,22 @@ def fallback_phrase(errors, rank: int = 0) -> tuple[str, str, float, float] | No
     return f"{verb} {obj} {tail}", name, dx, dy
 
 
+def pose_hint_variant(hint, index: int = 0) -> str | None:
+    """Авторская подсказка позы: одна фраза или несколько вариантов.
+
+    В файле упражнения `hint` может быть строкой или списком строк. Список нужен там, где
+    одной формулировки мало: у отжиманий это «Примите упор лёжа», «Выпрямите руки»,
+    «Выпрямите ноги». Вариант выбирает счётчик подсказок — каждая следующая берёт другую
+    фразу по кругу, поэтому одно и то же не повторяется дважды подряд.
+    """
+    if isinstance(hint, (list, tuple)):
+        variants = [str(line) for line in hint if line]
+        if not variants:
+            return None
+        return variants[index % len(variants)]
+    return hint or None
+
+
 def describe(errors, rank: int = 0, failed=None, pose_hint: str | None = None) -> dict | None:
     """Подсказка целиком, от самого точного источника к самому общему.
 

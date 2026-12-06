@@ -58,11 +58,6 @@ export default defineComponent({
       ? muscleLoad(data.value, exercise.byUuid)
       : { intensity: {}, groups: [] }));
 
-    const topGroups = computed(() => load.value.groups
-      .filter((g) => g.intensity > 0.05)
-      .slice(0, 3)
-      .map((g) => g.label));
-
     /**
      * Построчно по упражнениям: строки плана (`planRows`) сворачиваем по упражнению —
      * в программах с раундами одно движение идёт несколькими пунктами.
@@ -120,45 +115,49 @@ export default defineComponent({
     const toTrainings = () => router.push({ name: 'workouts' });
 
     return {
-      data, stats, elapsed, load, topGroups, rows,
+      data, stats, elapsed, load, rows,
       totalReps, doneExercises, accuracy, toTrainings,
     };
   },
   template: `
   <div class="finish max-w-[900px] mx-auto px-4 py-8 grid gap-6">
 
-    <header class="finish__hero grid gap-1.5">
-      <p class="finish__eyebrow uppercase tracking-[0.2em] text-emerald-400">тренировка пройдена</p>
-      <h1 class="finish__title tracking-tight">{{ data.title }}</h1>
-      <p class="finish__subtitle text-slate-400">{{ data.subtitle }}</p>
+    <!-- шапка по центру: бейдж, название. Подзаголовок («Разбудить тело и разогнать
+         кровь») убран: на итогах он повторяет то, что человек только что сделал -->
+    <header class="finish__hero grid justify-items-center gap-1.5 text-center">
+      <p class="finish__eyebrow rounded-full border border-emerald-400/40
+                bg-emerald-500/15 px-4 py-1.5 uppercase tracking-[0.2em] text-emerald-300">
+        тренировка пройдена
+      </p>
+      <h1 class="finish__title text-center tracking-tight">{{ data.title }}</h1>
     </header>
 
-    <div class="finish__body grid gap-6 md:grid-cols-[210px_1fr] items-start">
+    <!-- карточка результатов: схема — 30 % ширины, итоги и список — 70 % -->
+    <div class="finish__body grid gap-6 md:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] items-start
+                rounded-3xl border border-slate-700/70 bg-slate-900/40 p-5">
 
       <!-- схема: нагруженные зоны пульсируют по очереди -->
       <div class="finish__figure grid justify-items-center gap-2">
         <muscular-anatomy :intensity="load.intensity" :height="330" animated />
-        <p v-if="topGroups.length" class="finish__legend text-center leading-snug text-slate-500">
-          сильнее всего:<br><span class="text-slate-300">{{ topGroups.join(' · ') }}</span>
-        </p>
       </div>
 
       <div class="finish__details grid gap-5">
 
-        <dl class="finish__summary grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div class="finish__stat rounded-xl bg-slate-800/60 px-3 py-2 grid gap-0.5">
+        <!-- итоги столбиком: подпись слева, значение справа — четыре строки вместо сетки -->
+        <dl class="finish__summary grid grid-cols-1 gap-2">
+          <div class="finish__stat flex items-baseline justify-between gap-3 rounded-xl bg-slate-800/60 px-4 py-2.5">
             <dt class="uppercase tracking-wider text-slate-500">время</dt>
             <dd class="finish__stat-value text-white tabular-nums leading-tight">{{ elapsed }}</dd>
           </div>
-          <div class="finish__stat rounded-xl bg-slate-800/60 px-3 py-2 grid gap-0.5">
+          <div class="finish__stat flex items-baseline justify-between gap-3 rounded-xl bg-slate-800/60 px-4 py-2.5">
             <dt class="uppercase tracking-wider text-slate-500">упражнений</dt>
             <dd class="finish__stat-value text-white tabular-nums leading-tight">{{ doneExercises }} / {{ rows.length }}</dd>
           </div>
-          <div class="finish__stat rounded-xl bg-slate-800/60 px-3 py-2 grid gap-0.5">
+          <div class="finish__stat flex items-baseline justify-between gap-3 rounded-xl bg-slate-800/60 px-4 py-2.5">
             <dt class="uppercase tracking-wider text-slate-500">повторов</dt>
             <dd class="finish__stat-value text-white tabular-nums leading-tight">{{ totalReps }}</dd>
           </div>
-          <div class="finish__stat rounded-xl bg-slate-800/60 px-3 py-2 grid gap-0.5">
+          <div class="finish__stat flex items-baseline justify-between gap-3 rounded-xl bg-slate-800/60 px-4 py-2.5">
             <dt class="uppercase tracking-wider text-slate-500">точность</dt>
             <dd class="finish__stat-value text-white tabular-nums leading-tight">{{ accuracy === null ? '—' : accuracy + '%' }}</dd>
           </div>
@@ -181,13 +180,16 @@ export default defineComponent({
           </ul>
         </section>
 
+        <!-- кнопка живёт в колонке с итогами: под списком упражнений, а не отдельной
+             полосой под всем экраном -->
+        <div class="finish__actions flex justify-end">
+          <button class="finish__to-list cursor-pointer px-9 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400
+ text-emerald-950 font-bold tracking-tight transition"
+                  @click="toTrainings">К тренировкам</button>
+        </div>
+
       </div>
     </div>
 
-    <footer class="finish__actions flex justify-end">
-      <button class="finish__to-list cursor-pointer px-9 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400
- text-emerald-950 font-bold tracking-tight transition"
-              @click="toTrainings">К тренировкам</button>
-    </footer>
   </div>`,
 });

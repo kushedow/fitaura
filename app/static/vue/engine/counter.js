@@ -18,7 +18,7 @@
 
 import { clamp, pyRound } from './geometry.js';
 import { DEFAULT_SPAN, METRIC_SPANS } from './metrics.js';
-import { buildHint, compareWithTarget, pickHint, TARGET_JOINTS } from './figures.js';
+import { buildHint, compareWithTarget, pickHint, poseHint, TARGET_JOINTS } from './figures.js';
 
 /** Разбор ключа условия: "knee_min" -> ["knee", "min"]. */
 function parseCondition(key) {
@@ -186,16 +186,21 @@ export class PoseSequenceCounter {
         && (this.tHint === null || (t - this.tHint) >= this.hintEveryMs)
         && (PoseSequenceCounter.alignment(m, poseNow) || 0) < 85) {
       const [, errors] = compareWithTarget(this.book, m, poseNow.figure);
+      /* Сначала пробуем сказать, какую точку и куда подвинуть; если расхождений нет —
+         берём авторскую фразу позы (у отжиманий их несколько вариантов, они идут по кругу
+         от подсказки к подсказке: «Примите упор лёжа», «Выпрямите руки», «Выпрямите ноги»). */
       const chosen = pickHint(errors, this.hintCount);
-      const text = buildHint(errors, 0.18, 0.45, this.hintCount);
-      if (text && chosen !== null) {
+      const moved = buildHint(errors, 0.18, 0.45, this.hintCount);
+      const text = moved || poseHint(poseNow.hint, this.hintCount);
+      if (text) {
         this.tHint = t;
         this.hintCount += 1;
         events.push({
           type: 'hint', msg: text,
-          joint: TARGET_JOINTS[chosen[0]],
-          dx: pyRound(chosen[1], 2),
-          dy: pyRound(chosen[2], 2),
+          pattern: moved ? 'deviation' : 'pose_hint',
+          joint: chosen === null ? null : TARGET_JOINTS[chosen[0]],
+          dx: chosen === null ? null : pyRound(chosen[1], 2),
+          dy: chosen === null ? null : pyRound(chosen[2], 2),
         });
       }
     }
@@ -285,7 +290,7 @@ export class PoseSequenceCounter {
         progress: this.status === 'done' || window
           ? new Array(total).fill(1.0) : this.progress.slice(),
         names: this.poses.map((p, i) => p.name || `поза ${i + 1}`),
-        hints: this.poses.map((p) => p.hint || ''),
+        hints: this.poses.map((p) => poseHint(p.hint, this.hintCount)),
         holds: this.poses.map((p) => (p.hold_ms != null ? p.hold_ms : this.stepHoldMs)),
         status: this.status,
       },

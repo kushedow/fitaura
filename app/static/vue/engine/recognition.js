@@ -36,18 +36,25 @@ export function recognitionState(metrics, required = DEFAULT_RECOGNITION) {
 
 /**
  * Видимость частей тела для рамки по краям видео, 0…1.
- * Верх — голова, низ — ноги, бока — руки. Берём «лучшую» из парных точек:
- * при съёмке сбоку дальняя нога закрыта, и это нормально.
+ *
+ * Верх — голова, низ — ноги, бока — руки. Берём «лучшую» из парных точек: при съёмке
+ * сбоку дальняя нога закрыта корпусом, и это нормально. `arm` — та же «лучшая», но для
+ * рук: это передняя рука, по ней и красятся бока, когда упражнение снимают сбоку
+ * (`frameLevels` в сторе). Без неё дальняя рука светилась бы красным просто за то, что
+ * она закрыта телом.
  */
 export function bodyVisibility(metrics) {
   if (!metrics) return null;
   const get = (name) => Number(metrics[name] || 0.0);
   const legs = Math.min(Math.max(get('vis_knees'), get('vis_knee')), get('vis_ankles'));
+  const armL = get('vis_arm_l');
+  const armR = get('vis_arm_r');
   return {
     head: pyRound(get('vis_head'), 3),
     legs: pyRound(legs, 3),
-    arm_l: pyRound(get('vis_arm_l'), 3),
-    arm_r: pyRound(get('vis_arm_r'), 3),
+    arm_l: pyRound(armL, 3),
+    arm_r: pyRound(armR, 3),
+    arm: pyRound(Math.max(armL, armR), 3),
   };
 }
 

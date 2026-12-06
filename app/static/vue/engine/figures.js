@@ -107,6 +107,23 @@ export function compareWithTarget(book, metrics, figureName) {
   return [target, errA];
 }
 
+/**
+ * Авторская подсказка позы: одна фраза или несколько вариантов.
+ *
+ * В файле упражнения `hint` может быть строкой или списком строк. Список нужен там, где
+ * человеку мало одной формулировки: у отжиманий это «Примите упор лёжа», «Выпрямите руки»,
+ * «Выпрямите ноги». Какой вариант звучит, решает счётчик подсказок — каждой следующей
+ * берётся другая фраза по кругу, поэтому одно и то же не повторяется дважды подряд.
+ */
+export function poseHint(hint, index = 0) {
+  if (Array.isArray(hint)) {
+    const list = hint.filter((line) => typeof line === 'string' && line);
+    if (!list.length) return '';
+    return list[((index % list.length) + list.length) % list.length];
+  }
+  return typeof hint === 'string' ? hint : '';
+}
+
 /** Какая точка «промахнулась» сильнее всех (с учётом повторов подсказок). */
 export function pickHint(errors, rank = 0, minError = 0.18, headMinError = 0.45) {
   if (!errors || !errors.length) return null;

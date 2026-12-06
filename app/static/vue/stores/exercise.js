@@ -54,10 +54,20 @@ async function ensureLocalEngine() {
 }
 
 /** Переключить локальный движок на упражнение: счётчик и сглаживание начинаются заново. */
-function syncLocalEngine(exerciseId) {
+/**
+ * Переключить локальный счётчик на упражнение.
+ *
+ * `force` — тот же пункт начинается заново: в лесенках одно и то же движение идёт
+ * ступенями через перерывы («Отжимания лесенкой», «Бёрпи лесенкой»). Движок по имени
+ * упражнения сам себя не перезапускает (`setExercise` сравнивает id), поэтому без
+ * `reset()` счётчик прошлой ступени переезжал в следующую: на плашке сразу стояли её
+ * повторы, а первая поза была уже закрашена.
+ */
+function syncLocalEngine(exerciseId, force = false) {
   if (!localEngine || !exerciseId) return;
   const spec = EXERCISES.find((e) => e.id === exerciseId);
   localEngine.setExercise(exerciseId, { exerciseUuid: spec ? spec.uuid : null });
+  if (force) localEngine.reset();
 }
 
 const FPS_DEFAULT = 12;     // если в спеке частоты нет
@@ -208,12 +218,19 @@ export const useExerciseStore = defineStore('exercise', {
       };
       if (!this.running) return { top: 'off', bottom: 'off', left: 'off', right: 'off' };
       if (!b) return { top: 'bad', bottom: 'bad', left: 'bad', right: 'bad' };
+      /* Съёмка сбоку: дальняя рука закрыта корпусом, и её «не видно» — это норма, а не
+         ошибка. Поэтому обе боковые стороны красим по одной, передней руке (`arm` —
+         лучшая из пары). Иначе весь бок красен всегда, и рамка врёт про технику.
+         У фронтальных упражнений наоборот: каждая сторона за свою руку, и красный бок
+         означает «повернитесь к камере лицом». */
+      const sideView = this.exercise?.view === 'side';
+      const front = typeof b.arm === 'number' ? b.arm : Math.max(b.arm_l || 0, b.arm_r || 0);
       // зеркало включено всегда: левая рука человека слева на экране
       return {
         top: level(b.head),
         bottom: level(b.legs),
-        left: level(b.arm_l),
-        right: level(b.arm_r),
+        left: level(sideView ? front : b.arm_l),
+        right: level(sideView ? front : b.arm_r),
       };
     },
     requiredLabels() {
@@ -307,7 +324,7 @@ export const useExerciseStore = defineStore('exercise', {
     select(id, force = false) {
       if (this.exerciseId === id && !force) return;
       this.exerciseId = id;
-      syncLocalEngine(id);          // локальный счётчик начинает упражнение заново
+      syncLocalEngine(id, force);   // force — тот же пункт после перерыва: счёт с нуля
       const ex = this.exercises.find((e) => e.id === id);
       if (ex) useTrainingStore().selectExercise(ex);
       this.replayBuffer = [];
