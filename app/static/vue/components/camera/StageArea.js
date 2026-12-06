@@ -19,9 +19,10 @@ export default defineComponent({
     return { replaying };
   },
   template: `
-  <div class="stage-area grid gap-3 content-start">
+  <!-- h-full: кадр тянется на всё место, которое дала колонка, а не по своей пропорции -->
+  <div class="stage-area h-full min-h-0 grid gap-3">
     <replay-panel v-if="replaying" class="stage-area__replay"
                   :uuid="replay.uuid" :rep-number="replay.index" />
-    <div v-show="!replaying" class="stage-area__camera"><camera-stage /></div>
+    <div v-show="!replaying" class="stage-area__camera h-full min-h-0"><camera-stage /></div>
   </div>`,
 });

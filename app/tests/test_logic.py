@@ -1792,39 +1792,39 @@ def test_muscles():
         if needle not in muscles_js:
             fails.append(f"{why} ({needle})")
 
-    # карточка тренировки переехала на страницу категории: там схема мышц и нагрузка
-    category = (vue / "views" / "Category.js").read_text("utf-8")
+    # карточка тренировки в ленте: схема мышц получает нагрузку из каталога
+    card_src = (vue / "components" / "workouts" / "TrainingCard.js").read_text("utf-8")
+    cards_src = (vue / "trainings" / "cards.js").read_text("utf-8")
     for needle, why in [
-        ("muscleLoad(t, exercise.byUuid)", "плитка не считает нагрузку по тренировке"),
-        ("<muscular-anatomy", "схема не используется как иллюстрация плитки"),
+        ("muscleLoad(training, resolve)", "карточка не считает нагрузку по тренировке"),
+        ("<muscular-anatomy", "схема не используется как иллюстрация карточки"),
         (":intensity=\"card.muscles\"", "в схему не передаётся нагрузка"),
-        ("category__card-anatomy", "у схемы в карточке нет БЭМ-класса"),
+        ("workout-card__anatomy", "у схемы в карточке нет БЭМ-класса"),
     ]:
-        if needle not in category:
+        src = cards_src if needle.startswith("muscleLoad") else card_src
+        if needle not in src:
             fails.append(f"{why} ({needle})")
     for needle, why in [
         ("trainings__muscle", "вернулись чипы частей тела"),
         ("trainings__open", "вернулась кнопка «Открыть»"),
         ("muscleTop", "плитка снова собирает подписи групп"),
     ]:
-        if needle in category:
+        if needle in card_src:
             fails.append(f"{why} ({needle})")
     return fails
 
 
 def test_training_tags():
-    """Категории тренировок: пять плиток на экране, у каждой тренировки категория.
+    """Категории тренировок: пять разделов в ленте, у каждой тренировки категория.
 
     Категории — это же теги в файлах тренировок (поле `tags`, id латиницей), подписи
-    и порядок — в `trainings/index.js` (`TRAINING_TAGS`). Экран «Тренировки» показывает
-    их плитками 3×2, а список тренировок категории — своя страница `/workouts/<категория>`.
+    и порядок — в `trainings/index.js` (`TRAINING_TAGS`). Отдельных страниц категорий
+    нет: лента `/workouts` собирает разделы по этим тегам.
     """
     fails = []
     vue = server.STATIC_DIR / "vue"
     index = (vue / "trainings" / "index.js").read_text("utf-8")
-    router_src_for_categories = (vue / "router.js").read_text("utf-8")
     page = (vue / "views" / "Trainings.js").read_text("utf-8")
-    category = (vue / "views" / "Category.js").read_text("utf-8")
 
     known = re.findall(r"\{ id: '([a-z]+)', slug: '[a-z]+', label: '([^']+)'", index)
     if len(known) != 5:
@@ -1835,13 +1835,8 @@ def test_training_tags():
         fails.append(f"порядок категорий {order}, ожидался {expect}")
 
     ids = {tag for tag, _ in known}
-    # у спокойных адрес свой: /workouts/chill, иначе страница зовётся не так, как просили
-    if "slug: 'chill'" not in index:
-        fails.append("у спокойных нет своего адреса chill")
-    if "tag.slug" not in router_src_for_categories:
-        fails.append("маршруты категорий строятся не по slug")
     for path in sorted((vue / "trainings").glob("*.js")):
-        if path.name == "index.js":
+        if path.name in ("index.js", "cards.js"):
             continue
         src = path.read_text("utf-8")
         m = re.search(r"  tags: \[([^\]]*)\],", src)
@@ -1858,7 +1853,7 @@ def test_training_tags():
     # каждая категория должна быть непустой, иначе плитка ведёт в пустоту
     counts = {}
     for path in sorted((vue / "trainings").glob("*.js")):
-        if path.name == "index.js":
+        if path.name in ("index.js", "cards.js"):
             continue
         m = re.search(r"  tags: \[([^\]]*)\],", path.read_text("utf-8"))
         for tag in ([t.strip().strip("'") for t in m.group(1).split(",") if t.strip()] if m else []):
@@ -1867,63 +1862,23 @@ def test_training_tags():
         if not counts.get(tag):
             fails.append(f"категория {tag} пустая: плитка ведёт в пустоту")
 
+    # лента собирает разделы по этим тегам, карточку рисует общий компонент
     for needle, why in [
-        ("categoryTiles", "плитки категорий считаются не в каталоге"),
-        ("workouts__grid", "нет сетки плиток категорий"),
-        ("grid-cols-3", "плитки не по три в ряд"),
-        ("grid-rows-2", "плитки не в два ряда"),
-        ("workouts__tile", "нет самой плитки категории"),
-        ("text-5xl", "заголовок не крупный"),
-        ("data-pointer-click", "плитки не отмечены как цель указателя"),
-        ("open(tile.id)", "плитка не ведёт в категорию"),
-        ("name: `category-${tag}`", "плитки ведут не на маршрут категории"),
+        ("buildCard(", "карточки не собираются каталогом"),
+        ("<training-card", "в ленте нет карточки тренировки"),
+        (":data-category=\"section.id\"", "разделы ленты не по тегам"),
+        ("workouts__grid", "нет сетки карточек"),
+        ("data-pointer-click", "карточки не отмечены как цель указателя"),
     ]:
         if needle not in page:
-            fails.append(f"экран тренировок: {why} ({needle})")
+            fails.append(f"лента тренировок: {why} ({needle})")
 
-    for needle, why in [
-        ("category__back", "нет крупной кнопки назад"),
-        ("← Назад", "кнопка назад не подписана"),
-        ("lg:grid-cols-2", "карточки программ не по две в ряд"),
-        ("category__card", "нет карточки программы"),
-        ("<muscular-anatomy", "в карточке нет аватара с мышцами"),
-        ("category__number-value t-number", "числа карточки не укрупнены"),
-        ("category__numbers--left", "нет чисел слева от аватара"),
-        ("category__numbers--right", "нет чисел справа от аватара"),
-        ("category__card-icons", "под аватаром нет упражнений"),
-        ("category__icon-figure", "упражнения выведены без иконок"),
-        ("<level-meter", "у карточки нет уровня"),
-        ("category__scroll-button", "список нечем листать рукой"),
-        ("t-caption", "подписи под числами не служебным классом"),
-        (":height=\"336\"", "аватар в карточке не увеличен"),
-        ("text-center", "заголовок карточки не по центру"),
-        ('class="category__head grid grid-cols-3 items-center gap-4"',
-         "«назад» и заголовок не в одной шапке"),
-        ('class="category__title text-center tracking-tight"', "заголовок не по центру шапки"),
-        ("<card-shape", "фон карточки не SVG-шейп со скосом"),
-        ("category__card-level", "гирьки уровня не выводятся в карточке"),
-        ('size="w-7 h-7"', "гирьки в карточке мелкие"),
-        ("category__icon-figure w-[62px] h-[62px]", "фигурки упражнений не увеличены"),
-        ("px-8 py-7", "паддинги карточки не увеличены"),
-        ("category__card-icons flex flex-wrap items-center justify-center", "упражнения не по центру"),
-        ("w-full px-6", "контейнер списка ограничен по ширине"),
-        ("data-pointer-click", "карточки не отмечены как цель указателя"),
-        ("trainingKcal", "калории не считаются в каталоге"),
-    ]:
-        if needle not in category:
-            fails.append(f"страница категории: {why} ({needle})")
-    if "category__lead" in category:
-        fails.append("страница категории: вернулся подзаголовок «N программ · нажмите рукой»")
-    # у иконок упражнений нет обводки: рамка вокруг плитки только мешала
-    if "ring-1 ring-slate-700/60\" data-pointer-click" in category:
-        fails.append("страница категории: вокруг поз вернулась обводка")
     # числа карточки: время, круги/упражнения, калории, повторы/секунды
-    index_src = (vue / "trainings" / "index.js").read_text("utf-8")
     for needle, why in [
         ("export function trainingKcal", "нет оценки расхода"),
         ("export function trainingRounds", "нет числа кругов"),
     ]:
-        if needle not in index_src:
+        if needle not in index:
             fails.append(f"каталог: {why} ({needle})")
     return fails
 
@@ -2804,7 +2759,7 @@ def test_hand_pointer():
         fails.append("карточки тренировок не отмечены как цель указателя")
 
     # на программе кликабельное — настоящие кнопки и ссылки, разметка не нужна
-    for comp in ("plan/TrainingCard.js", "panel/PlanList.js"):
+    for comp in ("workouts/TrainingCard.js", "panel/PlanList.js"):
         text = (vue / "components" / comp).read_text("utf-8")
         if "@click" in text and "<button" not in text and 'role="button"' not in text:
             fails.append(f"{comp}: клик висит не на кнопке и не на role=button — указатель не увидит цель")

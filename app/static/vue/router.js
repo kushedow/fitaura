@@ -10,9 +10,8 @@ import InitPoint from './components/init/Point.js';
 import InitCircle from './components/init/Circle.js';
 import InitSelect from './components/init/Select.js';
 import TrainingsView from './views/Trainings.js';
-import CategoryView from './views/Category.js';
 import SettingsView from './views/Settings.js';
-import { TRAINING_TAGS, firstExerciseIndex, getTraining } from './trainings/index.js';
+import { firstExerciseIndex, getTraining } from './trainings/index.js';
 import ExerciseView from './views/Exercise.js';
 import FinishView from './views/Finish.js';
 
@@ -35,16 +34,10 @@ export const router = createRouter({
       ],
     },
 
-    // тренировки: сначала плитки категорий, из каждой — её список
+    /* Одна лента тренировок: «В процессе» и разделы по категориям прямо на /workouts.
+       Отдельных страниц категорий больше нет — старые адреса (`/workouts/chill` и
+       подобные) попадают в правило `/workouts/:trainingId` ниже и уводят в ленту. */
     { path: '/workouts', name: 'workouts', component: TrainingsView },
-
-    // по маршруту на категорию (static путь выигрывает у /workouts/:trainingId)
-    ...TRAINING_TAGS.map((tag) => ({
-      path: `/workouts/${tag.slug}`,
-      name: `category-${tag.id}`,
-      component: CategoryView,
-      props: { category: tag.id },
-    })),
 
     // настройки: адрес сервера и токен (пусто — работаем локально)
     { path: '/settings', name: 'settings', component: SettingsView },

@@ -277,7 +277,7 @@ window.__skeletonBody = () => {
 
 
 def test_crossed_arms(report):
-    """Жест «руки скрещены»: две секунды — упражнение встаёт, включается указатель.
+    """Жест «руки скрещены»: три секунды — то же, что нажатие «паузы».
 
     Проверяем то, ради чего жест и сделан: во время счёта указателя нет (круг мешал бы),
     а после скрещённых рук счёт останавливается и появляется круг, которым можно нажать
@@ -305,16 +305,16 @@ def test_crossed_arms(report):
         cdp.check(report, 'во время счёта указателя нет', '\"pointer\":false' in (state() or ''),
                   str(state()))
 
-        # скрещиваем руки и держим больше двух секунд
+        # скрещиваем руки и держим: до трёх секунд счёт ещё идёт, потом встаёт
         browser.js("window.__crossed = true")
-        stopped = cdp.wait_for(lambda: '\"paused\":true' in (state() or ''), 8)
+        early = cdp.wait_for(lambda: '"paused":true' in (state() or ''), 2.2)
+        cdp.check(report, 'до трёх секунд жест не срабатывает', not early, str(state()))
+        stopped = cdp.wait_for(lambda: '"paused":true' in (state() or ''), 8)
         after = state()
-        cdp.check(report, 'скрещённые руки за 2 с останавливают упражнение', bool(stopped), str(after))
+        cdp.check(report, 'скрещённые руки за 3 с останавливают упражнение', bool(stopped), str(after))
         cdp.check(report, 'после жеста включается управление указателем',
-                  '\"pointer\":true' in (after or '') and '\"button\":\"Начать\"' in (after or ''),
+                  '"pointer":true' in (after or '') and '"button":"Начать"' in (after or ''),
                   str(after))
-        cdp.check(report, 'до двух секунд жест не срабатывает',
-                  bool(cdp.wait_for(lambda: '"gesture":"crossed-arms"' not in (state() or ''), 0.5)))
 
         # курсор: 10 % высоты экрана, белый на 50 %, точка 16 px внутри
         cursor = browser.js("""(() => {
@@ -373,13 +373,13 @@ def test_icon_hover(report):
     """
     p = Pointer(report)
     try:
-        p.b.open(BASE + "/workouts/strength")
-        if not p.b.wait_js("!!document.querySelector('.category__icon')", 20):
-            cdp.check(report, 'страница категории с иконками открылась', False)
+        p.b.open(BASE + "/workouts")
+        if not p.b.wait_js("!!document.querySelector('.workout-card__icon')", 20):
+            cdp.check(report, 'лента тренировок с иконками открылась', False)
             return
         p.calibrate()
 
-        target = p.b.js("""(() => { const el = document.querySelectorAll('.category__icon')[1];
+        target = p.b.js("""(() => { const el = document.querySelectorAll('.workout-card__icon')[0];
             if (!el) return null;
             const r = el.getBoundingClientRect();
             return { cx: r.left + r.width / 2, cy: r.top + r.height / 2,

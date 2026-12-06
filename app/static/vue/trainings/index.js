@@ -10,6 +10,8 @@ import fullBody from './full-body.js';
 import legs from './legs.js';
 import core from './core.js';
 import pushupLadder from './pushup-ladder.js';
+/* Лесенка берпи: то же движение ступенями, но всего пятьдесят повторов. */
+import burpeeLadder from './burpee-ladder.js';
 /* Импорт из Freeletics: боги-тренировки. Состав — из открытых описаний WOD,
    упражнения, которых у нас нет, заменены ближайшими из каталога (см. шапку
    каждого файла). */
@@ -23,7 +25,7 @@ import eros from './eros.js';
 
 export const TRAININGS = [
   morning, warmupQuick, warmupJoints, warmupBack, warmupBalance,
-  fullBody, legs, core, pushupLadder,
+  fullBody, legs, core, pushupLadder, burpeeLadder,
   echo, elektra, empousa, enyo, erebos, eris, eros,
 ];
 
@@ -33,7 +35,8 @@ export const TRAININGS = [
    ступенями (лесенка отжиманий, Eris); «Зарядка» — короткие разогревы; «Спокойные» —
    растяжка, пресс и баланс; «Интенсивные» — WOD из Freeletics и всё, что на пульс. */
 /* `slug` — адрес страницы категории: спокойные живут на /workouts/chill, остальные
-   совпадают с id. Имена маршрутов — по id (`category-<id>`), чтобы не зависеть от адреса. */
+   совпадают с id. Страниц категорий нет: лента на `/workouts` собирает разделы по
+   этим же тегам, поэтому `slug` остался только как исторический идентификатор. */
 export const TRAINING_TAGS = [
   { id: 'warmup', slug: 'warmup', label: 'Зарядка', icon: '☀️', note: 'размяться' },
   { id: 'calm', slug: 'chill', label: 'Спокойные', icon: '🌙', note: 'растяжка и пресс' },
@@ -41,17 +44,6 @@ export const TRAINING_TAGS = [
   { id: 'intense', slug: 'intense', label: 'Интенсивные', icon: '🔥', note: 'на пульс' },
   { id: 'mono', slug: 'mono', label: 'Моно', icon: '🔁', note: 'одно движение' },
 ];
-
-export const TAG_IDS = TRAINING_TAGS.map((tag) => tag.id);
-
-/** Плитки категорий: сколько тренировок в каждой — считаем здесь, а не на экране. */
-export function categoryTiles(trainings) {
-  const list = trainings || [];
-  return TRAINING_TAGS.map((tag) => ({
-    ...tag,
-    count: list.filter((training) => (training.tags || []).includes(tag.id)).length,
-  }));
-}
 
 /**
  * Сколько кругов в программе (у Freeletics-программ это поле `rounds`).

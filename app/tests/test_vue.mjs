@@ -15,7 +15,7 @@ import {
 } from './accuracy.js';
 import { buildSegments, poseLevels, linkLevel, headLevel } from './levels.js';
 import {
-  TRAINING_TAGS, TAG_IDS, categoryTiles, compositionLabel, isItemComplete,
+  TRAINING_TAGS, compositionLabel, isItemComplete,
   planRows, pluralForm, trainingsByTag,
 } from './trainings/index.js';
 import { MUSCLE_IDS, muscleColor, muscleLoad } from './muscles.js';
@@ -610,6 +610,20 @@ check('лесенка: все пункты — одно упражнение',
       new Set(ladder.items.filter((i) => i.kind === 'exercise').map((i) => i.uuid)).size === 1,
       ladder.items[0].uuid);
 
+// 15i2. «Бёрпи лесенкой»: пятьдесят берпи пятью ступенями 8 → 12
+const burpeeLadder = byId('burpee-ladder');
+const burpeeRungs = burpeeLadder.items.filter((i) => i.kind === 'exercise').map((i) => i.reps);
+check('бёрпи-лесенка: пять ступеней', burpeeRungs.length === 5, `ступеней ${burpeeRungs.length}`);
+check('бёрпи-лесенка: шаг в один повтор 8→12',
+      burpeeRungs.join(',') === '8,9,10,11,12', burpeeRungs.join(','));
+check('бёрпи-лесенка: в сумме пятьдесят берпи',
+      burpeeRungs.reduce((s, n) => s + n, 0) === 50,
+      `сумма ${burpeeRungs.reduce((s, n) => s + n, 0)}`);
+check('бёрпи-лесенка: все пункты — одно упражнение (mono)',
+      new Set(burpeeLadder.items.filter((i) => i.kind === 'exercise').map((i) => i.uuid)).size === 1 &&
+        burpeeLadder.tags.includes('mono'),
+      burpeeLadder.tags.join(','));
+
 const ladderLoad = muscleLoad(ladder, resolveSpec);
 check('лесенка: нагрузка уходит в грудь и трицепс',
       ladderLoad.intensity.chest === 1 && ladderLoad.intensity.triceps > 0.7,
@@ -626,11 +640,9 @@ check('категории: у каждой есть адрес и она не п
 check('категории: спокойные живут на /workouts/chill',
       (TRAINING_TAGS.find((t) => t.id === 'calm') || {}).slug === 'chill',
       (TRAINING_TAGS.find((t) => t.id === 'calm') || {}).slug);
-check('категории: плитки для экрана считаются каталогом',
-      categoryTiles(training.trainings).length === TRAINING_TAGS.length,
-      `${categoryTiles(training.trainings).length}`);
 check('теги: у каждой тренировки есть известный тег',
-      training.trainings.every((t) => (t.tags || []).length && t.tags.every((x) => TAG_IDS.includes(x))),
+      training.trainings.every((t) => (t.tags || []).length
+        && t.tags.every((x) => TRAINING_TAGS.some((tag) => tag.id === x))),
       training.trainings.filter((t) => !(t.tags || []).length).map((t) => t.id).join(',') || 'все с тегами');
 check('теги: пустой фильтр показывает всё',
       trainingsByTag(training.trainings, '').length === training.trainings.length,
@@ -948,7 +960,8 @@ check('кисти ниже таза — не жест',
       armsCrossed(body([[0.44, 0.70, 0, 0.95], [0.56, 0.70, 0, 0.95]])) === false);
 check('невидимая кисть — не жест',
       armsCrossed(body([[0.44, 0.44, 0, 0.1], [0.56, 0.44, 0, 0.95]])) === false);
-check('жест держат 2 секунды', CROSSED_HOLD_MS === 2000, String(CROSSED_HOLD_MS));
+check('жест держат 3 секунды — это нажатие паузы', CROSSED_HOLD_MS === 3000,
+      String(CROSSED_HOLD_MS));
 
 // 19c. ракурс и видимость: голос говорит, что сделать, а не «не тот ракурс»
 const squatSpec = catalog.find((s) => s.id === 'squat');

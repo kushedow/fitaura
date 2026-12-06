@@ -42,6 +42,53 @@
      в разметке класс был, а правило висело на другом селекторе). */
   .mirrored { transform: scaleX(-1); }
 
+  /* Плашка сверху экрана упражнения: трапеция шире сверху, уже снизу, все углы
+     скруглены. Форму рисует SVG (`TabShape.js`), здесь только цвета и отступы. */
+  .exercise__tab {
+    position: relative;
+    min-width: 340px;
+    max-width: min(620px, 92vw);
+    padding: 12px 34px 16px;
+  }
+  .exercise__tab--start {
+    padding: 8px 34px 12px;
+  }
+  .exercise__tab--start .exercise__start {
+    background: none;
+    border: 0;
+    font-size: inherit;
+  }
+  .exercise__tab--free { min-width: 300px; }
+
+  .tab-shape__path {
+    fill: rgba(15, 23, 42, 0.95);
+    stroke: rgba(51, 65, 85, 0.85);
+    stroke-width: 1;
+  }
+  /* Ярлык-переключатель списка упражнений у правого края: тёмная трапеция,
+     широкая сторона прижата к краю кадра. */
+  .exercise__panel-toggle .tab-shape__path {
+    fill: rgba(15, 23, 42, 0.95);
+    stroke: none;                 /* обводки нет: форму читает заливка */
+  }
+  .exercise__panel-toggle:hover .tab-shape__path {
+    fill: rgba(30, 41, 59, 0.98);
+  }
+
+  /* Подсказка внизу кадра: та же трапеция, но основанием вниз и с голубым контуром. */
+  .stage-hint .tab-shape__path {
+    fill: rgba(2, 6, 23, 0.88);
+    stroke: rgba(56, 189, 248, 0.45);
+  }
+  .stage-hint--warn .tab-shape__path {
+    stroke: rgba(251, 191, 36, 0.55);
+  }
+
+  .exercise__tab--start .tab-shape__path {
+    fill: rgb(52, 211, 153);
+    stroke: rgb(52, 211, 153);
+  }
+
   /* Фон карточки программы — SVG-путь: заливка, рамка и состояния наведения.
      Скос правого верхнего угла задаётся самим путём (CardShape.js), поэтому рамка
      идёт по диагонали, а не обрезается вместе с углом. */
@@ -51,12 +98,12 @@
     stroke-width: 1;
     transition: fill 0.15s ease, stroke 0.15s ease;
   }
-  .category__card:hover .card-shape__path,
-  .category__card.hand-pointer-hover .card-shape__path {
+  .workout-card:hover .card-shape__path,
+  .workout-card.hand-pointer-hover .card-shape__path {
     fill: rgba(16, 185, 129, 0.1);
     stroke: rgba(52, 211, 153, 0.6);
   }
-  .category__card--active .card-shape__path {
+  .workout-card--active .card-shape__path {
     fill: rgba(16, 185, 129, 0.12);
     stroke: rgba(52, 211, 153, 0.75);
   }
@@ -136,10 +183,29 @@
     font-size: 18px !important;
     line-height: 1.2;
   }
-  /* Крупное число в карточке программы: вдвое больше текста (72 px), чтобы цифры
+  /* Подпись позы на кадре: размер считает компонент (Poses.js) от высоты кадра — на
+     маленьком окне текст мельче 36 px, иначе столбик поз не влезает, а на большом
+     догоняет порог. Это осознанное исключение из порога, как у служебной подписи:
+     подпись стоит под фигуркой и не является текстом для чтения. */
+  html body .t-pose {
+    font-size: var(--pose-font, 24px) !important;
+    line-height: 1.15;
+  }
+
+  /* Крупное число в ленте тренировок: вдвое больше текста (72 px), чтобы цифры
      читались с расстояния. Тоже исключение из порога — но вверх, а не вниз. */
   html body .t-number {
     font-size: 72px !important;
+    line-height: 1;
+  }
+  /* То же число, но помельче (48 px): в карточке ленты оно стоит по два с каждой
+     стороны от схемы мышц, и 72 px там перевешивало саму картинку. */
+  html body .t-number--sm {
+    font-size: 48px !important;
+  }
+  /* Заголовок экрана вдвое крупнее порога (96 px): главный заголовок ленты. */
+  html body .t-hero {
+    font-size: 96px !important;
     line-height: 1;
   }
 </style>

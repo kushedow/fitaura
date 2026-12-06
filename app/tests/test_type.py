@@ -29,32 +29,21 @@ from cdp import Browser, check, find_chrome
 TEXT_MIN = 36
 HEADING_MIN = 48
 
-# Экраны, на которых живёт навигация: они обязаны помещаться в окно целиком.
+# Экраны, которые обязаны помещаться в окно целиком. Ленты тренировок тут нет: она
+# намеренно длиннее окна и листается автопрокруткой у краёв (см. «Автопрокрутка»).
 FIT_ROUTES = (
-    "/workouts",
     "/init/point",
     "/init/circle",
     "/init/select",
 )
 
-# Списки программ с крупными карточками могут не влезть в окно: прокрутить рукой
-# нельзя, поэтому вместо «влезает целиком» проверяем, что есть кнопки листания.
-SCROLL_ROUTES = ("/workouts/warmup", "/workouts/chill", "/workouts/mono",
-                 "/workouts/strength", "/workouts/intense")
-
 # Все экраны, где проверяется размер шрифта.
-TEXT_ROUTES = FIT_ROUTES + SCROLL_ROUTES + (
+TEXT_ROUTES = FIT_ROUTES + (
+    "/workouts",
+    "/settings",
     "/exercise?training=morning&item=0",   # страницы программы больше нет
     "/exercise",
 )
-
-# Кнопка листания есть и листает: список программ длиннее окна.
-SCROLL_BUTTON = """(() => {
-  const button = document.querySelector('.category__scroll-button');
-  return !!button;
-})()"""
-# список может превышать окно всего на десятки пикселей — важно, что кнопка листает
-SCROLL_MOVED = """window.scrollY > 10"""
 
 # Обход дерева: элемент считается текстовым, если у него есть свой текстовый узел.
 # SVG пропускаем: там размер задаётся для подписей внутри картинок, масштаб свой.
@@ -75,9 +64,22 @@ PROBE = """
         for (const child of el.children) walk(child);
         return;
       }
+      // число помельче в карточке ленты: тоже исключение, но 48 px
+      if (el.classList.contains('t-number--sm')) {
+        if (px < 48) small.push(`${tag}.${cls} «${text}»: ${px}px (число)`);
+        for (const child of el.children) walk(child);
+        return;
+      }
       // крупное число в карточке программы: исключение вверх, мельче 72 быть не должно
       if (el.classList.contains('t-number')) {
         if (px < 72) small.push(`${tag}.${cls} «${text}»: ${px}px (число)`);
+        for (const child of el.children) walk(child);
+        return;
+      }
+      // подпись позы на кадре: размер считает компонент от высоты кадра (18…36 px),
+      // иначе столбик поз не влезает; это осознанное исключение, как у t-caption
+      if (el.classList.contains('t-pose')) {
+        if (px < 18) small.push(`${tag}.${cls} «${text}»: ${px}px (поза)`);
         for (const child of el.children) walk(child);
         return;
       }
@@ -155,17 +157,6 @@ def main() -> int:
                   f"мелких: {data.get('nHeading')} {data.get('heading')}")
             check(report, f"{route}: текст от {TEXT_MIN} px", not data.get("nSmall"),
                   f"мелких: {data.get('nSmall')} {data.get('small')}")
-
-        for route in SCROLL_ROUTES:
-            settle(route)
-            fit = json.loads(browser.js(FIT) or "{}")
-            if fit.get("over", 0) > 0:
-                check(report, f"{route}: список листается кнопкой", bool(browser.js(SCROLL_BUTTON)),
-                      f"документ {fit.get('document')} при окне {fit.get('viewport')}")
-                browser.js("document.querySelector('.category__scroll-button').click()")
-                moved = browser.wait_js(SCROLL_MOVED, 3)
-                check(report, f"{route}: кнопка прокручивает список", bool(moved),
-                      f"прокрутили на {browser.js('Math.round(window.scrollY)')} px")
 
         for route in FIT_ROUTES:
             settle(route)

@@ -1,36 +1,96 @@
-/* Экран «Тренировки»: плитки категорий, крупно — под управление рукой.
+/* Экран «Тренировки»: одна лента вместо плиток категорий и отдельных страниц.
 
-   Раньше здесь был список тренировок с фильтром по тегам; фильтр мелкий, а курсором
-   в воздухе в мелкое не попасть. Теперь первый шаг — выбор категории: пять больших
-   плиток 3×2 (шестая — вход на проверку камеры), из каждой ведёт своя страница
-   `/workouts/<категория>` с плитками тренировок.
+   Сверху — «В процессе»: тренировка, которую начали и не закончили. Дальше идут
+   разделы по категориям (`Зарядка`, `Спокойные`, `Силовые`, `Интенсивные`, `Моно`):
+   заголовок, три карточки в ряд и кнопка «показать больше», которая раскрывает
+   остальные тренировки раздела. Отдельной страницы категории больше нет — всё на
+   одном экране, чтобы рукой не пробираться по трём уровням.
+
+   Все карточки собирает `trainings/cards.js`, сама карточка —
+   `components/workouts/TrainingCard.js`: она не знает ни про маршруты, ни про стор.
 
    Голос на входе подсказывает, что тут делать: человек приходит сюда после знакомства
-   с камерой и без подсказки видит только заголовок и плитки. */
-import { computed, defineComponent, onBeforeUnmount, onMounted } from 'vue';
+   с камерой и без подсказки видит только заголовок и карточки. */
+import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useSettingsStore } from '../stores/settings.js';
-import { categoryTiles, validateTrainings } from '../trainings/index.js';
+import {
+  TRAINING_TAGS, firstExerciseIndex, getTraining, trainingsByTag, validateTrainings,
+} from '../trainings/index.js';
+import { buildCard } from '../trainings/cards.js';
+import { ensureFigures, figures } from '../figures.js';
 import { saySequence, stopSpeaking } from '../sound.js';
 import HandPointer from '../components/common/HandPointer.js';
+import TrainingCard from '../components/workouts/TrainingCard.js';
+
+const VISIBLE = 3;        // сколько карточек в ряду до «показать больше»
 
 export default defineComponent({
   name: 'TrainingsView',
-  components: { HandPointer },
+  components: { HandPointer, TrainingCard },
   setup() {
     const router = useRouter();
     const exercise = useExerciseStore();
     const training = useTrainingStore();
     const settings = useSettingsStore();
 
-    const tiles = computed(() => categoryTiles(training.trainings));
+    /** Что раскрыто: id категории → «показать больше» нажато. */
+    const expanded = ref({});
+    const toggleSection = (id) => {
+      expanded.value = { ...expanded.value, [id]: !expanded.value[id] };
+    };
+
     // опечатки в uuid из trainings/*.js видно сразу, а не «упражнение пропало»
     const problems = computed(() => validateTrainings(exercise.exercises));
 
-    // маршрут каждой категории свой: имя `category-<id>` (адрес может быть slug'ом)
-    const open = (tag) => router.push({ name: `category-${tag}` });
+    function cardOf(t) {
+      return buildCard(t, {
+        statsOf: (x) => training.statsOf(x),
+        resolve: exercise.byUuid,
+        figures: figures.value,
+        run: training.run,
+      });
+    }
+
+    /** Активная незаконченная тренировка — для блока «В процессе». */
+    const current = computed(() => {
+      const run = training.run;
+      if (!run || run.finishedAt) return null;
+      const data = getTraining(run.id);
+      return data ? cardOf(data) : null;
+    });
+
+    /* Разделы ленты: категория и её тренировки, по три в ряд до «показать больше».
+       Начатую тренировку из раздела убираем — она стоит наверху, в «В процессе»,
+       и второй раз в ленте только путала бы. */
+    const sections = computed(() => TRAINING_TAGS.map((tag) => {
+      const activeId = training.run && !training.run.finishedAt ? training.run.id : null;
+      const all = trainingsByTag(training.trainings, tag.id)
+        .filter((t) => t.id !== activeId)
+        .map(cardOf);
+      const open = Boolean(expanded.value[tag.id]);
+      return {
+        id: tag.id,
+        label: tag.label,
+        icon: tag.icon,
+        total: all.length,
+        cards: open ? all : all.slice(0, VISIBLE),
+        expanded: open,
+      };
+    }).filter((section) => section.total > 0));
+
+    /* Выбор тренировки ведёт сразу на экран упражнения, к её первому пункту. */
+    const open = (id) => {
+      const data = getTraining(id);
+      const index = data ? firstExerciseIndex(data) : -1;
+      if (index < 0) {
+        router.push({ name: 'workouts' });
+        return;
+      }
+      router.push({ name: 'exercise', query: { training: id, item: String(index) } });
+    };
     const openIntro = () => router.push({ name: 'init-loading' });
     const openSettings = () => router.push({ name: 'settings' });
 
@@ -43,6 +103,7 @@ export default defineComponent({
        последнем шаге — нет). Таймер снимается при уходе с экрана. */
     let announce = 0;
     onMounted(() => {
+      ensureFigures();
       announce = setTimeout(() => saySequence(['Выберите цель тренировки.']), 120);
     });
     onBeforeUnmount(() => {
@@ -50,52 +111,64 @@ export default defineComponent({
       stopSpeaking();
     });
 
-    return { tiles, problems, open, openIntro, openSettings, settings };
+    return {
+      current, sections, problems, open, openIntro, openSettings, settings, toggleSection,
+    };
   },
   template: `
-  <div class="workouts max-w-[1100px] mx-auto px-6 py-10 grid gap-8">
+  <div class="workouts w-full px-6 pt-4 pb-6 grid gap-4">
 
-    <header class="workouts__head flex items-start justify-between gap-4">
-      <div class="grid gap-2">
-        <h1 class="workouts__title text-5xl tracking-tight">Тренировки</h1>
-        <p class="workouts__lead text-slate-400">Выберите, что тренировать</p>
+    <header class="workouts__head flex flex-wrap items-end justify-between gap-4">
+      <h1 class="workouts__title t-hero font-bold tracking-tight">Тренировки</h1>
+
+      <div class="workouts__actions flex items-center gap-3">
+        <button class="workouts__intro cursor-pointer rounded-2xl bg-slate-800/80 px-6 py-3
+                       font-semibold tracking-tight text-slate-200 transition
+                       hover:bg-emerald-500/15 ring-1 ring-slate-700 hover:ring-emerald-400/60"
+                data-pointer-click
+                @click="openIntro">📷 Проверка камеры</button>
+
+        <!-- справа наверху: адрес сервера и токен (по умолчанию пусто — работаем локально) -->
+        <button class="workouts__settings cursor-pointer rounded-2xl bg-slate-800/80 px-6 py-3
+                       font-semibold tracking-tight text-slate-100 transition
+                       hover:bg-emerald-500/20 ring-1 ring-slate-700 hover:ring-emerald-400/60"
+                data-pointer-click
+                @click="openSettings">⚙ Настройки</button>
       </div>
-
-      <!-- Настройки: адрес сервера и токен. По умолчанию пусто — работаем локально,
-           поэтому в кнопке сразу видно режим: «локально» или адрес сервера. -->
-      <button class="workouts__settings cursor-pointer rounded-2xl bg-slate-800/80 px-6 py-3
-                     font-semibold tracking-tight text-slate-100 transition
-                     hover:bg-emerald-500/20 ring-1 ring-slate-700 hover:ring-emerald-400/60"
-              data-pointer-click
-              @click="openSettings">⚙ {{ settings.summary }}</button>
     </header>
 
-    <!-- пять категорий крупными плитками 3×2; шестая — возврат к проверке камеры -->
-    <div class="workouts__grid grid grid-cols-3 grid-rows-2 gap-5">
-      <button v-for="tile in tiles" :key="tile.id"
-              class="workouts__tile grid content-between justify-items-start gap-2 rounded-3xl
- bg-slate-800/70 px-6 py-5 text-left transition
- hover:bg-emerald-500/15 ring-1 ring-slate-700/60 hover:ring-emerald-400/60
- min-h-[150px] cursor-pointer"
-              data-pointer-click
-              @click="open(tile.id)">
-        <span class="workouts__tile-icon" aria-hidden="true">{{ tile.icon }}</span>
-        <span class="workouts__tile-label font-semibold tracking-tight text-slate-100">{{ tile.label }}</span>
-        <span class="workouts__tile-meta text-slate-400">
-          {{ tile.note }} · {{ tile.count }} {{ tile.count === 1 ? 'программа' : 'программ' }}
-        </span>
-      </button>
+    <!-- активная незаконченная тренировка -->
+    <section v-if="current" class="workouts__section workouts__section--current grid gap-3">
+      <h2 class="workouts__section-title mx-8 text-center uppercase tracking-widest text-emerald-400 font-bold">
+        В процессе
+      </h2>
+      <div class="workouts__grid grid grid-cols-1 md:grid-cols-3 gap-5">
+        <training-card :card="current" @open="open" />
+      </div>
+    </section>
 
-      <button class="workouts__tile workouts__tile--intro grid content-between justify-items-start gap-2
- rounded-3xl bg-slate-900/60 px-6 py-5 text-left transition min-h-[150px] cursor-pointer
- ring-1 ring-slate-800 hover:ring-slate-500"
+    <!-- разделы по категориям: три карточки в ряд и «показать больше» -->
+    <section v-for="section in sections" :key="section.id"
+             class="workouts__section grid gap-3" :data-category="section.id">
+      <h2 class="workouts__section-title mx-8 flex items-baseline justify-center gap-3">
+        <span class="workouts__section-icon" aria-hidden="true">{{ section.icon }}</span>
+        <span class="uppercase tracking-widest text-slate-300 font-bold">{{ section.label }}</span>
+        <span class="workouts__section-count t-caption text-slate-500">{{ section.total }}</span>
+      </h2>
+
+      <div class="workouts__grid grid grid-cols-1 md:grid-cols-3 gap-5">
+        <training-card v-for="card in section.cards" :key="card.id" :card="card" @open="open" />
+      </div>
+
+      <button v-if="section.expanded || section.total > section.cards.length"
+              class="workouts__more cursor-pointer justify-self-center rounded-2xl bg-slate-800/80
+                     px-8 py-3 font-semibold text-slate-100 ring-1 ring-slate-700 transition
+                     hover:ring-emerald-400/60"
               data-pointer-click
-              @click="openIntro">
-        <span class="workouts__tile-icon" aria-hidden="true">📷</span>
-        <span class="workouts__tile-label font-semibold tracking-tight text-slate-300">Проверка камеры</span>
-        <span class="workouts__tile-meta text-slate-500">настроить руку</span>
+              @click="toggleSection(section.id)">
+        {{ section.expanded ? 'свернуть' : 'показать больше' }}
       </button>
-    </div>
+    </section>
 
     <p v-if="problems.length" class="workouts__problems text-amber-300/80">
       {{ problems.join(' · ') }}

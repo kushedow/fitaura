@@ -59,7 +59,7 @@ export default defineComponent({
   },
 
   template: `
-  <div class="stage relative rounded-2xl overflow-hidden border border-slate-700/70 bg-black aspect-[4/3]">
+  <div class="stage relative h-full w-full min-h-[320px] rounded-2xl overflow-hidden border border-slate-700/70 bg-black">
 
     <!-- видео и оверлей: зеркалятся вместе -->
     <!-- зеркало включено всегда: человек видит себя как в отражении -->
@@ -81,67 +81,65 @@ export default defineComponent({
       </span>
     </div>
 
-    <!-- Диагностика: видно, идут ли кадры и распознаётся ли тело -->
-    <!-- диагностика: правый верхний угол под кольцом точности — левый занят позами -->
-    <span v-if="exercise.running && exercise.diagnostic"
-          class="stage__diagnostic t-caption absolute right-6 top-32 rounded-lg bg-slate-950/70
-                 px-2 py-1 text-slate-400">
-      {{ exercise.diagnostic }}
-    </span>
+    <!-- Низ кадра одним блоком: сверху объявления про звук, под ними показатели
+         (скорость распознавания слева, счётчик повторов справа), в самом низу — подсказка.
+         Так подсказка может растягиваться по ширине (до 75 % кадра), не наезжая ни на
+         показатели, ни на кнопку звука: всё стоит столбиком. -->
+    <div class="stage__bottom absolute inset-x-0 bottom-0 z-10 px-4 pb-3
+                flex flex-col items-center gap-2 pointer-events-none">
 
-    <!-- Звук закрыт до первого жеста: крупная кнопка вместо тишины -->
-    <button v-if="needSound"
-            class="stage__sound absolute left-1/2 -translate-x-1/2 bottom-4 rounded-2xl
-                   bg-emerald-500/90 px-6 py-3 font-semibold text-emerald-950
-                   shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 cursor-pointer"
-            data-pointer-click
-            @click="unlockSound">🔊 включить звук и подсказки</button>
+      <!-- объявления про звук: кнопки живые, поэтому события мыши им возвращаем -->
+      <div class="stage__notice flex w-full justify-center pointer-events-auto">
+        <!-- Звук закрыт до первого жеста: крупная кнопка вместо тишины -->
+        <button v-if="needSound"
+                class="stage__sound rounded-2xl bg-emerald-500/90 px-6 py-3 font-semibold
+                       text-emerald-950 shadow-lg shadow-emerald-500/25 transition
+                       hover:bg-emerald-400 cursor-pointer"
+                data-pointer-click
+                @click="unlockSound">🔊 включить звук и подсказки</button>
 
-    <!-- нажали рукой: браузер такую активацию не считает -->
-    <p v-if="problem === 'no-gesture'"
-       class="stage__gesture-hint absolute left-1/2 -translate-x-1/2 bottom-4 rounded-lg
-              bg-slate-950/75 px-4 py-2 text-center text-amber-200/95 backdrop-blur-sm">
-      рукой звук не включить: нажмите мышью или клавишей
-    </p>
+        <!-- нажали рукой: браузер такую активацию не считает -->
+        <p v-else-if="problem === 'no-gesture'"
+           class="stage__gesture-hint rounded-lg bg-slate-950/75 px-4 py-2 text-center
+                  text-amber-200/95 backdrop-blur-sm">
+          рукой звук не включить: нажмите мышью или клавишей
+        </p>
 
-    <!-- голос есть, но браузер молчит: ещё одна попытка вместо тупика -->
-    <button v-if="problem === 'silent'"
-            class="stage__retry absolute left-1/2 -translate-x-1/2 bottom-4 rounded-2xl
-                   bg-amber-400/90 px-6 py-3 font-semibold text-amber-950
-                   shadow-lg shadow-amber-500/25 transition hover:bg-amber-300 cursor-pointer"
-            data-pointer-click
-            @click="unlockSound">🔊 звук не зазвучал — попробовать ещё раз</button>
+        <!-- голос есть, но браузер молчит: ещё одна попытка вместо тупика -->
+        <button v-else-if="problem === 'silent'"
+                class="stage__retry rounded-2xl bg-amber-400/90 px-6 py-3 font-semibold
+                       text-amber-950 shadow-lg shadow-amber-500/25 transition
+                       hover:bg-amber-300 cursor-pointer"
+                data-pointer-click
+                @click="unlockSound">🔊 звук не зазвучал — попробовать ещё раз</button>
 
-    <!-- русского голоса в системе правда нет -->
-    <p v-if="problem === 'no-voice'"
-       class="stage__silent absolute left-1/2 -translate-x-1/2 bottom-4 rounded-lg
-              bg-slate-950/75 px-4 py-2 text-center text-amber-200/95 backdrop-blur-sm">
-      нет русского голоса: Устная речь → Управление голосами
-    </p>
+        <!-- русского голоса в системе правда нет -->
+        <p v-else-if="problem === 'no-voice'"
+           class="stage__silent rounded-lg bg-slate-950/75 px-4 py-2 text-center
+                  text-amber-200/95 backdrop-blur-sm">
+          нет русского голоса: Устная речь → Управление голосами
+        </p>
+      </div>
 
-    <!-- скорость распознавания: кадров в секунду за последнюю секунду.
-         Кольцо точности сдвинуто правее, чтобы не спорить с этой плашкой за угол. -->
-    <span v-if="exercise.running"
-          class="stage__fps absolute left-4 bottom-4 rounded-lg bg-slate-950/75 px-3 py-1
-                 tabular-nums text-slate-200 backdrop-blur-sm">
-      {{ exercise.fpsNow }} к/с
-    </span>
+      <div class="stage__chips flex w-full items-end justify-between gap-3">
+        <span v-if="exercise.running"
+              class="stage__fps rounded-lg bg-slate-950/75 px-3 py-1
+                     tabular-nums text-slate-200 backdrop-blur-sm">
+          {{ exercise.fpsNow }} к/с
+        </span>
+        <span v-else></span>
 
-    <!-- кольцо точности: без распознанного скелета точность показывать не от чего -->
-    <accuracy-ring v-if="exercise.recognized" class="stage__ring absolute right-6 top-4 w-24 h-24"
-                   :value="exercise.liveAccuracy" />
+        <rep-counter v-if="exercise.running && exercise.recognized"
+                     class="stage__counter"
+                     :value="exercise.reps" :unit="counterUnit" />
+      </div>
 
-    <!-- счётчик повторов: только при распознанном теле -->
-    <rep-counter v-if="exercise.running && exercise.recognized"
-                 class="stage__counter absolute right-6 bottom-4"
-                 :value="exercise.reps" :unit="counterUnit" />
-
-    <!-- инструкция/подсказка поверх видео: молчим, пока не видно скелета -->
-    <!-- ракурс и видимость важнее техники: их подсказка показывается и без распознанного
-         скелета, потому что именно из-за неё скелета и не хватает -->
-    <!-- подсказка начинается правее столбца поз: слева теперь стоят плитки -->
-    <stage-hint v-if="frameHint || (exercise.recognized && hintText)"
-                class="stage__hint absolute left-56 right-6 bottom-28"
-                :text="hintText" :tone="frameHint ? 'warn' : 'hint'" />
+      <!-- ракурс и видимость важнее техники: их подсказка показывается и без распознанного
+           скелета, потому что именно из-за неё скелета и не хватает -->
+      <div v-if="frameHint || (exercise.recognized && hintText)"
+           class="stage__hint flex w-full justify-center">
+        <stage-hint class="max-w-[75%]" :text="hintText" :tone="frameHint ? 'warn' : 'hint'" />
+      </div>
+    </div>
   </div>`,
 });

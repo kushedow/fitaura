@@ -130,10 +130,7 @@ export default defineComponent({
         Кликабельный предок нужен для подсветки и клика, а наведение — элементу под
         кругом: иначе иконка внутри карточки никогда не узнала бы, что на неё навели. */
     function underPoint(x, y) {
-      const el = document.elementFromPoint(x, y);
-      if (!el) return null;
-      // svg-фигуры: берём их внешний html-элемент, на котором висят обработчики
-      return el.closest('.category__icon') || el;
+      return document.elementFromPoint(x, y);
     }
 
     /**

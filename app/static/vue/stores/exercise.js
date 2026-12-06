@@ -268,12 +268,6 @@ export const useExerciseStore = defineStore('exercise', {
       if (this.holdingStep == null) return null;
       return typeof this.alignment === 'number' ? this.alignment : null;
     },
-    /** Диагностика для экрана: видно, что камера, модель и распознавание живы. */
-    diagnostic() {
-      if (this.detectError) return `распознавание: ${this.detectError}`;
-      if (!this.running) return '';
-      return `кадров ${this.frames} · ${this.recognized ? 'тело распознано' : 'тела не видно'}`;
-    },
     /** Точки видны не дольше HOLD_LAST_MS после последнего кадра. */
     freshLandmarks() {
       if (!this.landmarks) return null;
@@ -437,10 +431,11 @@ export const useExerciseStore = defineStore('exercise', {
     },
 
     /**
-     * Жест «руки скрещены»: держим CROSSED_HOLD_MS — останавливаем счёт.
+     * Жест «руки скрещены»: держим CROSSED_HOLD_MS — сообщаем экрану.
      *
-     * Экран сам решит, что делать с флагом: он переводит интерфейс в режим управления
-     * указателем, чтобы до «Начать» можно было добраться рукой.
+     * Счёт стор не трогает: экран по флагу делает ровно то же, что нажатие «⏸» на плашке
+     * (`toggleCounting`), и заодно включает управление указателем. Так жест и кнопка не
+     * расходятся ни в поведении, ни в подписи.
      */
     _trackArmsCrossed() {
       const on = armsCrossed(this.landmarks);
@@ -453,8 +448,7 @@ export const useExerciseStore = defineStore('exercise', {
       if (!this.crossedSince) this.crossedSince = now;
       if (this.crossedFired || now - this.crossedSince < CROSSED_HOLD_MS) return;
       this.crossedFired = true;
-      this.pause();                     // кадры продолжают идти: указателю нужен скелет
-      this.gesture = 'crossed-arms';
+      this.gesture = 'crossed-arms';    // паузу поставит экран — тем же действием, что кнопка
     },
 
     /** Экран обработал жест — забираем флаг, чтобы он не сработал дважды. */
@@ -797,7 +791,7 @@ export const useExerciseStore = defineStore('exercise', {
       // это не техника, а переход (см. training.track)
       if (this.recognized) training.track(this.alignment, dt, this.holdingStep);
       if (data.landmarks) {
-        this._trackArmsCrossed();        // руки скрещены 2 с — упражнение встаёт
+        this._trackArmsCrossed();        // руки скрещены 3 с — как нажатие паузы
         this._recordFrame(data.landmarks, data.frame);
       }
       this._logPoseInterval();

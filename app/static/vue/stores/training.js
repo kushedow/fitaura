@@ -87,23 +87,7 @@ export const useTrainingStore = defineStore('training', {
 
   getters: {
     isActive: (s) => Boolean(s.startedAt && !s.finishedAt),
-    totalReps: (s) => s.entries.reduce(
-      (sum, e) => sum + e.sets.reduce((a, set) => a + set.reps, 0), 0,
-    ),
-    totalSets: (s) => s.entries.reduce((sum, e) => sum + e.sets.length, 0),
-    exercisesDone: (s) => s.entries.filter((e) => e.sets.length > 0).length,
     currentEntry: (s) => s.entries.find((e) => e.active) || null,
-    durationSec: (s) => {
-      if (!s.startedAt) return 0;
-      const end = s.finishedAt ? new Date(s.finishedAt) : new Date();
-      return Math.max(0, Math.round((end - new Date(s.startedAt)) / 1000));
-    },
-    durationLabel() {
-      const total = this.durationSec;
-      const m = Math.floor(total / 60);
-      const sec = total % 60;
-      return `${m}:${String(sec).padStart(2, '0')}`;
-    },
     summary: (s) => ({
       reps: s.entries.reduce((sum, e) => sum + e.sets.reduce((a, x) => a + x.reps, 0), 0),
       sets: s.entries.reduce((sum, e) => sum + e.sets.length, 0),
@@ -199,6 +183,8 @@ export const useTrainingStore = defineStore('training', {
 
     /** Сколько упражнений уже отмечено сделанными. */
     runDone: (s) => Object.keys(s.run?.done || {}).length,
+    /** Счёт в этом прогоне уже запускали: кнопка на плашке зовёт «Продолжить». */
+    runPlaying: (s) => Boolean(s.run && s.run.playing),
   },
 
   actions: {
@@ -213,6 +199,18 @@ export const useTrainingStore = defineStore('training', {
         entries: this.entries,
         events: this.events.slice(-200),
       }));
+    },
+
+    /**
+     * Отметить, что счёт пошёл: на плашке упражнения кнопка становится «Продолжить».
+     * Флаг живёт в прогоне и переживает перезагрузку — вернулись к тренировке, а она
+     * уже начата, значит и звать надо продолжать.
+     */
+    markPlaying() {
+      if (!this.run) return;
+      if (this.run.playing) return;
+      this.run.playing = true;
+      this.persist();
     },
 
     /** Новая тренировка: сбрасываем прогресс, но оставляем план. */
