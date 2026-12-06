@@ -53,6 +53,29 @@ export function categoryTiles(trainings) {
   }));
 }
 
+/**
+ * Сколько кругов в программе (у Freeletics-программ это поле `rounds`).
+ * У программ без раундов — 0; карточка тогда показывает число упражнений.
+ */
+export function trainingRounds(training) {
+  const value = Number(training && training.rounds);
+  return Number.isFinite(value) && value > 1 ? Math.round(value) : 0;
+}
+
+/* Оценка расхода: MET по уровню программы × масса 70 кг × время. Это не измерение,
+   а порядок величины — чтобы в карточке было с чем сравнивать программы между собой.
+   MET (метаболический эквивалент) взят из таблицы для бытовой активности: спокойная
+   гимнастика 3.5, лёгкая 4.5, средняя 6, сложная 9. */
+const LEVEL_MET = { 'спокойный': 3.5, 'лёгкий': 4.5, 'средний': 6, 'сложный': 9 };
+const BODY_KG = 70;
+
+/** Килокалории за тренировку (оценка): MET × 70 кг × часы. */
+export function trainingKcal(training) {
+  const stats = trainingStats(training);
+  const met = LEVEL_MET[training && training.level] || 5;
+  return Math.max(1, Math.round((met * BODY_KG * stats.minutes) / 60));
+}
+
 /** Тренировки с тегом; пустой тег — все. */
 export function trainingsByTag(trainings, tag) {
   const list = trainings || [];

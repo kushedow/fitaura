@@ -3,7 +3,7 @@
 import { defineComponent, onMounted } from 'vue';
 import { useExerciseStore } from './stores/exercise.js';
 import { useUiStore } from './stores/ui.js';
-import { setSoundEnabled } from './sound.js';
+import { probeServerSpeech, setSoundEnabled } from './sound.js';
 import { ensureFigures } from './figures.js';
 
 export default defineComponent({
@@ -14,6 +14,10 @@ export default defineComponent({
 
     onMounted(() => {
       setSoundEnabled(true);    // звук всегда включён
+      /* Звук нужен и до первого жеста: узнаём, умеет ли сервер синтезировать речь
+         (системный голос macOS). Если умеет — все фразы пойдут через него, а не через
+         браузерный синтезатор, который на части сборок Chrome молчит. */
+      probeServerSpeech();
       exercise.init();          // каталог упражнений нужен всем экранам
       ensureFigures();          // фигуры поз — один запрос на всё приложение
     });
@@ -33,7 +37,7 @@ export default defineComponent({
     <!-- уведомления -->
     <div class="app__toasts fixed top-4 right-4 grid gap-2 z-50">
       <div v-for="toast in ui.toasts" :key="toast.id"
-           class="app__toast px-3.5 py-2 rounded-xl bg-slate-950/90 border backdrop-blur text-[13px] font-medium cursor-pointer "
+           class="app__toast px-3.5 py-2 rounded-xl bg-slate-950/90 border backdrop-blur font-medium cursor-pointer"
            :class="toastClass(toast.kind)"
            @click="ui.dismiss(toast.id)">
         {{ toast.text }}

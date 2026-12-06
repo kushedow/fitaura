@@ -3,8 +3,9 @@
    и сколько сделано из плана; данные копит training store на каждом кадре.
 
    В тренировке список — это её план (`PlanList`: пункты, включая те, к которым ещё не
-   приступали), в свободном режиме — весь каталог (`CatalogList`). Здесь остаётся
-   только то, что общее для обоих: шапка со счётчиком, подпись «и ещё N…», итог и
+   приступали), в свободном режиме — весь каталог (`CatalogList`). Шапки с заголовком и
+   счётчиком «0 / 16 шагов» здесь больше нет: она занимала место и повторяла то, что и
+   так видно по строкам плана. Осталось общее для обоих: подпись «и ещё N…», итог и
    маршруты — события от списков превращаются в адреса. */
 import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
@@ -42,13 +43,10 @@ export default defineComponent({
       training.run && plan.value.length
         ? planRows(training.runTraining, training.run, exercise.byUuid, {
           currentReps: training.currentReps,
+          withRests: true,          // перерывы — строки плана: страницы программы больше нет
         })
         : []
     ));
-    const planCount = computed(() => planList.value.filter((row) => row.kind === 'exercise').length);
-    /** Для шапки: сколько шагов плана сделано. */
-    const totalSteps = computed(() => planList.value.filter((row) => row.kind === 'exercise' && row.done).length
-      + ' / ' + planCount.value);
 
     const all = computed(() => trackedRows({
       exercises: exercise.exercises,
@@ -61,7 +59,6 @@ export default defineComponent({
     const rows = computed(() => (props.limit > 0 ? all.value.slice(0, props.limit) : all.value));
     const total = computed(() => training.trackedTotal);
     const restCount = computed(() => Math.max(0, all.value.length - rows.value.length));
-    const startedCount = computed(() => all.value.filter((row) => row.started).length);
     const replays = computed(() => exercise.replays);
 
     /** Клик по строке каталога: в свободном режиме это и есть переключение упражнения. */
@@ -93,22 +90,15 @@ export default defineComponent({
     }
 
     return {
-      rows, all, total, restCount, startedCount, plan, replays,
-      planList, planCount, totalSteps,
+      rows, all, total, restCount, plan, replays,
+      planList,
       open, openRep, openPlanItem, openPlanRep,
       accuracyClass, accuracyLabel, accuracyFill,
     };
   },
   template: `
   <section class="tracked grid gap-2">
-    <div class="tracked__header flex items-baseline justify-between">
-      <h3 class="tracked__title text-[11px] uppercase tracking-widest text-slate-500 font-bold">Упражнения</h3>
-      <span class="tracked__count text-[11px] text-slate-500 tabular-nums">
-        {{ planList.length ? totalSteps + ' шагов' : startedCount + ' / ' + all.length }}
-      </span>
-    </div>
-
-    <p v-if="!rows.length && !planList.length" class="tracked__empty text-[12px] text-slate-500 leading-snug">
+    <p v-if="!rows.length && !planList.length" class="tracked__empty text-slate-500 leading-snug">
       список пуст — каталог упражнений ещё не загрузился
     </p>
 
@@ -119,10 +109,9 @@ export default defineComponent({
     <template v-else>
       <catalog-list :rows="rows" :replays="replays" @open="open" @pick="openRep" />
 
-      <div v-if="restCount" class="text-[11px] text-slate-500 pl-2">и ещё {{ restCount }}…</div>
+      <div v-if="restCount" class="text-slate-500 pl-2">и ещё {{ restCount }}…</div>
 
-      <div class="tracked__total flex items-center gap-2 px-2 pt-1 mt-0.5 border-t border-slate-700/60
-                  text-[11px] text-slate-400">
+      <div class="tracked__total flex items-center gap-2 px-2 pt-1 mt-0.5 border-t border-slate-700/60 text-slate-400">
         <span>всего</span>
         <span class="tabular-nums font-semibold text-slate-200">{{ total.timeLabel }}</span>
         <span class="ml-auto tabular-nums">

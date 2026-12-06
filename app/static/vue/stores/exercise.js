@@ -8,13 +8,61 @@ import {
 } from '../sound.js';
 import { replaySource } from '../replays.js';
 import { useTrainingStore } from './training.js';
+import * as localDb from '../db.js';
+import { EXERCISES } from '../exercises-catalog.js';
+import { FigureBook } from '../engine/figures.js';
+import { FrameProcessor } from '../engine/pipeline.js';
+import { armsCrossed, CROSSED_HOLD_MS } from '../engine/gestures.js';
+import { ensureFigures, figures } from '../figures.js';
+import { useSettingsStore } from './settings.js';
+import { createLivePose } from '../pose-live.js';
 import { useCameraStore } from './camera.js';
 import { useUiStore } from './ui.js';
 
+/* Как часто повторять голосом «встаньте боком / лицом / чтобы вас было видно»: этого
+   хватает, чтобы человек услышал подсказку, но она не превращается в заевшую пластинку. */
+const WARN_REPEAT_MS = 6000;
+
 // Частота отправки кадров берётся из упражнения (infer_fps): асанам хватает 5 к/с,
 // берпи и прыжкам нужен максимум — тогда 0 и следующий кадр уходит сразу после ответа.
+/* Один детектор на страницу: создаётся при первом запуске камеры и живёт дальше
+   (модель общая с указателем рукой — см. pose-live.js). */
+let livePose = null;
+let livePosePromise = null;
+
+/* Локальный счёт: порт серверного обработчика кадров (`engine/pipeline.js`) — метрики,
+   сглаживание, ракурс, счётчик повторов и подсказки считаются в браузере. Нужен, когда
+   сервер не настроен в настройках: тогда приложение работает само. */
+let localEngine = null;
+
+/** Каталог упражнений в виде словаря: движку нужен доступ по id. */
+function catalogById() {
+  return Object.fromEntries(EXERCISES.map((spec) => [spec.id, spec]));
+}
+
+/** Собрать локальный движок (один раз на страницу). */
+async function ensureLocalEngine() {
+  if (localEngine) return localEngine;
+  await ensureFigures();                       // эталонные позы нужны счётчику
+  localEngine = new FrameProcessor({
+    exercises: catalogById(),
+    book: new FigureBook({ figures: figures.value || {} }),
+    // журнал кадров пишем в базу браузера: сервера может не быть вовсе
+    db: { addShot: (shot) => localDb.addShot(shot).catch(() => {}) },
+  });
+  return localEngine;
+}
+
+/** Переключить локальный движок на упражнение: счётчик и сглаживание начинаются заново. */
+function syncLocalEngine(exerciseId) {
+  if (!localEngine || !exerciseId) return;
+  const spec = EXERCISES.find((e) => e.id === exerciseId);
+  localEngine.setExercise(exerciseId, { exerciseUuid: spec ? spec.uuid : null });
+}
+
 const FPS_DEFAULT = 12;     // если в спеке частоты нет
 const FPS_IDLE = 1;
+const FPS_PAUSED = 20;      // пауза: скелет нужен указателю рукой, поэтому чаще
 const IDLE_AFTER_MISSES = 3;
 const HOLD_LAST_MS = 600;
 const RECORD_INTERVAL_MS = 100;   // пишем скелет ~10 раз в секунду
@@ -49,6 +97,9 @@ export const useExerciseStore = defineStore('exercise', {
     video: null,
     t0: 0,
     frames: 0,
+    preparing: false,      // модель распознавания поднимается
+    local: false,          // счёт идёт в браузере: сервер не настроен
+    detectError: '',       // что говорит браузерное распознавание (пусто — всё хорошо)
     sentAt: [],             // когда ушли кадры: по ним считается фактическая частота
     // записи повторов для окна replay: { [exerciseId]: { aspect, reps: [frames…] } }
     // В localStorage не сохраняем — это память сессии, чтобы не раздувать хранилище.
@@ -77,6 +128,15 @@ export const useExerciseStore = defineStore('exercise', {
     reps: 0,
     phase: '',
     warn: null,
+    /* Жест рукой: 'crossed-arms' — руки скрещены дольше CROSSED_HOLD_MS, упражнение
+       остановлено. Экран видит флаг и включает режим управления указателем. */
+    gesture: '',
+    crossedSince: 0,
+    crossedFired: false,
+    /* Когда последний раз голосом сказали, что не так с кадром: предупреждение
+       приходит на каждом кадре, а говорить его 20 раз в секунду нельзя. */
+    warnSaidCode: '',
+    warnSaidAt: 0,
     hint: '',
     hintPattern: '',
   }),
@@ -98,10 +158,18 @@ export const useExerciseStore = defineStore('exercise', {
       const now = performance.now();
       return (s.sentAt || []).filter((t) => now - t < 1000).length;
     },
-    // плитки поз: имя, закрашена ли, прогресс, текущая ли
+    /* Плитки поз: имя, закрашена ли, прогресс, текущая ли.
+
+       Пока не пришёл ни один кадр (стоим на паузе «Начать»), позы берём из спеки
+       упражнения: плитки с человечками нужны сразу, а не после первой секунды счёта.
+       Как только движок прислал последовательность, имена и прогресс идут от неё. */
     poses() {
       const seq = this.sequence || {};
-      return (seq.names || []).map((name, i) => ({
+      const spec = this.exercise?.poses || [];
+      const names = (seq.names && seq.names.length)
+        ? seq.names
+        : spec.map((pose, i) => pose.name || `поза ${i + 1}`);
+      return names.map((name, i) => ({
         index: i,
         name,
         hint: (seq.hints || [])[i] || '',
@@ -118,6 +186,15 @@ export const useExerciseStore = defineStore('exercise', {
     currentHint() {
       const seq = this.sequence || {};
       return (seq.hints || [])[seq.step] || '';
+    },
+    /* Что поправить в кадре прямо сейчас: «встаньте боком», «встаньте лицом»,
+       «встаньте, чтобы вас было видно». Важнее подсказки по технике: пока ракурс или
+       видимость не в порядке, упражнение не считается вовсе. На экране — подробный
+       текст (`msg`: чего именно не видно), голосом — короткая фраза (`say`). */
+    frameHint() {
+      const w = this.warn;
+      if (!w || !this.running) return '';
+      return w.msg || w.say || '';
     },
     // состояние для рамки по краям: 0…1 по каждой стороне
     frameLevels() {
@@ -191,7 +268,13 @@ export const useExerciseStore = defineStore('exercise', {
       if (this.holdingStep == null) return null;
       return typeof this.alignment === 'number' ? this.alignment : null;
     },
-    // точки видны не дольше HOLD_LAST_MS после последнего кадра
+    /** Диагностика для экрана: видно, что камера, модель и распознавание живы. */
+    diagnostic() {
+      if (this.detectError) return `распознавание: ${this.detectError}`;
+      if (!this.running) return '';
+      return `кадров ${this.frames} · ${this.recognized ? 'тело распознано' : 'тела не видно'}`;
+    },
+    /** Точки видны не дольше HOLD_LAST_MS после последнего кадра. */
     freshLandmarks() {
       if (!this.landmarks) return null;
       return performance.now() - this.lastSeenAt <= HOLD_LAST_MS ? this.landmarks : null;
@@ -199,19 +282,22 @@ export const useExerciseStore = defineStore('exercise', {
   },
 
   actions: {
-    /** Каталог упражнений и здоровье сервера — один запрос на всё приложение. */
+    /**
+     * Каталог упражнений — из клиента, без сети.
+     *
+     * Спеки лежат в `exercises-catalog.js` (генерируется из `exercises/*.json`):
+     * пороги, позы и веса мышц нужны всегда, а сервера может и не быть. Здоровье
+     * сервера спрашиваем только если он настроен — иначе просто нечего спрашивать.
+     */
     ensureCatalog() {
       if (!catalogPromise) {
         catalogPromise = (async () => {
+          this.exercises = EXERCISES;
+          this.loading = false;
           try {
-            const [health, data] = await Promise.all([api.health(), api.exercises()]);
-            this.health = health;
-            this.exercises = data.exercises || [];
-          } catch (err) {
-            this.error = `сервер недоступен: ${err.message}`;
-            catalogPromise = null;      // дадим шанс повторить позже
-          } finally {
-            this.loading = false;
+            this.health = await api.health();
+          } catch {
+            this.health = null;       // локальный режим: сервера нет, и это нормально
           }
         })();
       }
@@ -227,6 +313,7 @@ export const useExerciseStore = defineStore('exercise', {
     select(id, force = false) {
       if (this.exerciseId === id && !force) return;
       this.exerciseId = id;
+      syncLocalEngine(id);          // локальный счётчик начинает упражнение заново
       const ex = this.exercises.find((e) => e.id === id);
       if (ex) useTrainingStore().selectExercise(ex);
       this.replayBuffer = [];
@@ -282,6 +369,34 @@ export const useExerciseStore = defineStore('exercise', {
         this.video.srcObject = stream;
         await this.video.play().catch(() => {});
       }
+      // Скелет считает браузер: модель поднимаем здесь же, до первого кадра.
+      this.preparing = true;
+      this.local = !useSettingsStore().hasServer;
+      try {
+        if (!livePose) {
+          livePosePromise = livePosePromise || createLivePose().then((pose) => {
+            livePose = pose;
+            return pose;
+          });
+          livePose = await livePosePromise;
+        }
+      } catch (err) {
+        this.preparing = false;
+        this.error = `модель распознавания не поднялась: ${err.message || err}`;
+        livePosePromise = null;
+        return;
+      }
+      if (this.local) {
+        try {
+          await ensureLocalEngine();
+        } catch (err) {
+          this.preparing = false;
+          this.error = `локальный счёт не поднялся: ${err.message || err}`;
+          return;
+        }
+      }
+      this.preparing = false;
+      if (this.local) syncLocalEngine(this.exerciseId);
       this.error = '';
       this.running = true;
       this.frames = 0;
@@ -296,6 +411,55 @@ export const useExerciseStore = defineStore('exercise', {
     currentFps() {
       if (this.missStreak >= IDLE_AFTER_MISSES) return FPS_IDLE;
       return this.inferFps;
+    },
+
+    /**
+     * Сказать, что не так с кадром: ракурс, видимость.
+     *
+     * Предупреждение приходит на каждом кадре, поэтому говорить его каждый раз нельзя —
+     * за две секунды человек услышал бы одно и то же сорок раз. Правило простое: новое
+     * состояние (код сменился) проговариваем сразу, а то же самое — не чаще раза в
+     * WARN_REPEAT_MS. Пока кадр в порядке, код сбрасывается, поэтому следующий сбой
+     * снова звучит сразу.
+     */
+    _warnSpoken(ev) {
+      const code = ev.code || 'warn';
+      const now = performance.now();
+      if (code === this.warnSaidCode && now - this.warnSaidAt < WARN_REPEAT_MS) return;
+      this.warnSaidCode = code;
+      this.warnSaidAt = now;
+      // колокольчик — только когда человек в кадре целиком: «вас не видно» и так тишина
+      if (this.recognized) soundWarn();
+      const phrase = ev.say || ev.msg;
+      if (!phrase) return;
+      sayHint(phrase);
+      useUiStore().showHint(phrase);            // и на экране: голос мог не зазвучать
+    },
+
+    /**
+     * Жест «руки скрещены»: держим CROSSED_HOLD_MS — останавливаем счёт.
+     *
+     * Экран сам решит, что делать с флагом: он переводит интерфейс в режим управления
+     * указателем, чтобы до «Начать» можно было добраться рукой.
+     */
+    _trackArmsCrossed() {
+      const on = armsCrossed(this.landmarks);
+      const now = performance.now();
+      if (!on) {
+        this.crossedSince = 0;
+        this.crossedFired = false;
+        return;
+      }
+      if (!this.crossedSince) this.crossedSince = now;
+      if (this.crossedFired || now - this.crossedSince < CROSSED_HOLD_MS) return;
+      this.crossedFired = true;
+      this.pause();                     // кадры продолжают идти: указателю нужен скелет
+      this.gesture = 'crossed-arms';
+    },
+
+    /** Экран обработал жест — забираем флаг, чтобы он не сработал дважды. */
+    clearGesture() {
+      this.gesture = '';
     },
 
     /** Тон удержания: включаем, пока плитка текущей позы закрашивается. */
@@ -377,10 +541,27 @@ export const useExerciseStore = defineStore('exercise', {
      * «сохранять на сервере». Не блокирует цикл кадров: ошибка сети не должна
      * останавливать тренировку, поэтому результат уходит в уведомление.
      */
+    /**
+     * Сохранить запись повтора.
+     *
+     * Сначала — в базу браузера (IndexedDB): она есть всегда и никуда не уходит. На сервер
+     * тот же повтор уходит только если он настроен в настройках — так по умолчанию
+     * приложение не делает ни одного запроса в сеть.
+     */
     _sendReplay(exerciseId, repNumber, saved) {
       const ui = useUiStore();
       if (!ui.saveReplays || !saved) return;
       const training = useTrainingStore();
+      const local = {
+        exerciseId: exerciseId,
+        trainingId: training.trainingId,
+        rep: repNumber,
+        durationMs: saved.durationMs || 0,
+        aspect: this.replays[exerciseId]?.aspect || 4 / 3,
+        frames: saved.frames,
+      };
+      localDb.addRep(local).catch(() => { /* база могла не открыться — не критично */ });
+      if (!useSettingsStore().hasServer) return;
       const spec = this.exercises.find((e) => e.id === exerciseId);
       const payload = {
         exercise_id: spec ? spec.uuid : exerciseId,
@@ -497,38 +678,58 @@ export const useExerciseStore = defineStore('exercise', {
       this.recognized = false;
     },
 
-    _capture() {
-      const maxDim = 640;
-      const scale = Math.min(1, maxDim / Math.max(this.video.videoWidth, this.video.videoHeight));
-      const w = Math.round(this.video.videoWidth * scale);
-      const h = Math.round(this.video.videoHeight * scale);
-      if (!this._canvas) {
-        this._canvas = document.createElement('canvas');
-        this._ctx = this._canvas.getContext('2d');
-      }
-      if (this._canvas.width !== w || this._canvas.height !== h) {
-        this._canvas.width = w;
-        this._canvas.height = h;
-      }
-      this._ctx.drawImage(this.video, 0, 0, w, h);
-      return this._canvas.toDataURL('image/jpeg', 0.7);
-    },
-
     async _loop() {
       if (!this.running) return;
-      // пауза (перерыв в тренировке): поток камеры жив, кадры не уходят
+      /* Пауза (перерыв, или ещё не нажали «Начать»): счёт стоит, но скелет всё равно
+         нужен — по нему рисуется оверлей и ходит указатель рукой. Поэтому кадр считаем,
+         а в движок его не отдаём: узнаём точки и публикуем их. */
       if (this.paused) {
-        this._timer = setTimeout(() => this._loop(), 250);
+        if (livePose) {
+          const pose = livePose.detect(this.video, performance.now());
+          this.detectError = pose.error || '';
+          this.landmarks = pose.landmarks || null;
+          this.detected = Boolean(pose.detected);
+        }
+        this._timer = setTimeout(() => this._loop(), 1000 / FPS_PAUSED);
         return;
       }
       const started = performance.now();
       const ui = useUiStore();
       try {
-        const image = this._capture();
+        // Распознавание — в браузере: на сервер уходят только точки скелета,
+        // он считает метрики, счётчики и ведёт журнал.
+        if (!livePose) {                    // модель ещё не поднялась — такт пропускаем
+          this._timer = setTimeout(() => this._loop(), 250);
+          return;
+        }
+        const pose = livePose.detect(this.video, started);
+        // Ошибку распознавания не глотаем: иначе «не вижу человека» и «модель упала»
+        // выглядят одинаково — человек просто стоит и ничего не происходит.
+        this.detectError = pose.error || '';
+        if (this.local && localEngine) {
+          // всё считаем здесь: на сервер не уходит ни один кадр
+          const data = await localEngine.processFrame({
+            lms: pose.landmarks,
+            world: pose.world || null,
+            w: pose.width || 640,
+            h: pose.height || 480,
+            t: Math.round(started - this.t0),
+            viewOverride: 'auto',
+          });
+          this.frames += 1;
+          this.sentAt.push(performance.now());
+          if (this.sentAt.length > 60) this.sentAt.splice(0, this.sentAt.length - 60);
+          this._apply(data);
+          this._timer = setTimeout(() => this._loop(), 1000 / this.currentFps());
+          return;
+        }
         const data = await api.frame({
           session_id: this.sessionId,
           exercise_id: this.exerciseId,
-          image,
+          landmarks: pose.landmarks,
+          world: pose.world || null,
+          width: pose.width || 0,
+          height: pose.height || 0,
           t: Math.round(started - this.t0),
           view_override: 'auto',        // ракурс всегда определяется автоматически
         });
@@ -576,6 +777,9 @@ export const useExerciseStore = defineStore('exercise', {
       }
 
       const st = data.state || {};
+      if (!st.warn) {                        // кадр в порядке — следующий сбой скажем сразу
+        this.warnSaidCode = '';
+      }
       if (st.sequence) this.sequence = st.sequence;
       if ('alignment' in st) this.alignment = st.alignment;
       if (st.target) this.target = st.target;
@@ -592,7 +796,10 @@ export const useExerciseStore = defineStore('exercise', {
       // номер позы, которую человек держит: точность вне позы не считается —
       // это не техника, а переход (см. training.track)
       if (this.recognized) training.track(this.alignment, dt, this.holdingStep);
-      if (data.landmarks) this._recordFrame(data.landmarks, data.frame);
+      if (data.landmarks) {
+        this._trackArmsCrossed();        // руки скрещены 2 с — упражнение встаёт
+        this._recordFrame(data.landmarks, data.frame);
+      }
       this._logPoseInterval();
 
       // Тон удержания: звучит, пока поза закрашивается, и у каждой следующей позы
@@ -622,7 +829,7 @@ export const useExerciseStore = defineStore('exercise', {
           }
           training.log(`голос: ${ev.msg}`, 'hint');
         } else if (ev.type === 'warn') {
-          if (this.recognized) soundWarn();
+          this._warnSpoken(ev);
           training.log(`подсказка: ${ev.msg}`, 'warn');
         }
       }

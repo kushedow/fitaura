@@ -47,18 +47,18 @@ export default defineComponent({
          :data-uuid="row.uuid"
          :data-exercise-id="row.exerciseId"
          class="catalog-list__row cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
-                hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
+ hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
          :class="row.active
-           ? 'catalog-list__row--active bg-emerald-500/10 border-emerald-400/60'
-           : 'bg-slate-900/60 border-transparent hover:bg-slate-900'">
+ ? 'catalog-list__row--active bg-emerald-500/10 border-emerald-400/60'
+ : 'bg-slate-900/60 border-transparent hover:bg-slate-900'">
 
       <div class="flex items-baseline gap-2">
-        <span class="catalog-list__index shrink-0 w-4 text-right text-[11px] tabular-nums font-semibold"
+        <span class="catalog-list__index shrink-0 w-4 text-right tabular-nums font-semibold"
               :class="row.active ? 'text-emerald-300' : 'text-slate-600'">{{ index + 1 }}</span>
-        <span class="catalog-list__name truncate text-[13px] font-semibold"
+        <span class="catalog-list__name truncate font-semibold"
               :class="row.active ? 'text-emerald-200'
-                      : row.started ? 'text-slate-300' : 'text-slate-500'">{{ row.name }}</span>
-        <span class="catalog-list__time ml-auto shrink-0 text-[13px] font-bold tabular-nums"
+ : row.started ? 'text-slate-300' : 'text-slate-500'">{{ row.name }}</span>
+        <span class="catalog-list__time ml-auto shrink-0 font-bold tabular-nums"
               :class="row.started ? 'text-slate-200' : 'text-slate-600'">
           {{ row.timeLabel }}
         </span>
@@ -75,7 +75,7 @@ export default defineComponent({
                       :disabled-for="(k) => !canOpen(row, k)"
                       :title-for="(k) => segmentTitle(row, k)"
                       @pick="(k) => $emit('pick', row, k)" />
-        <span class="catalog-list__counter shrink-0 text-[11px] text-slate-400 tabular-nums font-semibold">
+        <span class="catalog-list__counter shrink-0 text-slate-400 tabular-nums font-semibold">
           {{ countLabel(row) }}
         </span>
       </div>

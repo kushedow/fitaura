@@ -16,10 +16,10 @@ export default defineComponent({
     <div v-for="(pose, i) in poses" :key="pose.name"
          class="replay-refs__ref flex items-center gap-1.5 shrink-0 rounded-lg border px-1.5 py-1 transition-colors"
          :class="active === i
-           ? 'replay-refs__ref--active border-sky-400 bg-sky-100 ring-2 ring-sky-400/40'
-           : 'border-slate-700 bg-amber-50'">
+ ? 'replay-refs__ref--active border-sky-400 bg-sky-100 ring-2 ring-sky-400/40'
+ : 'border-slate-700 bg-amber-50'">
       <svg viewBox="0 0 100 100" class="replay-refs__figure w-8 h-8" v-html="pose.svg"></svg>
-      <span class="replay-refs__name text-[10px] leading-tight text-amber-900/80 max-w-[86px]">{{ pose.name }}</span>
+      <span class="replay-refs__name leading-tight text-amber-900/80 max-w-[86px]">{{ pose.name }}</span>
     </div>
   </div>`,
 });

@@ -133,10 +133,6 @@ class Pattern:
         return self.test(d)
 
 
-def _both(d: Deltas, check, *names: str) -> bool:
-    return all(check(d, n) for n in names)
-
-
 PATTERNS: list[Pattern] = [
     # ---------- всё тело ----------
     # Человек стоит, а эталон лежит: голова, таз и колени заметно выше цели,
@@ -439,12 +435,6 @@ def describe(errors, rank: int = 0, failed=None, pose_hint: str | None = None) -
         "dx": round(dx, 2),
         "dy": round(dy, 2),
     }
-
-
-def phrase_for(errors, rank: int = 0, failed=None, pose_hint: str | None = None) -> str | None:
-    """Только текст подсказки — удобно для тестов и для голоса."""
-    hint = describe(errors, rank, failed=failed, pose_hint=pose_hint)
-    return hint["phrase"] if hint else None
 
 
 if __name__ == "__main__":  # демонстрация: .venv/bin/python -m core.voice (из app/)

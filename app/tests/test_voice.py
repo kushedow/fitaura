@@ -5,8 +5,8 @@
 Так видно не текст исходников, а то, что человек реально услышит: «Отжимания» на старте
 пункта, «Перерыв» в карточке отдыха и «Продолжаем. Отжимания» после пропуска отдыха.
 
-    python3 tests/test_voice.py --url http://127.0.0.1:8791
-    python3 tests/test_voice.py --url http://127.0.0.1:8791 --chrome "/Applications/…"
+    python3 tests/test_voice.py --url http://127.0.0.1:8765
+    python3 tests/test_voice.py --url http://127.0.0.1:8765 --chrome "/Applications/…"
 
 Chrome и сервер запускает сам тест или получает адрес готового (как `tests/test_web.sh`).
 Общение с браузером — через `tests/cdp.py`.
@@ -34,12 +34,23 @@ const voiceStub = {
   removeEventListener() {},
 };
 Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => voiceStub });
+
+/* Речь сервера в тесте выключаем: проверяем фразы через подменённый браузерный
+   синтезатор. С живым /api/speech фразу озвучивал бы сервер (WAV через Web Audio),
+   и `__said` остался бы пустым. */
+(() => {
+  const real = window.fetch;
+  window.fetch = (url, opts) => (String(url).indexOf('/api/speech') >= 0
+    ? Promise.resolve(new Response('{"error":"в тесте речь сервера выключена"}',
+        { status: 503, headers: { 'Content-Type': 'application/json' } }))
+    : real(url, opts));
+})();
 """
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="http://127.0.0.1:8791",
+    parser.add_argument("--url", default="http://127.0.0.1:8765",
                         help="адрес запущенного сервера fitaura")
     parser.add_argument("--chrome", default="", help="путь к Chrome")
     args = parser.parse_args()
@@ -49,7 +60,7 @@ def main() -> int:
         print("Chrome не найден — тест голоса пропущен")
         return 0
 
-    base = args.url.rstrip("/") + "/vue/exercise"
+    base = args.url.rstrip("/") + "/exercise"
     music = "?training=pushup-ladder&item=0"          # ступень 1: отжимания
     rest = "?training=pushup-ladder&item=1"           # перерыв 20 с после неё
 

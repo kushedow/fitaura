@@ -1,8 +1,8 @@
 /* Указатель рукой: камера вместо мыши на экране списка тренировок.
 
-   Библиотека та же, что у тренировки: кадр уходит на сервер (`/api/pose`), оттуда
-   приходит скелет MediaPipe. Считаем указателем **руку, вытянутую к камере** (меньший z
-   у запястья, кисть не ниже плеча): человек вытягивает руку и водит ею по экрану. Круг
+   Скелет считает MediaPipe **в браузере** (`pose-live.js`): кадр никуда не уходит, ни
+   трафика, ни серверной очереди. Считаем указателем **руку, вытянутую к камере** (меньший
+   z у запястья, кисть не ниже плеча): человек вытягивает руку и водит ею по экрану. Круг
    рисуется там, куда показывает рука.
 
    Координаты кадра не равны координатам экрана: рука не достаёт до краёв кадра (поднятая
@@ -25,20 +25,18 @@
    но бессмысленно ехал бы через пол-экрана. Удержание и клик считаются по уже сглаженному
    положению: нажимается то, что человек видит под кругом. */
 import { defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
-import { api } from '../../api.js';
 import { createLivePose } from '../../pose-live.js';
 import { useCameraStore } from '../../stores/camera.js';
+import { useExerciseStore } from '../../stores/exercise.js';
 import { usePointerStore } from '../../stores/pointer.js';
 import { useUiStore } from '../../stores/ui.js';
 
-const FPS = 20;              // кадров в секунду уходит на сервер (28 мс инференса это держит)
-const MAX_FAILS = 5;         // столько сбоев распознавания подряд — и выключаемся с объяснением
+const FPS = 20;              // кадров в секунду снимаем с камеры и распознаём
 const DWELL_MS = 700;        // прицеливание: сколько держать до начала закрашивания
 const DWELL_PX = 24;         // допуск дрожания за прицеливание (≈35 px/с)
 const HOLD_MS = 2500;        // сколько длится само закрашивание до клика
 const STICK_PX = 44;         // допуск дрожания за всё закрашивание
 const COOLDOWN_MS = 800;     // пауза после клика: один жест — одно нажатие
-const MAX_DIM = 480;         // кадр ужимаем: для кисти хватает
 const CLICKABLE = 'a, button, [role="button"], input, select, textarea, [data-pointer-click]';
 const HOVER_CLASS = 'hand-pointer-hover';   // подсветка цели, стили — в index.html
 /* Прогресс удержания отдаём самому объекту: `--hold` 0…1, и элемент рисует свою заливку
@@ -46,10 +44,26 @@ const HOVER_CLASS = 'hand-pointer-hover';   // подсветка цели, ст
    курсора, поэтому две индикации не расходятся. */
 const HOLD_VAR = '--hold';
 const SMOOTH_TAU = 0.10;     // постоянная сглаживания движения, с
+/* Автопрокрутка: руку в верхнюю или нижнюю пятую часть экрана — страница листается.
+   Жеста скролла у указателя нет (движение руки — это курсор), а списки бывают длиннее
+   окна. Скорость растёт с глубиной: у самой кромки листает быстро, у границы зоны —
+   еле-еле, чтобы промахнуться на пару пикселей было не страшно. */
+const SCROLL_ZONE = 0.2;     // верхняя и нижняя 1/5 экрана
+const SCROLL_MAX = 1500;     // px/с в самой кромке
+const SCROLL_DELAY_MS = 140; // сколько продержать, прежде чем начать листать
+const SCROLL_RAMP_MS = 220;  // плавный разгон после задержки
 const SNAP_PX = 240;         // скачок больше — переносим курсор, а не ведём
 const MIN_STEP = 0.2;        // ближе не двигаем: дрожание субпикселя не видно
-const RING_R = 26;           // радиус круга-курсора
-const RING_W = 3;            // толщина обводки
+/* Курсор: крупный полупрозрачный круг и точка внутри. Диаметр — 10 % высоты экрана
+   (круг остаётся кругом при любом окне), заливка белая на 50 %, внутри точка 16 px.
+   Крупный круг видно боковым зрением, а точка внутри показывает, куда именно попадёт
+   нажатие: держать 2.5 с нужно не «где-то рядом», а точно. */
+const CURSOR_SHARE = 0.10;   // диаметр круга — 10 % высоты экрана
+const DOT_R = 8;             // радиус точки внутри: 16 px поперёк
+const RING_W = 3;            // толщина кольца прогресса
+const DISC_FILL = 'rgba(255, 255, 255, 0.5)';    // белый на 50 %
+const DISC_EDGE = 'rgba(255, 255, 255, 0.85)';   // обводка: видно на светлом кадре
+const DOT_FILL = 'rgba(255, 255, 255, 0.95)';    // точка внутри
 const MIN_VIS = 0.5;         // точка считается видимой
 /* Рабочая зона — то, куда реально достаёт вытянутая рука. Она привязана к плечам:
    кисть вытянутой вперёд руки ходит вокруг плеча, а не по всему кадру, и если отображать
@@ -73,11 +87,7 @@ const ARMS = [
 
 export default defineComponent({
   name: 'HandPointer',
-  props: {
-    // где считать скелет: 'server' — через /api/pose, 'browser' — MediaPipe в браузере
-    source: { type: String, default: 'server' },
-  },
-  setup(props) {
+  setup() {
     const ui = useUiStore();
     const camera = useCameraStore();
     const pointer = usePointerStore();   // куда показывает рука: читают экраны
@@ -89,15 +99,13 @@ export default defineComponent({
     let trackTimer = 0;
     let drawFrame = 0;
     let running = false;
-    let painter = null;
-    let context = null;
-    let live = null;             // распознавание в браузере (source = 'browser')
-    let failures = 0;            // сбоев распознавания подряд
+    let live = null;             // распознавание в браузере (MediaPipe)
 
     // курсор: где рука сейчас (цель), где нарисован (x, y) и видели ли её
     const cursor = { x: 0, y: 0, tx: 0, ty: 0, seen: false, placed: false };
     let shownAt = 0;
-    let hoverEl = null;          // объект, который сейчас подсвечен
+    let hoverEl = null;
+    let hoverInner = null;      // глубокий элемент под кругом: ему шлём наведение
     let hoverSince = 0;          // с какого момента цель под кругом (не сбивается дрожанием)
     let holdShown = 0;           // что сейчас записано в `--hold` у цели
 
@@ -118,6 +126,16 @@ export default defineComponent({
       return el.closest(CLICKABLE);
     }
 
+    /** Самый глубокий элемент под точкой: ему и шлём наведение.
+        Кликабельный предок нужен для подсветки и клика, а наведение — элементу под
+        кругом: иначе иконка внутри карточки никогда не узнала бы, что на неё навели. */
+    function underPoint(x, y) {
+      const el = document.elementFromPoint(x, y);
+      if (!el) return null;
+      // svg-фигуры: берём их внешний html-элемент, на котором висят обработчики
+      return el.closest('.category__icon') || el;
+    }
+
     /**
      * Подсветить цель под кругом и снять подсветку с прежней.
      *
@@ -125,34 +143,37 @@ export default defineComponent({
      * поэтому класс `hand-pointer-hover` держим сами. Стили — в `index.html`
      * (контур, свечение, лёгкое увеличение); на `prefers-reduced-motion` превращение
      * выключено, остаётся контур.
+     *
+     * Кроме класса шлём `pointerenter`/`pointerleave` (и мышиные двойники): без этого
+     * «наведение рукой» не видел никто, кроме CSS — карточки не могли подсветить мышцы
+     * упражнения, над которым стоит круг. События синтетические, но наши же обработчики
+     * это не волнует.
      */
-    function setHover(el) {
-      if (el === hoverEl) return;
-      if (hoverEl) {
+    function fire(el, types) {
+      if (!el || typeof el.dispatchEvent !== 'function') return;
+      for (const type of types) {
+        try {
+          el.dispatchEvent(new PointerEvent(type, { bubbles: type.includes('enter') || type.includes('leave') }));
+        } catch (_) {
+          try { el.dispatchEvent(new MouseEvent(type, { bubbles: true })); } catch (__) { /* старый браузер */ }
+        }
+      }
+    }
+
+    function setHover(el, pointEl = null) {
+      const inner = pointEl || el;
+      if (el === hoverEl && inner === hoverInner) return;
+      if (hoverInner && hoverInner !== inner) fire(hoverInner, ['pointerleave', 'mouseleave']);
+      if (hoverEl && hoverEl !== el) {
         hoverEl.classList.remove(HOVER_CLASS);
         hoverEl.style.removeProperty(HOLD_VAR);        // ушли — заливка у объекта убрана
       }
+      const changed = el !== hoverEl;
       hoverEl = el;
-      hoverSince = el ? performance.now() : 0;
+      hoverInner = inner;
+      if (changed) hoverSince = el ? performance.now() : 0;
       if (hoverEl) hoverEl.classList.add(HOVER_CLASS);
-    }
-
-    /** Кадр с камеры → jpeg-dataURL: тот же путь, что у экрана упражнения. */
-    function capture() {
-      const el = video.value;
-      if (!el || !el.videoWidth) return '';
-      const scale = Math.min(1, MAX_DIM / Math.max(el.videoWidth, el.videoHeight));
-      const w = Math.round(el.videoWidth * scale);
-      const h = Math.round(el.videoHeight * scale);
-      if (!painter) {
-        painter = document.createElement('canvas');
-        context = painter.getContext('2d');
-      }
-      if (painter.width !== w || painter.height !== h) {
-        painter.width = w; painter.height = h;
-      }
-      context.drawImage(el, 0, 0, w, h);
-      return painter.toDataURL('image/jpeg', 0.6);
+      if (inner) fire(inner, ['pointerenter', 'mouseenter']);
     }
 
     /** Зона видна в разметке (`data-box`): по ней тест наводится на края экрана. */
@@ -307,6 +328,7 @@ export default defineComponent({
         cursor.y += dy * k;
       }
       holdStep(now);
+      autoScroll(now, dt);                       // рука у кромки — страница листается
       if (now - pointer.at > 50) pointer.move(cursor.x, cursor.y);
     }
 
@@ -340,7 +362,8 @@ export default defineComponent({
 
     function holdStep(now) {
       const el = targetAt(cursor.x, cursor.y);
-      setHover(el);                                     // подсветка идёт за кругом
+      // наведение шлём элементу под кругом (иконке), а подсветку держим на кликабельном
+      setHover(el, el ? underPoint(cursor.x, cursor.y) : null);
       // заливка объекта: обновляем не на каждый кадр, а шагами по 2 % — экран не дёргается
       if (el && hoverEl === el) {
         const part = progress();
@@ -390,7 +413,59 @@ export default defineComponent({
       return Math.min(1, (now - hold.armedAt) / HOLD_MS);
     }
 
-    /** Рисование: круг-курсор и кольцо прогресса. */
+    /* Где сейчас рука по вертикали: -1 — верхняя зона, +1 — нижняя, 0 — середина.
+       Глубина 0…1: 0 у границы зоны, 1 у самой кромки экрана. */
+    let scrollDir = 0;
+    let scrollDeep = 0;
+    let scrollSince = 0;
+
+    function scrollZones() {
+      const h = window.innerHeight || 1;
+      const zone = h * SCROLL_ZONE;
+      const y = cursor.y;
+      if (!cursor.seen || !zone) return { dir: 0, depth: 0 };
+      if (y < zone) return { dir: -1, depth: (zone - y) / zone };
+      if (y > h - zone) return { dir: 1, depth: (y - (h - zone)) / zone };
+      return { dir: 0, depth: 0 };
+    }
+
+    /**
+     * Листать страницу, пока рука в верхней или нижней пятой части экрана.
+     *
+     * Три ограничения: не листаем, если круг на кликабельной цели (человек прицеливается,
+     * а не листает), если листать некуда, и первые SCROLL_DELAY_MS — просто держим паузу,
+     * чтобы случайное движение через зону ничего не сдвигало.
+     */
+    function autoScroll(now, dt) {
+      const { dir, depth } = scrollZones();
+      if (!dir) {
+        scrollDir = 0;
+        scrollSince = 0;
+        return;
+      }
+      if (dir !== scrollDir) {
+        scrollDir = dir;
+        scrollSince = now;
+      }
+      if (hoverEl) return;                       // на цели — это прицеливание
+      if (now - scrollSince < SCROLL_DELAY_MS) return;
+      const h = window.innerHeight;
+      const doc = document.documentElement;
+      const canUp = window.scrollY > 0;
+      const canDown = window.scrollY + h < doc.scrollHeight - 4;
+      if ((dir < 0 && !canUp) || (dir > 0 && !canDown)) return;
+      // плавный разгон: без него страница дёргается от каждого дрожания у кромки
+      const ramp = Math.min(1, (now - scrollSince - SCROLL_DELAY_MS) / SCROLL_RAMP_MS);
+      const step = SCROLL_MAX * Math.min(1, depth) * ramp * dt * dir;
+      if (step) window.scrollBy(0, step);
+    }
+
+    /** Радиус круга-курсора: 10 % высоты экрана поперёк, но не меньше 24 px. */
+    function cursorRadius() {
+      return Math.max(12, (window.innerHeight * CURSOR_SHARE) / 2);
+    }
+
+    /** Рисование: круг-курсор, точка внутри и кольцо прогресса. */
     function draw(now = performance.now()) {
       drawFrame = requestAnimationFrame(draw);
       step(now);
@@ -407,57 +482,75 @@ export default defineComponent({
 
       const x = cursor.x * dpr;
       const y = cursor.y * dpr;
-      // курсор: тонкая обводка и точка в центре
+      const radius = cursorRadius();
+
+      // круг: белый на 50 %, с чуть более плотной обводкой (на светлом кадре иначе теряется)
       ctx.beginPath();
-      ctx.arc(x, y, RING_R * dpr, 0, Math.PI * 2);
-      // цель взята (идёт прицеливание или закрашивание) — кольцо ярче: «держи ровно»
-      ctx.strokeStyle = hold.el ? 'rgba(226, 232, 240, 0.95)' : 'rgba(148, 163, 184, 0.85)';
+      ctx.arc(x, y, radius * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = DISC_FILL;
+      ctx.fill();
+      // цель взята (идёт прицеливание или закрашивание) — обводка ярче: «держи ровно»
+      ctx.strokeStyle = hold.el ? 'rgba(255, 255, 255, 1)' : DISC_EDGE;
       ctx.lineWidth = (hold.el ? RING_W + 1 : RING_W) * dpr;
       ctx.stroke();
+
+      // точка внутри: 16 px поперёк, по ней и нажимаем
       ctx.beginPath();
-      ctx.arc(x, y, 3 * dpr, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
+      ctx.arc(x, y, DOT_R * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = DOT_FILL;
       ctx.fill();
 
-      // прогресс: кольцо вокруг круга, растёт по часовой стрелке
+      /* Листаем — рисуем стрелку у круга: иначе непонятно, почему страница поехала. */
+      if (scrollDir) {
+        const dy = scrollDir * (radius + 14);
+        const tip = scrollDir * 7;
+        ctx.beginPath();
+        ctx.moveTo(x - 9 * dpr, y + dy * dpr - tip * dpr);
+        ctx.lineTo(x, y + dy * dpr + tip * dpr);
+        ctx.lineTo(x + 9 * dpr, y + dy * dpr - tip * dpr);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 3 * dpr;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+
+      // прогресс: кольцо снаружи круга, растёт по часовой стрелке
       const part = progress();
       if (part <= 0) return;
       ctx.beginPath();
-      ctx.arc(x, y, (RING_R + 6) * dpr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * part);
+      ctx.arc(x, y, (radius + 8) * dpr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * part);
       ctx.strokeStyle = 'rgba(52, 211, 153, 0.95)';
       ctx.lineWidth = 5 * dpr;
       ctx.lineCap = 'round';
       ctx.stroke();
     }
 
+    /**
+     * Готовый скелет с экрана упражнения, если он там считается.
+
+     * Landmarker один на страницу, а видеорежим ждёт кадры из одного источника: два
+     * `<video>` (свой скрытый и камера экрана) вперемешку ломают слежение — поза
+     * перестаёт распознаваться вовсе. Поэтому на экране упражнения указатель берёт
+     * точки из стора (он считает их и на паузе), а свой детект остаётся прочим экранам.
+     */
+    function sharedLandmarks() {
+      const ex = useExerciseStore();
+      if (!ex.running || !ex.landmarks) return null;
+      return ex.landmarks;
+    }
+
     /** Один такт распознавания; следующий планируем от конца предыдущего. */
-    async function track() {
+    function track() {
       if (!running) return;
       const started = performance.now();
-      if (live) {
-        // браузерный режим: точки здесь же, кадр никуда не уходит
-        applyPose(live.detect(video.value, started));
+      const shared = sharedLandmarks();
+      if (shared) {
+        applyPose({ detected: true, landmarks: shared });
       } else {
-        // Кадр готов не сразу: только что прицепленное видео отдаёт videoWidth = 0
-        // несколько первых тактов. Пустой кадр не отправляем — сервер ответил бы 400
-        // «empty image», и указатель выключался бы на первом же такте (так и было:
-        // на плитках и в категориях работал серверный режим, а он падал сразу).
-        const image = capture();
-        if (!image) {
-          trackTimer = setTimeout(track, Math.max(0, 1000 / FPS));
-          return;
-        }
-        try {
-          const res = await api.pose({ image });
-          failures = 0;
-          applyPose(res);
-        } catch (err) {
-          failures += 1;
-          if (failures >= MAX_FAILS) {
-            stop(err.message || 'распознавание недоступно');
-            return;
-          }
-        }
+        // кадр готов не сразу после прицепления потока: `detect` на таком видео
+        // возвращает «не видно» и просто пропускает такт — сервера здесь нет
+        applyPose(live.detect(video.value, started));
       }
       const wait = Math.max(0, 1000 / FPS - (performance.now() - started));
       trackTimer = setTimeout(track, wait);
@@ -480,28 +573,25 @@ export default defineComponent({
       }
       pointer.setBlocked('');
       camera.attach(video.value);
-      if (props.source === 'browser') {
-        let shown = -1;
-        try {
-          live = await createLivePose({
-            onProgress: (stage, progress) => {
-              const percent = Math.floor(progress * 100);   // не дёргаем экран на каждый чанк
-              if (percent === shown) return;
-              shown = percent;
-              pointer.setLoading(stage, progress);
-            },
-          });
-        } catch (err) {
-          live = null;
-          pointer.setLoading('');
-          pointer.setBlocked(`модель в браузере не поднялась: ${err.message || err}`);
-          stream = null;                        // камеру не гасим: она общая
-          camera.detach(video.value);
-          return;
-        }
+      let shown = -1;
+      try {
+        live = await createLivePose({
+          onProgress: (stage, progress) => {
+            const percent = Math.floor(progress * 100);   // не дёргаем экран на каждый чанк
+            if (percent === shown) return;
+            shown = percent;
+            pointer.setLoading(stage, progress);
+          },
+        });
+      } catch (err) {
+        live = null;
+        pointer.setLoading('');
+        pointer.setBlocked(`модель распознавания не поднялась: ${err.message || err}`);
+        stream = null;                        // камеру не гасим: она общая
+        camera.detach(video.value);
+        return;
       }
       running = true;
-      failures = 0;
       active.value = true;
       pointer.setLoading('');
       pointer.setActive(true);

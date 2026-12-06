@@ -36,9 +36,13 @@ export default defineComponent({
     height: { type: Number, default: 168 },
     /** подсветка нагруженных зон (экран итогов): мягкая пульсация по очереди */
     animated: { type: Boolean, default: false },
+    /** группы, которые надо подсветить и заставить пульсировать (наведение на упражнение) */
+    highlight: { type: Array, default: () => [] },
   },
   setup(props) {
     const value = (id) => Number(props.intensity?.[id]) || 0;
+    /** Группа под курсором: её зоны пульсируют, даже если нагрузка у неё почти нулевая. */
+    const lit = (id) => props.highlight.includes(id);
 
     /** Зоны с готовым цветом: обе половины каждой группы, пересчёт при смене пропса. */
     const shapes = computed(() => Object.entries(ZONE_PATHS).flatMap(([id, paths], group) => (
@@ -49,6 +53,7 @@ export default defineComponent({
         d,
         fill: muscleColor(value(id)),
         active: value(id) > 0.05,
+        hovered: lit(id),
         // задержка по номеру группы: подсветка идёт сверху вниз, половины — вместе
         delay: `${(group % 8) * 160}ms`,
       }))
@@ -66,8 +71,10 @@ export default defineComponent({
     <!-- зоны мышц: тёмно-серые, сильнее нагруженные — тем более оранжевые -->
     <path v-for="shape in shapes" :key="shape.key" :d="shape.d" :fill="shape.fill"
           :data-muscle="shape.id" :data-side="shape.side"
-          :data-active="shape.active ? '1' : '0'" class="anatomy__zone"
-          :class="{ 'anatomy__zone--lit': animated && shape.active }"
+          :data-active="shape.active ? '1' : '0'"
+          :data-hovered="shape.hovered ? '1' : '0'" class="anatomy__zone"
+          :class="{ 'anatomy__zone--lit': animated && shape.active,
+                    'anatomy__zone--pulse': shape.hovered }"
           :style="animated && shape.active ? { animationDelay: shape.delay } : null"/>
   </svg>`,
 });

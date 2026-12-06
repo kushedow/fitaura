@@ -4,8 +4,8 @@
 `?replay=<uuid>&rep=N`. Дальше проверяется то, чего не видно в разметке: что кадр
 нарисован на холсте, что клик по картинке ставит паузу, а клик по таймлайну перематывает.
 
-    python3 tests/test_replay.py --url http://127.0.0.1:8791
-    python3 tests/test_replay.py --url http://127.0.0.1:8791 --chrome "/Applications/…"
+    python3 tests/test_replay.py --url http://127.0.0.1:8765
+    python3 tests/test_replay.py --url http://127.0.0.1:8765 --chrome "/Applications/…"
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ EXERCISE_ID = "pushup"
 REP = 7
 
 
-def store_record(base: str) -> None:
+def build_record() -> dict:
     """Положить повтор на сервер: точки кадра, эталон и точность по позам."""
     points = []
     for _ in range(33):
@@ -42,7 +42,7 @@ def store_record(base: str) -> None:
             "t": t, "step": step, "holding": True, "alignment": alignment,
             "target": target, "points": points,
         })
-    payload = {
+    return {
         "exercise_id": EXERCISE_UUID,
         "training_id": "replay-check",
         "source": f"free|{EXERCISE_ID}",
@@ -51,6 +51,10 @@ def store_record(base: str) -> None:
         "aspect": 4 / 3,
         "frames": frames,
     }
+
+
+def store_record(base: str) -> dict:
+    payload = build_record()
     request = urllib.request.Request(
         base + "/api/replay",
         data=json.dumps(payload).encode(),
@@ -59,11 +63,12 @@ def store_record(base: str) -> None:
     )
     with urllib.request.urlopen(request, timeout=10) as response:
         response.read()
+    return payload
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", default="http://127.0.0.1:8791",
+    parser.add_argument("--url", default="http://127.0.0.1:8765",
                         help="адрес запущенного сервера fitaura")
     parser.add_argument("--chrome", default="", help="путь к Chrome")
     args = parser.parse_args()
@@ -75,14 +80,19 @@ def main() -> int:
 
     report = {"fails": []}
     try:
-        store_record(args.url.rstrip("/"))
+        record = store_record(args.url.rstrip("/"))
     except Exception as err:                     # noqa: BLE001 — сообщаем и идём дальше
         print(f"  ФЕЙЛ  запись не сохранилась на сервере: {err}")
         return 1
 
-    url = (f"{args.url.rstrip('/')}/vue/exercise"
+    url = (f"{args.url.rstrip('/')}/exercise"
            f"?replay={EXERCISE_UUID}&rep={REP}")
-    browser = Browser(chrome)
+    # Окно повтора берёт запись сначала из базы браузера, а с сервера — только если он
+    # настроен в приложении. Тест проверяет оба пути: сначала серверный (адрес в
+    # localStorage), потом локальный (запись кладём в IndexedDB).
+    browser = Browser(chrome, """
+localStorage.setItem('fitaura.settings', JSON.stringify({ serverUrl: '%s', token: '' }));
+""" % args.url.rstrip("/"))
 
     def js(expression: str):
         return browser.js(expression)
@@ -141,6 +151,32 @@ def main() -> int:
                     or '').strip()
         check(report, "клик по таймлайну перематывает", position.startswith("0.7"),
               f"позиция «{position}»")
+        # Локальный путь: сервер не настроен, запись лежит в IndexedDB браузера
+        local = Browser(chrome)
+        try:
+            local.open(args.url.rstrip("/") + "/workouts")
+            local.wait_js("document.querySelectorAll('style').length > 1", 25)
+            local.js("""(async () => {
+              const db = await import('/db.js');
+              await db.addRep(%s);
+            })()""" % json.dumps({
+                "exerciseId": record["exercise_id"],
+                "trainingId": record["training_id"],
+                "rep": record["rep"],
+                "durationMs": record["duration_ms"],
+                "aspect": record["aspect"],
+                "frames": record["frames"],
+            }, ensure_ascii=False))
+            local.open(url)
+            own = local.wait_js(
+                "document.querySelectorAll('.replay-timeline__segment').length || 0", 20.0) or 0
+            check(report, "без настроек сервера повтор берётся из базы браузера", own > 0,
+                  f"сегментов {own}")
+            shown = (local.js("(document.querySelector('.replay-stage__score-value') || {}).textContent")
+                     or '').strip()
+            check(report, "оценка локальной записи на месте", shown.isdigit(), f"кольцо «{shown}»")
+        finally:
+            local.close()
     finally:
         browser.close()
 

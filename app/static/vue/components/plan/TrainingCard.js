@@ -45,10 +45,10 @@ export default defineComponent({
   <button @click="$emit('open', row.index)"
           :data-uuid="row.uuid"
           class="plan-card cursor-pointer text-left grid grid-cols-[auto_1fr] items-start gap-3
-                 px-4 py-3.5 rounded-2xl border bg-slate-900/60 transition"
+ px-4 py-3.5 rounded-2xl border bg-slate-900/60 transition"
           :class="missing ? 'border-red-400/50'
-                  : row.current ? 'border-emerald-400/70 bg-emerald-500/5'
-                  : 'border-slate-700/70 hover:border-emerald-500/60 hover:bg-slate-900'">
+ : row.current ? 'border-emerald-400/70 bg-emerald-500/5'
+ : 'border-slate-700/70 hover:border-emerald-500/60 hover:bg-slate-900'">
 
     <span class="plan-card__icon w-14 h-14 shrink-0 grid place-items-center">
       <svg :viewBox="iconBox" preserveAspectRatio="xMidYMid meet"
@@ -57,16 +57,16 @@ export default defineComponent({
 
     <span class="plan-card__body min-w-0 grid gap-1">
       <span class="plan-card__line flex items-baseline gap-2 min-w-0">
-        <span class="plan-card__name text-[17px] leading-tight font-bold text-slate-100 truncate">
+        <span class="plan-card__name leading-tight font-bold text-slate-100 truncate">
           {{ row.name }}
         </span>
         <span v-if="row.amount"
-              class="plan-card__amount shrink-0 text-[17px] leading-tight font-bold text-emerald-300 tabular-nums">
+              class="plan-card__amount shrink-0 leading-tight font-bold text-emerald-300 tabular-nums">
           × {{ row.amount }}
         </span>
-        <span v-if="row.done" class="plan-card__done shrink-0 text-[12px] text-emerald-400 font-semibold">✓</span>
+        <span v-if="row.done" class="plan-card__done shrink-0 text-emerald-400 font-semibold">✓</span>
       </span>
-      <span v-if="row.spec?.about" class="plan-card__about block text-[13px] text-slate-400 leading-snug">
+      <span v-if="row.spec?.about" class="plan-card__about block text-slate-400 leading-snug">
         {{ row.spec.about }}
       </span>
       <!-- сегментный прогресс: закрашивается по ходу тренировки -->

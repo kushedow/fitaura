@@ -16,6 +16,9 @@ const CENTER = BOX / 2;
 const SECTORS = 12;         // столько секторов надо обойти вокруг фигуры
 const BAND_IN = 0.45;       // внутренний край кольца обводки, в радиусах фигуры
 const BAND_OUT = 1.9;       // внешний край
+const DOT_R = 4.5;          // радиус точки-сектора
+const DOT_GAP = 6;          // сколько оставить до края viewBox
+const DOT_RING = 1.45;      // кольцо точек — в радиусах фигуры, но не дальше края
 
 /** Правильный n-угольник; `inner < 1` превращает его в звезду. */
 function polygon(n, r, rot, inner = 1) {
@@ -88,9 +91,18 @@ export default defineComponent({
     });
     const progress = computed(() => count.value / SECTORS);
 
-    /** Точки-секторы вокруг фигуры: зажглись — сектор обойдён. */
+    /* Точки-секторы вокруг фигуры: зажглись — сектор обойдён.
+
+       Кольцо точек не выходит за viewBox: при большом радиусе фигуры 1.45 радиуса давали
+       128 при половине стороны 120, и точки на «боках» обрезались краем svg. Поэтому
+       кольцо — это минимум из «1.45 радиуса» и «до края с запасом на саму точку». */
+    const dotRing = computed(() => Math.min(
+      radius.value * DOT_RING,
+      CENTER - DOT_R - DOT_GAP,
+    ));
+
     const dots = computed(() => {
-      const r = radius.value * 1.45;
+      const r = dotRing.value;
       return Array.from({ length: SECTORS }, (_, i) => {
         const a = -Math.PI + ((i + 0.5) / SECTORS) * Math.PI * 2;
         return {
@@ -129,7 +141,8 @@ export default defineComponent({
 
     watch(() => [props.cursorX, props.cursorY, props.live], sample);
 
-    return { BOX, svg, path, dots, progress, done, label: computed(() => variant.value.label) };
+    return { BOX, svg, path, dots, progress, done, DOT_R, dotRing,
+      label: computed(() => variant.value.label) };
   },
   template: `
   <div class="trace-figure grid place-items-center">
@@ -145,7 +158,7 @@ export default defineComponent({
             :stroke-dasharray="1" :stroke-dashoffset="1 - progress"></path>
       <circle v-for="dot in dots" :key="dot.i" class="trace-figure__dot"
               :class="{ 'trace-figure__dot--lit': dot.lit }"
-              :cx="dot.cx" :cy="dot.cy" r="4.5"
+              :cx="dot.cx" :cy="dot.cy" :r="DOT_R"
               :fill="dot.lit ? 'rgba(52, 211, 153, 0.95)' : 'rgba(100, 116, 139, 0.55)'"></circle>
     </svg>
   </div>`,

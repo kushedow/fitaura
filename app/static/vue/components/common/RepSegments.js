@@ -39,7 +39,7 @@ export default defineComponent({
       <button v-if="interactive"
               type="button"
               class="rep-segments__segment flex-1 rounded-[1px] transition-colors duration-300
-                     cursor-pointer disabled:cursor-default"
+ cursor-pointer disabled:cursor-default"
               :data-uuid="uuid || null"
               :data-rep="repOffset + k"
               :disabled="disabledFor ? disabledFor(k - 1) : false"

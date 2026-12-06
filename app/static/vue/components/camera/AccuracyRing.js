@@ -27,10 +27,10 @@ export default defineComponent({
               class="transition-all duration-150"/>
     </svg>
     <div class="absolute inset-0 grid place-content-center justify-items-center leading-none">
-      <b class="accuracy-ring__value text-2xl font-extrabold" :style="{ color: colour }">
+      <b class="accuracy-ring__value font-extrabold" :style="{ color: colour }">
         {{ value == null ? '—' : value }}
       </b>
-      <span class="accuracy-ring__label text-[9px] uppercase tracking-widest text-slate-400 mt-0.5">точность</span>
+      <span class="accuracy-ring__label uppercase tracking-widest text-slate-400 mt-0.5">точность</span>
     </div>
   </div>`,
 });

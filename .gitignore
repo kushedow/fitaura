@@ -8,6 +8,8 @@ __pycache__/
 # Локальная база с журналом кадров. Каталог упражнений лежит отдельно (app/exercises/)
 # и версионируется, поэтому папка app/data целиком не игнорируется
 app/data/*.db
+# Кэш синтеза речи: WAV, сгенерированные `say` на этой машине (см. /api/speech)
+app/data/speech/
 *.db
 *.db-wal
 *.db-shm
@@ -16,13 +18,9 @@ app/data/*.db
 # Скриншоты и референсы для вдохновения — только локально, в репозиторий не попадают
 references/
 
-# Модели позы скачиваются отдельно, см. README.md (быстрый старт) и web/tools/fetch-assets.sh
+# Модели позы скачиваются отдельно, см. README.md (быстрый старт)
 app/models/*.task
-web/models/*.task
 **/models/*.task
-
-# WASM-ассеты MediaPipe для браузерной версии: web/tools/fetch-assets.sh (или CDN)
-web/vendor/tasks-vision/wasm/
 
 # macOS
 .DS_Store

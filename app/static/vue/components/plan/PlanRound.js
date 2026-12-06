@@ -11,7 +11,7 @@ export default defineComponent({
   },
   template: `
   <div class="plan-round flex items-center gap-2 pt-1">
-    <span class="plan-round__label text-[11px] uppercase tracking-widest text-emerald-400 font-bold">
+    <span class="plan-round__label uppercase tracking-widest text-emerald-400 font-bold">
       Раунд {{ number }}
     </span>
     <span class="plan-round__line flex-1 h-px bg-slate-700/70"></span>

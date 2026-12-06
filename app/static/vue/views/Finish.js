@@ -12,7 +12,7 @@ import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import { useExerciseStore } from '../stores/exercise.js';
 import { useTrainingStore } from '../stores/training.js';
-import { planRows, trainingStats } from '../trainings/index.js';
+import { firstExerciseIndex, planRows, trainingStats } from '../trainings/index.js';
 import { muscleLoad } from '../muscles.js';
 import MuscularAnatomy from '../components/common/MuscularAnatomy.js';
 
@@ -36,10 +36,12 @@ export default defineComponent({
     const finished = computed(() => Boolean(run.value && run.value.finishedAt));
     const stats = computed(() => (data.value ? trainingStats(data.value) : null));
 
-    // открыли адрес без завершённого прогона — возвращаем к программе
+    /* Открыли адрес без завершённого прогона — возвращаем к тренировке: страницы
+       программы больше нет, поэтому ведём на её первый пункт. */
     if (!data.value || !finished.value) {
-      router.replace(data.value
-        ? { name: 'training', params: { trainingId: props.trainingId } }
+      const index = data.value ? firstExerciseIndex(data.value) : -1;
+      router.replace(index >= 0
+        ? { name: 'exercise', query: { training: props.trainingId, item: String(index) } }
         : { name: 'workouts' });
     }
 
@@ -126,9 +128,9 @@ export default defineComponent({
   <div class="finish max-w-[900px] mx-auto px-4 py-8 grid gap-6">
 
     <header class="finish__hero grid gap-1.5">
-      <p class="finish__eyebrow text-[11px] uppercase tracking-[0.2em] text-emerald-400">тренировка пройдена</p>
-      <h1 class="finish__title text-2xl tracking-tight">{{ data.title }}</h1>
-      <p class="finish__subtitle text-[13px] text-slate-400">{{ data.subtitle }}</p>
+      <p class="finish__eyebrow uppercase tracking-[0.2em] text-emerald-400">тренировка пройдена</p>
+      <h1 class="finish__title tracking-tight">{{ data.title }}</h1>
+      <p class="finish__subtitle text-slate-400">{{ data.subtitle }}</p>
     </header>
 
     <div class="finish__body grid gap-6 md:grid-cols-[210px_1fr] items-start">
@@ -136,7 +138,7 @@ export default defineComponent({
       <!-- схема: нагруженные зоны пульсируют по очереди -->
       <div class="finish__figure grid justify-items-center gap-2">
         <muscular-anatomy :intensity="load.intensity" :height="330" animated />
-        <p v-if="topGroups.length" class="finish__legend text-center text-[11px] leading-snug text-slate-500">
+        <p v-if="topGroups.length" class="finish__legend text-center leading-snug text-slate-500">
           сильнее всего:<br><span class="text-slate-300">{{ topGroups.join(' · ') }}</span>
         </p>
       </div>
@@ -145,28 +147,28 @@ export default defineComponent({
 
         <dl class="finish__summary grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div class="finish__stat rounded-xl bg-slate-800/60 px-3 py-2 grid gap-0.5">
-            <dt class="text-[10px] uppercase tracking-wider text-slate-500">время</dt>
-            <dd class="finish__stat-value text-lg text-white tabular-nums leading-tight">{{ elapsed }}</dd>
+            <dt class="uppercase tracking-wider text-slate-500">время</dt>
+            <dd class="finish__stat-value text-white tabular-nums leading-tight">{{ elapsed }}</dd>
           </div>
           <div class="finish__stat rounded-xl bg-slate-800/60 px-3 py-2 grid gap-0.5">
-            <dt class="text-[10px] uppercase tracking-wider text-slate-500">упражнений</dt>
-            <dd class="finish__stat-value text-lg text-white tabular-nums leading-tight">{{ doneExercises }} / {{ rows.length }}</dd>
+            <dt class="uppercase tracking-wider text-slate-500">упражнений</dt>
+            <dd class="finish__stat-value text-white tabular-nums leading-tight">{{ doneExercises }} / {{ rows.length }}</dd>
           </div>
           <div class="finish__stat rounded-xl bg-slate-800/60 px-3 py-2 grid gap-0.5">
-            <dt class="text-[10px] uppercase tracking-wider text-slate-500">повторов</dt>
-            <dd class="finish__stat-value text-lg text-white tabular-nums leading-tight">{{ totalReps }}</dd>
+            <dt class="uppercase tracking-wider text-slate-500">повторов</dt>
+            <dd class="finish__stat-value text-white tabular-nums leading-tight">{{ totalReps }}</dd>
           </div>
           <div class="finish__stat rounded-xl bg-slate-800/60 px-3 py-2 grid gap-0.5">
-            <dt class="text-[10px] uppercase tracking-wider text-slate-500">точность</dt>
-            <dd class="finish__stat-value text-lg text-white tabular-nums leading-tight">{{ accuracy === null ? '—' : accuracy + '%' }}</dd>
+            <dt class="uppercase tracking-wider text-slate-500">точность</dt>
+            <dd class="finish__stat-value text-white tabular-nums leading-tight">{{ accuracy === null ? '—' : accuracy + '%' }}</dd>
           </div>
         </dl>
 
         <section class="finish__exercises grid gap-1.5">
-          <h2 class="finish__section text-[10px] uppercase tracking-[0.2em] text-slate-500">по упражнениям</h2>
+          <h2 class="finish__section uppercase tracking-[0.2em] text-slate-500">по упражнениям</h2>
           <ul class="finish__list grid gap-1">
             <li v-for="row in rows" :key="row.key"
-                class="finish__row flex items-baseline gap-2 rounded-lg px-2 py-1.5 text-[13px]"
+                class="finish__row flex items-baseline gap-2 rounded-lg px-2 py-1.5"
                 :class="row.complete ? 'bg-emerald-500/10' : 'bg-slate-800/40'">
               <span class="finish__row-name min-w-0 truncate text-slate-200">{{ row.name }}</span>
               <span class="finish__row-value ml-auto shrink-0 font-semibold tabular-nums"
@@ -184,7 +186,7 @@ export default defineComponent({
 
     <footer class="finish__actions flex justify-end">
       <button class="finish__to-list cursor-pointer px-9 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400
-                     text-emerald-950 text-xl font-bold tracking-tight transition"
+ text-emerald-950 font-bold tracking-tight transition"
               @click="toTrainings">К тренировкам</button>
     </footer>
   </div>`,

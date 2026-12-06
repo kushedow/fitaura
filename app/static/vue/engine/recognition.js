@@ -1,6 +1,6 @@
 'use strict';
 
-/* fitaura web — проверка распознавания.
+/* fitaura — проверка распознавания.
    Порт `RECOGNITION_PARTS` / `recognition_state` / `missing_parts_message` из
    app/server.py: тело считается распознанным, только если видны все группы точек,
    которые требует упражнение. */

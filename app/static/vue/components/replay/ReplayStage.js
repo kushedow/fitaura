@@ -115,7 +115,7 @@ export default defineComponent({
     <!-- пауза: значок по центру -->
     <div v-if="!playing && !empty" class="replay-stage__paused absolute inset-0 grid place-items-center pointer-events-none">
       <span class="grid place-items-center w-16 h-16 rounded-full bg-slate-950/70
-                   border border-slate-600 text-slate-100 text-2xl">▶</span>
+ border border-slate-600 text-slate-100">▶</span>
     </div>
 
     <div class="replay-stage__score absolute top-3 right-3 w-16 h-16 grid place-items-center">
@@ -127,17 +127,17 @@ export default defineComponent({
                 :stroke-dashoffset="264 - 264 * (accuracyFill(score) / 100)"
                 class="transition-all duration-300"/>
       </svg>
-      <b class="replay-stage__score-value relative text-lg font-extrabold tabular-nums" :class="scoreClass(score)">
+      <b class="replay-stage__score-value relative font-extrabold tabular-nums" :class="scoreClass(score)">
         {{ score == null ? '—' : score }}
       </b>
     </div>
 
     <div v-if="empty" class="replay-stage__empty absolute inset-0 grid place-items-center text-center px-6">
-      <p v-if="emptyState === 'loading'" class="text-[13px] text-slate-400">запрашиваю запись с сервера…</p>
-      <p v-else-if="emptyState === 'error'" class="text-[13px] text-amber-300">
+      <p v-if="emptyState === 'loading'" class="text-slate-400">запрашиваю запись с сервера…</p>
+      <p v-else-if="emptyState === 'error'" class="text-amber-300">
         сервер не отдал запись: {{ emptyError }}
       </p>
-      <p v-else class="text-[13px] text-slate-400">
+      <p v-else class="text-slate-400">
         записи нет ни в памяти сессии, ни на сервере —<br>
         значит повтор не сохранялся (галочка «сохранять повторы на сервере»)
       </p>

@@ -6,7 +6,7 @@
 #   Uncaught ReferenceError: __VUE_PROD_DEVTOOLS__ is not defined
 # — она возникала на app.use(router) и оставляла пустую страницу.
 #
-#   ./tests/test_web.sh            # порт по умолчанию 8791
+#   ./tests/test_web.sh            # порт по умолчанию 8791 (свой сервер со своей базой)
 #   FITAURA_TEST_PORT=9000 ./tests/test_web.sh
 #
 # Нужен Chrome (или Chromium). Если браузера нет — тест пропускается, а не падает.
@@ -135,36 +135,57 @@ check_absent() {
   fi
 }
 
+# Речь сервера: WAV с системным голосом и кэш на второй запрос (только macOS с say)
+if command -v say >/dev/null 2>&1; then
+  SPEECH_TMP=$(mktemp)
+  CODE=$(curl -s -o "$SPEECH_TMP" -w "%{http_code}" \
+    "http://127.0.0.1:$PORT/api/speech?text=%D0%9F%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0")
+  MAGIC=$(head -c 4 "$SPEECH_TMP" | tr -d '\0')
+  SIZE=$(wc -c < "$SPEECH_TMP" | tr -d ' ')
+  if [ "$CODE" = "200" ] && [ "$MAGIC" = "RIFF" ] && [ "$SIZE" -gt 1000 ]; then
+    echo "  ok    /api/speech отдаёт WAV ($SIZE байт)"
+  else
+    echo "  ФЕЙЛ  /api/speech: код $CODE, начало «$MAGIC», байт $SIZE"
+    FAILS=$((FAILS + 1))
+  fi
+  CACHED=$(curl -s -o /dev/null -w "%{time_total}" \
+    "http://127.0.0.1:$PORT/api/speech?text=%D0%9F%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0")
+  rm -f "$SPEECH_TMP"
+else
+  CACHED=0
+fi
+
 echo "проверяю экраны:"
 # знакомство с камерой: четыре шага своими адресами, потом список тренировок
-check "/vue/init/loading" "Проверим камеру" "Запускаем распознавание" "без проверки"
-check "/vue/init/point" "Вытяните руку в центр экрана"
-check "/vue/init/circle" "Обведите точки"
-check "/vue/init/select" "Нажмите кнопку"
+check "/init/loading" "Запускаем распознавание"
+check "/init/point" "Вытяните руку в центр экрана"
+check "/init/circle" "Обведите точки"
+check "/init/select" "Нажмите кнопку"
 # тренировки: сначала плитки категорий, из каждой — её список
-check "/vue/workouts" "Тренировки" "Зарядка" "Спокойные" "Силовые" "Интенсивные" "Моно"
-check "/vue/workouts/chill" "Спокойные" "Назад" "Корпус и осанка" "мин"
-check "/vue/workouts/warmup" "Зарядка" "Назад" "Утренняя зарядка" "мин"
-check "/vue/workouts/strength" "Силовые" "Назад" "Ноги и ягодицы" "Отжимания лесенкой"
-# экран программы — карточки: иконка, «название × доза», описание
-check "/vue/workouts/morning" "Программа" "Приседания" "перерыв" "Начать тренировку" \
-  "Базовое движение для ног и ягодиц" "× 12"
-# программа с раундами: заголовки «Раунд 1…3» и никаких пустых плашек
-check "/vue/workouts/echo" "Раунд 1" "Раунд 2" "Раунд 3" "Спроулз" "× 40" \
-  "Высокие колени"
-check "/vue/exercise" "камера запускается" "Упражнения"
+check "/workouts" "Тренировки" "Зарядка" "Спокойные" "Силовые" "Интенсивные" "Моно"
+check "/workouts/chill" "Спокойные" "Назад" "Корпус и осанка" "мин"
+check "/workouts/warmup" "Зарядка" "Назад" "Утренняя зарядка" "мин"
+check "/workouts/strength" "Силовые" "Назад" "Ноги и ягодицы" "Отжимания лесенкой"
+# настройки: адрес сервера и токен, по умолчанию пусто — локальный режим
+check "/settings" "Настройки" "Адрес сервера" "Токен доступа" "сохранять повторы на сервере" "Проверить звук" "История в браузере" "Назад"
+# страницы программы больше нет: выбор тренировки сразу открывает упражнение,
+# а её план с иконками и перерывами стоит справа
+check "/exercise?training=morning&item=0" "Приседания" "перерыв" "Начать" "× 12"
+# программа с раундами и перерывами: заголовки «Раунд 1…3» и строки перерывов
+check "/exercise?training=echo&item=0" "Раунд 1" "Раунд 2" "Раунд 3" "перерыв" "Начать"
+check "/exercise" "камера запускается" "Приседания"
 # экран упражнения внутри тренировки: справа список упражнений с прогрессом
-check "/vue/exercise?training=morning&item=0" "Упражнения" "Приседания" "Планка" "Сбросить тренировку" "сохранять повторы на сервере"
+check "/exercise?training=morning&item=0" "Приседания" "Планка" "Сбросить тренировку" "Начать"
 # повтор открывается прямо по адресу: uuid упражнения и номер повтора в query
 UUID=$(curl -s "http://127.0.0.1:$PORT/api/exercises" \
   | "$APP_DIR/.venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin)["exercises"][0]["uuid"])')
-check "/vue/exercise?training=morning&item=0&replay=$UUID&rep=2" "повтор 2" "Закрыть"
+check "/exercise?training=morning&item=0&replay=$UUID&rep=2" "повтор 2" "Закрыть"
 
 # удалённых настроек на экранах быть не должно.
 # «фронтально» и «звук» в проверку не берём: они законно остались как справка —
 # ракурс упражнения в списке и строка состояния звука в панели.
-check_absent "/vue/exercise" "Сброс счёта" "зеркало" "распознавание" "метрики" "Подход" "Профиль" "vue 3 · pinia" ">fitaura</h1>"
-check_absent "/vue/" "упражнений:" "перерывов:" "Тренировки лежат в" "Выберите тренировку"
+check_absent "/exercise" "Сброс счёта" "зеркало" "распознавание" "метрики" "Подход" "Профиль" "vue 3 · pinia" ">fitaura</h1>"
+check_absent "/" "упражнений:" "перерывов:" "Тренировки лежат в" "Выберите тренировку"
 
 # сохранение повторов: POST кладёт запись, GET возвращает её же
 REPLAY_CODE=$(curl -s -o "$DOM" -w "%{http_code}" -X POST "http://127.0.0.1:$PORT/api/replay" \
@@ -181,13 +202,27 @@ else
   FAILS=$((FAILS + 1))
 fi
 
-# клиент один: корень уводит в Vue, «ванильного» больше нет
+# клиент живёт в корне: главная сразу отдаёт приложение, а старый /vue/ уводит на корень
 root_code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/")
-root_to=$(curl -s -o /dev/null -w "%{redirect_url}" "http://127.0.0.1:$PORT/")
-if [ "$root_code" = "301" ] && [ "${root_to%/}" = "http://127.0.0.1:$PORT/vue" ]; then
-  echo "  ok    / → /vue/"
+root_type=$(curl -s -o /dev/null -w "%{content_type}" "http://127.0.0.1:$PORT/")
+deep_code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/workouts/chill")
+old_code=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/vue/workouts")
+old_to=$(curl -s -o /dev/null -w "%{redirect_url}" "http://127.0.0.1:$PORT/vue/workouts")
+if [ "$root_code" = "200" ] && [ "${root_type%%;*}" = "text/html" ] \
+   && [ "$deep_code" = "200" ] \
+   && [ "$old_code" = "301" ] && [ "$old_to" = "http://127.0.0.1:$PORT/workouts" ]; then
+  echo "  ok    / и /workouts/chill отдают приложение, /vue/… уводит на корень"
 else
-  echo "  ФЕЙЛ  / — ожидался редирект на /vue/, получено: $root_code $root_to"
+  echo "  ФЕЙЛ  корень: / $root_code $root_type, /workouts/chill $deep_code,"
+  echo "        /vue/workouts $old_code → $old_to"
+  FAILS=$((FAILS + 1))
+fi
+
+# типографика: заголовки от 48 px, текст от 36 px, навигация влезает в окно
+echo "проверяю типографику:"
+if python3 "$APP_DIR/tests/test_type.py" --url "http://127.0.0.1:$PORT" --chrome "$CHROME"; then
+  :
+else
   FAILS=$((FAILS + 1))
 fi
 

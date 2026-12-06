@@ -53,7 +53,7 @@ export default defineComponent({
     </div>
 
     <div v-if="segments.length"
-         class="replay-timeline__controls flex items-center justify-between text-[11px] text-slate-500">
+         class="replay-timeline__controls flex items-center justify-between text-slate-500">
       <span class="replay-timeline__time replay-timeline__time--current tabular-nums">{{ positionLabel }}</span>
       <span class="truncate">
         {{ playing ? 'клик по картинке — пауза' : 'пауза · клик по картинке — продолжить' }}

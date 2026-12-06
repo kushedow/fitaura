@@ -15,6 +15,8 @@
 import { computed, defineComponent, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '../../api.js';
+import * as localDb from '../../db.js';
+import { useSettingsStore } from '../../stores/settings.js';
 import { accuracyStyle, repScoreFromFrames } from '../../accuracy.js';
 import { figureToSvg } from '../../draw.js';
 import { ensureFigures, figures } from '../../figures.js';
@@ -70,15 +72,22 @@ export default defineComponent({
         const run = route.query.training
           ? { id: String(route.query.training), index: Number(route.query.item) || 0 }
           : null;
-        const data = await api.loadReplay({
-          exerciseId: props.uuid,
-          trainingId: training.trainingId,
-          source: replaySource(run, spec.value.id),
-          rep: index.value + 1,
-        });
+        // Сначала локальная база браузера: без настроенного сервера повторы живут там.
+        let data = await localDb.getRep(spec.value.uuid, training.trainingId, index.value + 1);
+        if (!data) data = await localDb.findRep(spec.value.uuid, index.value + 1);
+        if (!data && useSettingsStore().hasServer) {
+          data = await api.loadReplay({
+            exerciseId: props.uuid,
+            trainingId: training.trainingId,
+            source: replaySource(run, spec.value.id),
+            rep: index.value + 1,
+          });
+        }
         const hasFrames = Boolean(data && Array.isArray(data.frames) && data.frames.length);
+        // у локальной записи нет created_at — показываем время сохранения
         remoteRep.value = hasFrames
-          ? { at: data.created_at, durationMs: data.duration_ms, frames: data.frames, aspect: data.aspect }
+          ? { at: data.createdAt || data.created_at, durationMs: data.durationMs || data.duration_ms,
+              frames: data.frames, aspect: data.aspect }
           : null;
         remoteState.value = hasFrames ? 'done' : 'empty';
       } catch (err) {
@@ -186,7 +195,7 @@ export default defineComponent({
   },
   template: `
   <div class="replay relative rounded-2xl overflow-hidden border border-slate-700/70 bg-slate-950
-              aspect-[4/3] grid grid-rows-[1fr_auto]">
+ aspect-[4/3] grid grid-rows-[1fr_auto]">
 
     <!-- клик по картинке — пауза/продолжить -->
     <div class="replay__stage relative cursor-pointer" @click="togglePlay">
@@ -196,17 +205,16 @@ export default defineComponent({
 
       <div class="replay__header absolute top-3 left-3 grid gap-1">
         <div class="flex items-center gap-2">
-          <span class="replay__badge px-2 py-0.5 rounded-lg bg-slate-900/80 border border-slate-700
-                       text-[11px] uppercase tracking-widest font-bold text-sky-300">повтор</span>
-          <span class="replay__rep text-[12px] text-slate-300">{{ repLabel }}</span>
-          <span v-if="durationLabel" class="replay__duration text-[11px] text-slate-500">· {{ durationLabel }}</span>
-          <span v-if="inPoseLabel" class="replay__in-pose text-[11px] text-slate-500"
+          <span class="replay__badge px-2 py-0.5 rounded-lg bg-slate-900/80 border border-slate-700 uppercase tracking-widest font-bold text-sky-300">повтор</span>
+          <span class="replay__rep text-slate-300">{{ repLabel }}</span>
+          <span v-if="durationLabel" class="replay__duration text-slate-500">· {{ durationLabel }}</span>
+          <span v-if="inPoseLabel" class="replay__in-pose text-slate-500"
                 title="оценка считается по позам, серое на таймлайне — переходы и возвраты">
             · в позах {{ inPoseLabel }}
           </span>
         </div>
         <!-- v-if идёт первым, v-else — сразу за ним, иначе компилятор ругается -->
-        <div v-if="framePose" class="replay__pose-line flex items-center gap-2 text-[11px] text-slate-400">
+        <div v-if="framePose" class="replay__pose-line flex items-center gap-2 text-slate-400">
           <span class="replay__pose px-1.5 py-0.5 rounded bg-slate-900/80 border border-slate-700">
             поза {{ framePose.index + 1 }}: {{ framePose.name }}
           </span>
@@ -214,7 +222,7 @@ export default defineComponent({
             точность {{ frameAccuracy }}
           </span>
         </div>
-        <div v-else class="replay__pose-line replay__pose-line--idle text-[11px] text-slate-500">
+        <div v-else class="replay__pose-line replay__pose-line--idle text-slate-500">
           вне позы
         </div>
       </div>
@@ -226,7 +234,7 @@ export default defineComponent({
         <replay-refs :poses="poses" :active="framePose ? framePose.index : null" />
         <button @click="close"
                 class="replay__close shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-600
-                       text-slate-200 text-[13px] font-semibold hover:border-slate-400 transition cursor-pointer ">
+ text-slate-200 font-semibold hover:border-slate-400 transition cursor-pointer">
           Закрыть
         </button>
       </div>

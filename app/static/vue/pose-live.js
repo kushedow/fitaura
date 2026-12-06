@@ -1,4 +1,4 @@
-/* Живое распознавание скелета в браузере: MediaPipe Tasks Vision вместо серверного инференса.
+/* Живое распознавание скелета в браузере: MediaPipe Tasks Vision — единственный путь.
 
    Стартовому экрану сервер не нужен: модель считается здесь же, кадр никуда не уходит —
    ни трафика, ни очереди на сервер, ни задержки сети. Это тот же Pose Landmarker, что
@@ -54,6 +54,11 @@ async function downloadModel(url, onProgress) {
   return new Blob(chunks, { type: 'application/octet-stream' });
 }
 
+/* Один Landmarker на страницу: указатель и экран упражнения не работают одновременно,
+   но перезагружать модель при переходе между экранами незачем — это десятки мегабайт
+   в памяти и повторная загрузка с CDN. */
+let shared = null;
+
 /** Собрать Landmarker: сначала на GPU, если не вышло — на CPU. */
 async function load(PoseLandmarker, fileset, modelUrl) {
   const options = (delegate) => ({
@@ -73,14 +78,25 @@ async function load(PoseLandmarker, fileset, modelUrl) {
 
 /**
  * Поднять распознавание в браузере.
- * `detect(video, now)` → `{detected, landmarks, width, height}`: интерфейс совпадает
- * с ответом `/api/pose`, поэтому указателю всё равно, откуда точки.
+ * `detect(video, now)` → `{detected, landmarks, width, height}`: указатель получает те же
+ * поля, что раньше приходили с сервера, только считаются они здесь.
  */
 export async function createLivePose({ onProgress } = {}) {
   const report = (stage, progress = 0) => {
     try { if (onProgress) onProgress(stage, progress); } catch { /* не наше дело */ }
   };
   if (window.__livePose) return window.__livePose;      // подмена из теста
+  if (shared) return shared;
+  shared = open(report);
+  try {
+    return await shared;
+  } catch (err) {
+    shared = null;                                      // не запоминаем неудачу
+    throw err;
+  }
+}
+
+async function open(report) {
   report('model', 0);
   let blob = null;
   let failure = null;
@@ -107,26 +123,34 @@ export async function createLivePose({ onProgress } = {}) {
 
   return {
     detect(video, now) {
-      if (!video || !video.videoWidth) return { detected: false, landmarks: null };
+      // Отказ различаем: «кадр не готов» и «модель упала» — разные вещи, и молчать
+      // о втором нельзя: снаружи это выглядело бы как «человека не видно».
+      if (!video || !video.videoWidth) {
+        return { detected: false, landmarks: null, error: 'кадр ещё не готов' };
+      }
       // режим VIDEO требует монотонных отметок времени
       stamp = Math.max(Math.round(now), stamp + 1);
       let result = null;
       try {
         result = landmarker.detectForVideo(video, stamp);
-      } catch {
-        return { detected: false, landmarks: null };
+      } catch (err) {
+        return { detected: false, landmarks: null, error: String((err && err.message) || err) };
       }
       const points = result && result.landmarks && result.landmarks[0];
       if (!points) return { detected: false, landmarks: null };
+      // world — те же точки в метрах: по ним сервер считает 3D-углы (angles_3d)
+      const world = result.worldLandmarks && result.worldLandmarks[0];
       return {
         detected: true,
         landmarks: points.map((p) => [p.x, p.y, p.z, p.visibility == null ? 1 : p.visibility]),
+        world: world ? world.map((p) => [p.x, p.y, p.z]) : null,
         width: video.videoWidth,
         height: video.videoHeight,
       };
     },
     close() {
-      try { landmarker.close(); } catch { /* уже закрыт */ }
+      // Модель общая на страницу: закрывать её при уходе с экрана незачем —
+      // следующий экран взял бы ту же, а загрузка стоит секунд.
     },
   };
 }

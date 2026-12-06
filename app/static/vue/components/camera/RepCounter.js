@@ -15,7 +15,7 @@ export default defineComponent({
     <div class="rep-counter__value text-6xl font-extrabold leading-none tabular-nums text-white drop-shadow-lg">
       {{ value }}
     </div>
-    <div class="rep-counter__label text-[11px] uppercase tracking-widest text-slate-400 mt-1">
+    <div class="rep-counter__label uppercase tracking-widest text-slate-400 mt-1">
       {{ unit }}
     </div>
   </div>`,

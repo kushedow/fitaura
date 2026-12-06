@@ -61,7 +61,7 @@ export default defineComponent({
     <trace-figure :cursor-x="pointer.x" :cursor-y="pointer.y"
                   :live="pointer.active && pointer.seen" :size="size"
                   @ready="onFigure" @progress="onProgress" @done="onDone" />
-    <p class="init-circle__title text-[15px] tracking-tight text-slate-100">Обведите точки</p>
-    <p class="init-circle__text text-[12px] leading-snug text-slate-400">{{ hint }}</p>
+    <p class="init-circle__title tracking-tight text-slate-100">Обведите точки</p>
+    <p class="init-circle__text leading-snug text-slate-400">{{ hint }}</p>
   </div>`,
 });

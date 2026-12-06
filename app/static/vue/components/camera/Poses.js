@@ -4,7 +4,12 @@
    Плитка и точность отвечают на разные вопросы: зелёная плитка — «поза поймана»
    (условия выполнялись hold_ms), а число рядом — с какой техникой её держали
    (средняя точность кадров удержания). Без числа зелёные плитки и низкая
-   точность упражнения выглядели противоречием. */
+   точность упражнения выглядели противоречием.
+
+   Фигурка нарисована теми же цветами, что человечек на плитках программ: белое тело,
+   тренируемые части (`trains`) — зелёным акцентом. Поэтому плитки тёмные, как карточки
+   программ: на светлом фоне белая фигурка была бы не видна. Размер фигурки удвоен —
+   это главное на плитке, и разглядывать её рукой в воздухе иначе неудобно. */
 import { computed, defineComponent, onMounted } from 'vue';
 import { accuracyLabel, accuracyStyle } from '../../accuracy.js';
 import { figureToSvg } from '../../draw.js';
@@ -29,7 +34,11 @@ export default defineComponent({
         const accuracy = typeof scores[i] === 'number' ? scores[i] : null;
         return {
           ...pose,
-          svg: figureToSvg(figures.value?.[figure]),
+          svg: figureToSvg(figures.value?.[figure], {
+            monochrome: '#ffffff',
+            highlight: spec?.trains || [],
+            accent: '#34d399',
+          }),
           fill: Math.min(1, pose.done ? 1 : pose.progress || 0) * 100,
           accuracy,
           accuracyLabel: accuracy == null ? '' : accuracyLabel(accuracy),
@@ -43,29 +52,29 @@ export default defineComponent({
   template: `
   <div v-if="poses.length" class="poses flex gap-2">
     <div v-for="pose in poses" :key="pose.index"
-         class="poses__item relative flex-1 min-w-[70px] overflow-hidden rounded-xl border px-1.5 pt-1.5 pb-1
-                grid justify-items-center gap-0.5 transition-colors duration-200"
+         class="poses__item relative flex-1 min-w-[120px] overflow-hidden rounded-xl border px-2 pt-2 pb-1.5
+ grid justify-items-center gap-1 transition-colors duration-200 bg-slate-900/70"
          :class="pose.done
-           ? 'border-emerald-500 bg-emerald-50'
-           : pose.active
-             ? 'border-sky-400 bg-white ring-2 ring-sky-400/40'
-             : 'border-amber-200 bg-amber-50'">
+ ? 'border-emerald-400/80 bg-emerald-500/10'
+ : pose.active
+ ? 'border-sky-400 ring-2 ring-sky-400/40'
+ : 'border-slate-700/80'">
       <div class="poses__fill absolute inset-y-0 left-0 bg-emerald-700/30 transition-all duration-150"
            :style="{ width: pose.fill + '%' }"></div>
 
-      <svg viewBox="0 0 100 100" class="poses__figure relative w-12 h-12" v-html="pose.svg"></svg>
+      <svg viewBox="0 0 100 100" class="poses__figure relative w-24 h-24" v-html="pose.svg"></svg>
 
-      <div class="poses__name relative text-[11px] leading-tight text-center font-medium"
-           :class="pose.done ? 'text-emerald-800' : pose.active ? 'text-sky-800' : 'text-amber-900/70'">
+      <div class="poses__name relative leading-tight text-center font-medium"
+           :class="pose.done ? 'text-emerald-200' : pose.active ? 'text-sky-200' : 'text-slate-400'">
         {{ pose.name }}
       </div>
 
       <span v-if="pose.accuracyLabel"
-            class="poses__accuracy relative text-[10px] leading-none tabular-nums font-bold"
+            class="poses__accuracy relative leading-none tabular-nums font-bold"
             :class="pose.accuracyClass">{{ pose.accuracyLabel }}</span>
 
       <span v-if="pose.done"
-            class="poses__check absolute top-0.5 right-1.5 text-emerald-600 text-xs font-black">✓</span>
+            class="poses__check absolute top-0.5 right-1.5 text-emerald-400 font-black">✓</span>
     </div>
   </div>`,
 });

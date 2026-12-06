@@ -1,8 +1,6 @@
-# Демо fitaura: камера → скелет → счёт повторов.
-# Единственная реальная зависимость: mediapipe. Всё остальное (numpy, opencv, pillow)
-# приходит вместе с ним. Сервер — на стандартной библиотеке Python.
+# Зависимостей у сервера нет: он работает на стандартной библиотеке Python.
+# MediaPipe с сервера убран — скелет считает браузер (см. README).
+#
+# Ниже — только для замеров моделей (tools/bench_pose.py), если ими пользуетесь:
+#   pip install -r requirements.txt
 mediapipe>=0.10.9
-
-# проверено на: python 3.9.6, macOS, mediapipe 0.10.21, модель
-# models/pose_landmarker_full.task (float16/1, 9.4 МБ,
-# sha256 5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1)

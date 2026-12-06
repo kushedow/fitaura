@@ -1,6 +1,6 @@
 'use strict';
 
-/* fitaura web — кадровый конвейер без сервера.
+/* fitaura — кадровый конвейер без сервера.
    Порт обработчика `/api/frame` из app/server.py: метрики -> 3D-углы -> сглаживание ->
    проверка распознавания -> ракурс -> счётчик повторов -> журнал в IndexedDB.
    Возвращает ровно тот же объект, который раньше присылал сервер, поэтому отрисовка
@@ -14,6 +14,21 @@ import {
 import { PoseSequenceCounter } from './counter.js';
 import { orientationFromRatio } from './db.js';
 import { pyRound } from './geometry.js';
+
+/* Куда встать: короткая фраза для голоса.
+
+   Ракурс проверяется по ширине таза: сбоку линия таза схлопывается в точку (базис
+   `image`), фронтально — видна целиком (`hip_line`). Этого достаточно, чтобы сказать
+   человеку не «не тот ракурс», а что именно сделать: упражнению нужен вид сбоку —
+   значит «встаньте боком», нужен фронт — «встаньте лицом». Если направление не
+   угадывается (ручной выбор ракурса, странная поза), остаётся подсказка из спеки. */
+export function viewPhrase(spec, metrics) {
+  const need = (spec && spec.requires_basis) || 'any';
+  const basis = metrics ? metrics.basis : null;
+  if (need === 'image' && basis === 'hip_line') return 'Встаньте боком к камере';
+  if (need === 'hip_line' && basis === 'image') return 'Встаньте лицом к камере';
+  return (spec && spec.view_hint) || 'Встаньте так, чтобы вас было видно целиком';
+}
 
 /** Набор точек для записи в журнал: нормализованные координаты + видимость. */
 export function shotDots(metrics, lms) {
@@ -119,7 +134,15 @@ export class FrameProcessor {
           dots: null,
         });
       }
-      const state = counter.state(null, { code: 'no_person', msg: 'Не вижу человека в кадре' });
+      // Не просто «человека нет», а что сделать: голос скажет коротко, на экране —
+      // то же самое. Раньше этот кадр вообще не порождал событий, поэтому в пустой
+      // комнате приложение молчало, хотя человек ждал подсказки.
+      const warn = {
+        code: 'no_person',
+        msg: 'Не вижу вас в кадре',
+        say: 'Встаньте, чтобы вас было видно',
+      };
+      const state = counter.state(null, warn);
       state.phase = 'no_person';
       return {
         t, detected: false, recognized: false, infer_ms: pyRound(inferMs, 1),
@@ -128,7 +151,7 @@ export class FrameProcessor {
         body: null,
         required: required,
         state: state,
-        events: [],
+        events: [{ type: 'warn', ...warn }],
       };
     }
 
@@ -169,13 +192,19 @@ export class FrameProcessor {
     let events;
     let state;
     if (!recognized) {
-      const warn = { code: 'not_recognized', msg: missingPartsMessage(parts, required) };
+      // Голос говорит коротко и по делу, на экране — подробности (чего именно не видно).
+      const warn = {
+        code: 'not_recognized',
+        msg: missingPartsMessage(parts, required) || 'Вас не видно в кадре',
+        say: 'Встаньте, чтобы вас было видно',
+      };
       events = [{ type: 'warn', ...warn }];
       state = counter.state(null, warn);
       state.phase = 'not_recognized';
     } else if (!viewOk) {
       // не тот ракурс: метрика физически ненаблюдаема -> не считаем вовсе
-      const warn = { code: 'view', msg: spec.view_hint };
+      const warn = { code: 'view', msg: spec.view_hint || viewPhrase(spec, metrics),
+        say: viewPhrase(spec, metrics) };
       events = [{ type: 'warn', ...warn }];
       state = counter.state(null, warn);
       state.phase = 'wrong_view';

@@ -66,8 +66,8 @@ export default defineComponent({
       <muscular-anatomy :intensity="load" :height="anatomyPx" animated />
     </div>
 
-    <p class="init-loading__title text-[15px] tracking-tight text-slate-100">Запускаем распознавание</p>
-    <p class="init-loading__text text-[12px] leading-snug text-slate-400">
+    <p class="init-loading__title tracking-tight text-slate-100">Запускаем распознавание</p>
+    <p class="init-loading__text leading-snug text-slate-400">
       {{ text }}<template v-if="percent > 0"> · {{ percent }} %</template>
     </p>
   </div>`,

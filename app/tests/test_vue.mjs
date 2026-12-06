@@ -4,7 +4,12 @@ import './shim.mjs';
 import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
 import catalog from './catalog.mjs';
-import { leadPhrase, poseFreq, ruNumber, sayContinue, sayExercise, sayRest } from './sound.js';
+import {
+  leadPhrase, poseFreq, ruNumber, sayContinue, sayExercise, sayRest,
+  stopSpeaking, unlockByButton, voiceReport,
+} from './sound.js';
+import { viewPhrase } from './engine/pipeline.js';
+import { armsCrossed, CROSSED_HOLD_MS } from './engine/gestures.js';
 import {
   accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
 } from './accuracy.js';
@@ -913,6 +918,133 @@ const said = spoken.join(' | ');
 check('речь: название, «Продолжаем. Планка», «Перерыв»',
       spoken[0] === 'Отжимания' && spoken[1] === 'Продолжаем. Планка' && spoken[2] === 'Перерыв'
       && spoken.length === 3, said);
+
+// 19b-жест. Скрещённые руки: узнаём позу, а не «руки где-то есть»
+const body = (wrists) => {
+  const lm = [];
+  for (let i = 0; i < 33; i += 1) lm.push([0.5, 0.5, 0, 0.95]);
+  /* Человек стоит лицом к камере, поэтому его левые точки (11, 23) в кадре правее. */
+  lm[11] = [0.60, 0.32, 0, 0.95];       // левое плечо
+  lm[12] = [0.40, 0.32, 0, 0.95];       // правое плечо
+  lm[23] = [0.56, 0.60, 0, 0.95];       // левый таз
+  lm[24] = [0.44, 0.60, 0, 0.95];       // правый таз
+  lm[15] = wrists[0];
+  lm[16] = wrists[1];
+  return lm;
+};
+/* Скрещено = кисти поменялись местами: левая ушла к правому плечу (в кадре — левее),
+   правая — к левому. Плечи в этом скелете: левое 0.60, правое 0.40. */
+const crossed = [[0.44, 0.44, 0, 0.95], [0.56, 0.44, 0, 0.95]];
+check('скрещённые руки узнаются', armsCrossed(body(crossed)) === true);
+check('руки вдоль тела — не жест',
+      armsCrossed(body([[0.58, 0.55, 0, 0.95], [0.42, 0.55, 0, 0.95]])) === false);
+check('руки разведены в стороны — не жест',
+      armsCrossed(body([[0.90, 0.45, 0, 0.95], [0.10, 0.45, 0, 0.95]])) === false);
+check('одна рука скрещена, вторая нет — не жест',
+      armsCrossed(body([[0.44, 0.44, 0, 0.95], [0.42, 0.44, 0, 0.95]])) === false);
+check('кисти выше плеч — не жест',
+      armsCrossed(body([[0.44, 0.20, 0, 0.95], [0.56, 0.20, 0, 0.95]])) === false);
+check('кисти ниже таза — не жест',
+      armsCrossed(body([[0.44, 0.70, 0, 0.95], [0.56, 0.70, 0, 0.95]])) === false);
+check('невидимая кисть — не жест',
+      armsCrossed(body([[0.44, 0.44, 0, 0.1], [0.56, 0.44, 0, 0.95]])) === false);
+check('жест держат 2 секунды', CROSSED_HOLD_MS === 2000, String(CROSSED_HOLD_MS));
+
+// 19c. ракурс и видимость: голос говорит, что сделать, а не «не тот ракурс»
+const squatSpec = catalog.find((s) => s.id === 'squat');
+const kneesSpec = catalog.find((s) => s.id === 'high_knees');
+check('приседания требуют вид сбоку — «встаньте боком к камере»',
+      viewPhrase(squatSpec, { basis: 'hip_line' }) === 'Встаньте боком к камере',
+      viewPhrase(squatSpec, { basis: 'hip_line' }));
+check('фронтальное упражнение и человек боком — «встаньте лицом к камере»',
+      viewPhrase(kneesSpec, { basis: 'image' }) === 'Встаньте лицом к камере',
+      viewPhrase(kneesSpec, { basis: 'image' }));
+check('ракурс верный — подсказки нет',
+      viewPhrase(squatSpec, { basis: 'image' }) === squatSpec.view_hint
+      && viewPhrase(kneesSpec, { basis: 'hip_line' }) === kneesSpec.view_hint);
+check('направление не угадывается — общая фраза про кадр',
+      viewPhrase({ requires_basis: 'image' }, null) === 'Встаньте так, чтобы вас было видно целиком',
+      viewPhrase({ requires_basis: 'image' }, null));
+
+// подсказка про кадр приходит на каждом кадре, а говорится один раз
+exercise.running = true;
+exercise.recognized = false;
+exercise.warn = { code: 'view', msg: 'Встаньте боком, чтобы были видны оба колена и стопы',
+  say: 'Встаньте боком к камере' };
+check('подсказка про кадр видна на экране', exercise.frameHint.startsWith('Встаньте боком'),
+      exercise.frameHint);
+spoken.length = 0;
+for (let i = 0; i < 5; i += 1) {
+  exercise._warnSpoken({ code: 'view', say: 'Встаньте боком к камере' });
+}
+check('подсказка про кадр не говорится на каждом кадре',
+      spoken.filter((line) => line === 'Встаньте боком к камере').length === 1,
+      spoken.join(' | '));
+spoken.length = 0;
+exercise.warn = null;                        // кадр в порядке — состояние сброшено
+exercise._apply({ detected: false, recognized: false, state: { warn: null }, events: [] });
+exercise._warnSpoken({ code: 'view', say: 'Встаньте лицом к камере' });
+check('после хорошего кадра новый сбой звучит сразу',
+      spoken.filter((line) => line === 'Встаньте лицом к камере').length === 1, spoken.join(' | '));
+check('пустой кадр: подсказка не про технику',
+      exercise.frameHint === '' || exercise.frameHint.startsWith('Встаньте'),
+      exercise.frameHint);
+
+// 19d. речь: отмена — не поломка, а диагноз ставится по списку голосов
+spoken.length = 0;
+sayExercise('Отжимания');
+stopSpeaking();                          // ушли с экрана: фразу сняли мы, а не браузер
+check('отмена фразы проговаривается через stopSpeaking', spoken.length === 1, spoken.join(' | '));
+check('отмена не считается поломкой звука', voiceReport().problem === '',
+      `problem=${voiceReport().problem}`);
+const en = [{ name: 'Daniel', lang: 'en-GB' }, { name: 'Anna', lang: 'de-DE' }];
+const ru = [{ name: 'Милена', lang: 'ru-RU' }, ...en];
+const synthStub = globalThis.window.speechSynthesis;
+synthStub.getVoices = () => en;
+const noRu = voiceReport();
+check('видно, что русского голоса нет',
+      noRu.total === 2 && noRu.russian === 0 && noRu.problem !== 'нет', JSON.stringify(noRu));
+synthStub.getVoices = () => ru;
+const withRu = voiceReport();
+check('видно, какой русский голос нашёлся',
+      withRu.total === 3 && withRu.russian === 1 && withRu.name === 'Милена',
+      JSON.stringify(withRu));
+
+// 19e. синтезатор бывает «на паузе» — тогда speak() принимает фразу и молчит
+const pausedSynth = {
+  paused: true, speaking: false, pending: false, resumed: 0,
+  getVoices: () => ru,
+  cancel() {},
+  resume() { this.resumed += 1; this.paused = false; },
+  speak(u) { if (this.paused) { window.__lost = (window.__lost || 0) + 1; return; } spoken.push(u.text); },
+  addEventListener() {}, removeEventListener() {},
+};
+globalThis.window.speechSynthesis = pausedSynth;
+window.__lost = 0;
+spoken.length = 0;
+sayExercise('Проверка паузы');
+check('перед фразой снимается пауза синтезатора',
+      pausedSynth.resumed >= 1 && spoken.includes('Проверка паузы') && window.__lost === 0,
+      `resume=${pausedSynth.resumed}, потеряно=${window.__lost}, сказано=${spoken.join('|')}`);
+const report = voiceReport();
+check('в отчёте видно паузу и локальность голоса',
+      'paused' in report && 'local' in report && report.local === true, JSON.stringify(report));
+
+// 19f. нажатие указателем рукой звук не открывает — и это не молчание, а подсказка
+globalThis.navigator = { userActivation: { isActive: false, hasBeenActive: false } };
+spoken.length = 0;
+const handClick = unlockByButton();
+check('клик рукой не считается жестом', handClick === false, String(handClick));
+check('после клика рукой экран знает причину', voiceReport().problem === 'no-gesture',
+      voiceReport().problem);
+check('после клика рукой фраза не отправляется в синтезатор', spoken.length === 0,
+      spoken.join(' | '));
+globalThis.navigator.userActivation.hasBeenActive = true;
+const mouseClick = unlockByButton();
+check('настоящий клик открывает звук', mouseClick === true && spoken.includes('Звук включён'),
+      spoken.join(' | '));
+check('после настоящего клика причина снята', voiceReport().problem === '',
+      voiceReport().problem);
 
 // 20. звук: высота тона растёт с номером позы, тон звучит только пока поза закрашивается
 const freqs = [0, 1, 2, 3, 4].map((step) => poseFreq(step));

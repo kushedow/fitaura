@@ -7,7 +7,7 @@
     from cdp import Browser, find_chrome
     browser = Browser(find_chrome())
     try:
-        browser.open("http://127.0.0.1:8765/vue/exercise")
+        browser.open("http://127.0.0.1:8765/exercise")
         print(browser.js("document.title"))
     finally:
         browser.close()
@@ -141,6 +141,8 @@ class Browser:
         self.proc = subprocess.Popen(
             [chrome, "--headless=new", "--no-sandbox", "--disable-gpu",
              "--no-first-run", "--no-default-browser-check", "--mute-audio",
+             # окно как у обычного ноутбука: интерфейс крупный и рассчитан на него
+             "--window-size=1280,900",
              f"--remote-debugging-port={self.port}", f"--user-data-dir={self.profile}",
              *(extra_args or []), "about:blank"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -176,6 +178,18 @@ class Browser:
         if result.get("exceptionDetails"):
             return None
         return result.get("result", {}).get("value")
+
+    def click(self, x: float, y: float) -> None:
+        """Настоящий клик мышью по координатам страницы.
+
+        Событие приходит от браузера, то есть `isTrusted: true` — в отличие от
+        `element.click()` из JS, который активацией пользователя не считается
+        (именно по этому признаку различаются живая мышь и указатель рукой).
+        """
+        for kind in ('mousePressed', 'mouseReleased'):
+            self.ws.call('Input.dispatchMouseEvent',
+                         {'type': kind, 'x': x, 'y': y, 'button': 'left', 'clickCount': 1},
+                         self.session)
 
     def wait_js(self, expression: str, timeout: float = 15.0):
         """Ждать, пока выражение в браузере станет истинным, и вернуть его значение."""
