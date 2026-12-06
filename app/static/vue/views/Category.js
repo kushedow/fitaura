@@ -1,8 +1,11 @@
 /* Категория тренировок: `/workouts/<категория>` — программы по две в ряд.
 
    Карточка повторяет макет: наверху название и состав словами, в середине — аватар
-   с подсвеченными мышцами, слева и справа от него по два числа (время, круги/упражнения,
-   калории, повторы), снизу — плитки упражнений этой программы.
+   с подсвеченными мышцами, слева и справа числа (время, ккал, круги/упражнения, повторы),
+   под калориями — гирьки уровня со словом «легко / норм / сложно», снизу — плитки
+   упражнений этой программы. Правый верхний угол скошен: фон карточки — SVG-путь
+   (`CardShape`) со скосом и рамкой по контуру, поэтому скос настоящий, а не наложение
+   цвета страницы.
 
    Всё крупно: экран для управления рукой. Список программ не всегда влезает в окно,
    а прокрутить рукой нельзя, поэтому под сеткой — две большие кнопки «ниже» и «выше»:
@@ -24,6 +27,7 @@ import {
 import { muscleLoad } from '../muscles.js';
 import { ensureFigures, figures } from '../figures.js';
 import { figureToSvg, figureViewBox } from '../draw.js';
+import CardShape from '../components/common/CardShape.js';
 import MuscularAnatomy from '../components/common/MuscularAnatomy.js';
 import LevelMeter from '../components/common/LevelMeter.js';
 import HandPointer from '../components/common/HandPointer.js';
@@ -34,7 +38,7 @@ const SCROLL_STEP = 0.8;  // на сколько прокручивать окн
 
 export default defineComponent({
   name: 'CategoryView',
-  components: { HandPointer, LevelMeter, MuscularAnatomy },
+  components: { CardShape, HandPointer, LevelMeter, MuscularAnatomy },
   props: { category: { type: String, required: true } },
   setup(props) {
     const router = useRouter();
@@ -175,14 +179,14 @@ export default defineComponent({
 
     <div class="category__grid grid grid-cols-1 lg:grid-cols-2 gap-5">
       <button v-for="card in cards" :key="card.id"
-              class="category__card relative grid gap-3 rounded-3xl bg-slate-800/70 px-8 py-7 text-left transition
-                     ring-1 ring-slate-700/60 hover:bg-emerald-500/10 hover:ring-emerald-400/60 cursor-pointer"
-              :class="card.active ? 'ring-emerald-400/70 bg-emerald-500/10' : ''"
+              class="category__card relative isolate grid gap-3 px-8 py-7 text-left transition
+                     cursor-pointer"
+              :class="card.active ? 'category__card--active' : ''"
               data-pointer-click
               @click="open(card.id)">
 
-        <!-- уровень — справа наверху: название идёт по центру, гирьки не мешают -->
-        <level-meter class="category__card-level absolute right-8 top-6" :level="card.level" />
+        <!-- фон карточки: скруглённый прямоугольник со скошенным правым верхним углом -->
+        <card-shape class="category__card-shape" />
 
         <span class="category__card-head grid gap-4 text-center">
           <span class="category__card-title font-semibold tracking-tight text-slate-100">{{ card.title }}</span>
@@ -196,6 +200,9 @@ export default defineComponent({
               <span class="category__number-value t-number font-bold text-slate-100">{{ n.value }}</span>
               <span class="category__number-label t-caption text-slate-400">{{ n.label }}</span>
             </span>
+
+            <!-- уровень: гирьки и короткое слово под ними -->
+            <level-meter class="category__card-level" :level="card.level" size="w-7 h-7" words />
           </span>
 
           <muscular-anatomy class="category__card-anatomy" :intensity="card.muscles" :height="336"
@@ -212,8 +219,8 @@ export default defineComponent({
         <!-- упражнения программы — плитками, как на странице тренировки -->
         <span class="category__card-icons flex flex-wrap items-center justify-center gap-2">
           <span v-for="(icon, i) in card.icons" :key="i"
-                class="category__icon grid place-items-center rounded-2xl bg-slate-950/70 w-16 h-16
-                       transition ring-1 ring-transparent"
+                class="category__icon grid place-items-center rounded-2xl bg-slate-950/70
+                       w-[84px] h-[84px] transition ring-1 ring-transparent"
                 :class="hovered[card.id] === i
                   ? 'ring-emerald-400/70 bg-emerald-500/10' : ''"
                 :title="icon.name"
@@ -226,7 +233,7 @@ export default defineComponent({
                 @focusout="clearHover(card.id)"
                 tabindex="0">
             <svg :viewBox="icon.box" preserveAspectRatio="xMidYMid meet"
-                 class="category__icon-figure w-12 h-12" v-html="icon.svg"></svg>
+                 class="category__icon-figure w-[62px] h-[62px]" v-html="icon.svg"></svg>
           </span>
           <span v-if="card.active" class="category__card-live text-emerald-300">продолжить →</span>
         </span>

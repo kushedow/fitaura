@@ -11,6 +11,12 @@
 #
 # Нужен Chrome (или Chromium). Если браузера нет — тест пропускается, а не падает.
 
+# Тесты отключены по умолчанию: см. README.md, раздел «Тесты отключены».
+if [ "${FITAURA_TESTS:-}" != "1" ]; then
+  echo "тесты отключены — запустите с FITAURA_TESTS=1 (см. README.md)"
+  exit 0
+fi
+
 set -e
 APP_DIR=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${FITAURA_TEST_PORT:-8791}

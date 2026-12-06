@@ -1,4 +1,7 @@
 /* Экран упражнения: шапка (назад + название + «Начать/Пауза»), камера, шаги, панель.
+
+   Ширина не ограничена: это рабочий экран, а не текст для чтения — камера и план должны
+   занимать всё окно, иначе на большом мониторе половина экрана пустует.
    Открывается либо свободно (?exercise=<uuid>), либо из тренировки
    (?training=<id>&item=<номер пункта>) — во втором случае перерывы идут по порядку,
    а справа виден весь план с иконками упражнений и перерывами.
@@ -334,7 +337,7 @@ export default defineComponent({
   <div class="exercise min-h-screen">
 
     <!-- шапка: назад, название программы (если идёт тренировка) и упражнение -->
-    <header class="exercise__header max-w-[1400px] mx-auto px-4 pt-4 flex items-center gap-3"
+    <header class="exercise__header w-full px-4 pt-4 flex items-center gap-3"
             :data-uuid="exercise.exercise?.uuid">
       <button @click="leaveToTraining"
               class="exercise__back cursor-pointer shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:border-slate-600 hover:text-slate-100 transition cursor-pointer">
@@ -371,7 +374,7 @@ export default defineComponent({
                      label="ещё: забыть, начать заново, скачать JSON" @pick="onMenu" />
     </header>
 
-    <div class="exercise__body max-w-[1400px] mx-auto px-4 py-4 grid gap-4 lg:grid-cols-[minmax(360px,1fr)_360px]">
+    <div class="exercise__body w-full px-4 py-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
 
       <section class="exercise__main grid gap-3 content-start">
         <!-- перерыв между упражнениями -->
@@ -379,13 +382,18 @@ export default defineComponent({
 
         <!-- видео или повтор на его месте; во время перерыва камера остаётся
              смонтированной, просто на паузе -->
-        <stage-area :replay="replayTarget" />
+        <div class="exercise__stage relative">
+          <stage-area :replay="replayTarget" />
 
-        <!-- эталонные позы упражнения -->
-        <pose-steps v-if="!replayTarget" />
+          <!-- эталонные позы — поверх кадра слева, сверху вниз: глаз и так на камере,
+               а отдельной полосой под ней они отнимали высоту у видео -->
+          <pose-steps v-if="!replayTarget" class="exercise__poses absolute left-3 top-3" />
+        </div>
       </section>
 
-      <aside class="exercise__aside rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">
+      <!-- min-w-0: длинное название упражнения в плане иначе растягивает колонку
+           и вылезает за окно — сетка уважает min-content детей -->
+      <aside class="exercise__aside min-w-0 overflow-hidden rounded-2xl border border-slate-700/70 bg-slate-900/40 p-4 grid gap-3 content-start">
         <side-panel />
       </aside>
     </div>

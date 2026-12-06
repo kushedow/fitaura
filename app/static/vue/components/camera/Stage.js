@@ -82,8 +82,9 @@ export default defineComponent({
     </div>
 
     <!-- Диагностика: видно, идут ли кадры и распознаётся ли тело -->
+    <!-- диагностика: правый верхний угол под кольцом точности — левый занят позами -->
     <span v-if="exercise.running && exercise.diagnostic"
-          class="stage__diagnostic t-caption absolute left-4 top-4 rounded-lg bg-slate-950/70
+          class="stage__diagnostic t-caption absolute right-6 top-32 rounded-lg bg-slate-950/70
                  px-2 py-1 text-slate-400">
       {{ exercise.diagnostic }}
     </span>
@@ -127,7 +128,7 @@ export default defineComponent({
     </span>
 
     <!-- кольцо точности: без распознанного скелета точность показывать не от чего -->
-    <accuracy-ring v-if="exercise.recognized" class="stage__ring absolute left-44 bottom-4 w-24 h-24"
+    <accuracy-ring v-if="exercise.recognized" class="stage__ring absolute right-6 top-4 w-24 h-24"
                    :value="exercise.liveAccuracy" />
 
     <!-- счётчик повторов: только при распознанном теле -->
@@ -138,8 +139,9 @@ export default defineComponent({
     <!-- инструкция/подсказка поверх видео: молчим, пока не видно скелета -->
     <!-- ракурс и видимость важнее техники: их подсказка показывается и без распознанного
          скелета, потому что именно из-за неё скелета и не хватает -->
+    <!-- подсказка начинается правее столбца поз: слева теперь стоят плитки -->
     <stage-hint v-if="frameHint || (exercise.recognized && hintText)"
-                class="stage__hint absolute left-6 right-6 bottom-28"
+                class="stage__hint absolute left-56 right-6 bottom-28"
                 :text="hintText" :tone="frameHint ? 'warn' : 'hint'" />
   </div>`,
 });

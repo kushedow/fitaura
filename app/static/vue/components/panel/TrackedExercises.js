@@ -5,8 +5,11 @@
    В тренировке список — это её план (`PlanList`: пункты, включая те, к которым ещё не
    приступали), в свободном режиме — весь каталог (`CatalogList`). Шапки с заголовком и
    счётчиком «0 / 16 шагов» здесь больше нет: она занимала место и повторяла то, что и
-   так видно по строкам плана. Осталось общее для обоих: подпись «и ещё N…», итог и
-   маршруты — события от списков превращаются в адреса. */
+   так видно по строкам плана.
+
+   В круговой программе показываем **только текущий раунд** с заголовком «Раунд X из Y»:
+   весь план на пять раундов — это сорок строк, в которых нужная сейчас теряется. У
+   программ без раундов список остаётся прежним. */
 import { computed, defineComponent } from 'vue';
 import { useRouter } from 'vue-router';
 import { accuracyFill, accuracyLabel, accuracyStyle } from '../../accuracy.js';
@@ -47,6 +50,26 @@ export default defineComponent({
         })
         : []
     ));
+
+    /* Раунды: сколько их всего и в каком человек сейчас. Номера берём из пунктов
+       (`round` в файле тренировки), а не из порядка — так «Раунд 3 из 3» совпадает
+       с тем, что написано в программе. */
+    const roundInfo = computed(() => {
+      const items = plan.value || [];
+      const numbers = items.map((it) => it.round).filter((n) => n != null);
+      if (!numbers.length) return null;                 // программа без раундов
+      const current = items[training.run?.index ?? 0]?.round ?? numbers[0];
+      return { current, total: Math.max(...numbers) };
+    });
+
+    /* Строки для показа: только пункты текущего раунда; заголовки раундов рисуем свой. */
+    const visibleRows = computed(() => {
+      const info = roundInfo.value;
+      if (!info) return planList.value;
+      const items = plan.value || [];
+      return planList.value.filter((row) => row.kind !== 'round'
+        && items[row.index]?.round === info.current);
+    });
 
     const all = computed(() => trackedRows({
       exercises: exercise.exercises,
@@ -91,30 +114,37 @@ export default defineComponent({
 
     return {
       rows, all, total, restCount, plan, replays,
-      planList,
+      planList, visibleRows, roundInfo,
       open, openRep, openPlanItem, openPlanRep,
       accuracyClass, accuracyLabel, accuracyFill,
     };
   },
   template: `
-  <section class="tracked grid gap-2">
+  <section class="tracked min-w-0 grid grid-cols-1 gap-2">
     <p v-if="!rows.length && !planList.length" class="tracked__empty text-slate-500 leading-snug">
       список пуст — каталог упражнений ещё не загрузился
     </p>
 
-    <!-- в тренировке список — это её план по пунктам: ступени лесенки видны отдельно -->
-    <plan-list v-if="planList.length" :rows="planList" :replays="replays"
-               @open="openPlanItem" @pick="openPlanRep" />
+    <!-- в тренировке список — это её план по пунктам; в круговой — только текущий раунд -->
+    <template v-if="planList.length">
+      <div v-if="roundInfo" class="tracked__round flex items-baseline justify-between gap-2">
+        <span class="uppercase tracking-widest text-emerald-400 font-bold">
+          Раунд {{ roundInfo.current }} из {{ roundInfo.total }}
+        </span>
+      </div>
+      <plan-list :rows="visibleRows" :replays="replays"
+                 @open="openPlanItem" @pick="openPlanRep" />
+    </template>
 
     <template v-else>
       <catalog-list :rows="rows" :replays="replays" @open="open" @pick="openRep" />
 
       <div v-if="restCount" class="text-slate-500 pl-2">и ещё {{ restCount }}…</div>
 
-      <div class="tracked__total flex items-center gap-2 px-2 pt-1 mt-0.5 border-t border-slate-700/60 text-slate-400">
+      <div class="tracked__total flex flex-wrap items-baseline gap-x-2 gap-y-1 px-2 pt-1 mt-0.5 border-t border-slate-700/60 text-slate-400">
         <span>всего</span>
         <span class="tabular-nums font-semibold text-slate-200">{{ total.timeLabel }}</span>
-        <span class="ml-auto tabular-nums">
+        <span class="ml-auto whitespace-nowrap tabular-nums">
           средняя точность
           <b class="tracked__total-accuracy" :class="accuracyClass(total.accuracy)">{{ accuracyLabel(total.accuracy) }}</b>
         </span>

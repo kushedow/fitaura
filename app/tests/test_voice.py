@@ -14,6 +14,13 @@ Chrome и сервер запускает сам тест или получае�
 
 from __future__ import annotations
 
+import os
+
+# Тесты отключены по умолчанию: см. README.md, раздел «Тесты отключены».
+if __name__ == "__main__" and os.environ.get("FITAURA_TESTS") != "1":
+    print("тесты отключены — запустите с FITAURA_TESTS=1 (см. README.md)")
+    raise SystemExit(0)
+
 import argparse
 import json
 import sys

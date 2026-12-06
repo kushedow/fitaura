@@ -42,6 +42,25 @@
      в разметке класс был, а правило висело на другом селекторе). */
   .mirrored { transform: scaleX(-1); }
 
+  /* Фон карточки программы — SVG-путь: заливка, рамка и состояния наведения.
+     Скос правого верхнего угла задаётся самим путём (CardShape.js), поэтому рамка
+     идёт по диагонали, а не обрезается вместе с углом. */
+  .card-shape__path {
+    fill: rgba(30, 41, 59, 0.7);
+    stroke: rgba(51, 65, 85, 0.6);
+    stroke-width: 1;
+    transition: fill 0.15s ease, stroke 0.15s ease;
+  }
+  .category__card:hover .card-shape__path,
+  .category__card.hand-pointer-hover .card-shape__path {
+    fill: rgba(16, 185, 129, 0.1);
+    stroke: rgba(52, 211, 153, 0.6);
+  }
+  .category__card--active .card-shape__path {
+    fill: rgba(16, 185, 129, 0.12);
+    stroke: rgba(52, 211, 153, 0.75);
+  }
+
   /* Экран итогов: нагруженные зоны схемы дышат по очереди (задержку ставит компонент). */
   @keyframes anatomy-glow {
     0%, 100% { opacity: 0.55; }

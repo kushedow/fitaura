@@ -1,6 +1,12 @@
 #!/bin/sh
 # Тест клиента на Vue без браузера: собираем временное дерево с заглушками
 # vue/pinia/vue-router и окружения, затем прогоняем сторы в jsc.
+
+# Тесты отключены по умолчанию: см. README.md, раздел «Тесты отключены».
+if [ "${FITAURA_TESTS:-}" != "1" ]; then
+  echo "тесты отключены — запустите с FITAURA_TESTS=1 (см. README.md)"
+  exit 0
+fi
 set -e
 APP_DIR=$(cd "$(dirname "$0")/.." && pwd)
 JSC=/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc

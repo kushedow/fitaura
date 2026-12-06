@@ -4,7 +4,11 @@
    колонке и список каталога в свободном режиме. Разметка и цвета у них общие,
    различаются они только поведением: в карточке программы сегменты — просто
    индикатор (`<span>`, потому что карточка сама кнопка), а в списках — кнопки,
-   по клику открывающие запись повтора. */
+   по клику открывающие запись повтора.
+
+   Сегменты умеют сжиматься (`min-w-0`): без этого у flex-элемента минимальная ширина
+   равна своему содержимому, и полоска на сорок повторов раздувала правую колонку —
+   панель вылезала за окно, а страница получала горизонтальную прокрутку. */
 import { defineComponent } from 'vue';
 
 export default defineComponent({
@@ -34,11 +38,11 @@ export default defineComponent({
     return { segmentClass };
   },
   template: `
-  <div class="rep-segments flex gap-[2px]" role="group" :aria-label="label || null">
+  <div class="rep-segments min-w-0 flex gap-[2px]" role="group" :aria-label="label || null">
     <template v-for="k in count" :key="k">
       <button v-if="interactive"
               type="button"
-              class="rep-segments__segment flex-1 rounded-[1px] transition-colors duration-300
+              class="rep-segments__segment min-w-0 flex-1 rounded-[1px] transition-colors duration-300
  cursor-pointer disabled:cursor-default"
               :data-uuid="uuid || null"
               :data-rep="repOffset + k"
@@ -47,7 +51,7 @@ export default defineComponent({
               :class="segmentClass(k - 1)"
               @click.stop="$emit('pick', k - 1)"></button>
       <span v-else
-            class="rep-segments__segment flex-1 rounded-[1px] transition-colors duration-300"
+            class="rep-segments__segment min-w-0 flex-1 rounded-[1px] transition-colors duration-300"
             :class="segmentClass(k - 1)"></span>
     </template>
   </div>`,

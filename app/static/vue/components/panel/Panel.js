@@ -31,10 +31,10 @@ export default defineComponent({
     return { training, ui, resetTraining };
   },
   template: `
-  <div class="panel grid gap-3">
+  <div class="panel min-w-0 grid grid-cols-1 gap-3">
     <tracked-exercises />
 
-    <div class="panel__summary flex items-baseline justify-between gap-2 pt-2 border-t border-slate-700/60 text-slate-400">
+    <div class="panel__summary flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 pt-2 border-t border-slate-700/60 text-slate-400">
       <span>подходов <b class="text-slate-200 tabular-nums">{{ training.totalSets }}</b></span>
       <span>повторов <b class="text-slate-200 tabular-nums">{{ training.totalReps }}</b></span>
       <span class="tabular-nums">{{ training.durationLabel }}</span>

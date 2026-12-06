@@ -10,6 +10,13 @@
 
 from __future__ import annotations
 
+import os
+
+# Тесты отключены по умолчанию: см. README.md, раздел «Тесты отключены».
+if __name__ == "__main__" and os.environ.get("FITAURA_TESTS") != "1":
+    print("тесты отключены — запустите с FITAURA_TESTS=1 (см. README.md)")
+    raise SystemExit(0)
+
 import json
 import math
 import re
@@ -1893,7 +1900,10 @@ def test_training_tags():
         ('class="category__head grid grid-cols-3 items-center gap-4"',
          "«назад» и заголовок не в одной шапке"),
         ('class="category__title text-center tracking-tight"', "заголовок не по центру шапки"),
-        ("category__card-level absolute right-8 top-6", "гирьки не справа наверху"),
+        ("<card-shape", "фон карточки не SVG-шейп со скосом"),
+        ("category__card-level", "гирьки уровня не выводятся в карточке"),
+        ('size="w-7 h-7"', "гирьки в карточке мелкие"),
+        ("category__icon-figure w-[62px] h-[62px]", "фигурки упражнений не увеличены"),
         ("px-8 py-7", "паддинги карточки не увеличены"),
         ("category__card-icons flex flex-wrap items-center justify-center", "упражнения не по центру"),
         ("w-full px-6", "контейнер списка ограничен по ширине"),

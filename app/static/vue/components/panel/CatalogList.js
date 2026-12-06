@@ -37,7 +37,7 @@ export default defineComponent({
     };
   },
   template: `
-  <div class="catalog-list grid gap-1">
+  <div class="catalog-list min-w-0 grid grid-cols-1 gap-1">
     <div v-for="(row, index) in rows" :key="row.exerciseId"
          role="button"
          tabindex="0"
@@ -46,7 +46,7 @@ export default defineComponent({
          :title="row.name"
          :data-uuid="row.uuid"
          :data-exercise-id="row.exerciseId"
-         class="catalog-list__row cursor-pointer text-left rounded-lg px-2 py-1.5 grid gap-1 border transition
+         class="catalog-list__row min-w-0 cursor-pointer text-left rounded-lg px-2 py-1.5 grid grid-cols-1 gap-1 border transition
  hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
          :class="row.active
  ? 'catalog-list__row--active bg-emerald-500/10 border-emerald-400/60'

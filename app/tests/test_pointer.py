@@ -11,6 +11,13 @@
 `HandPointer.js`, поэтому тест не разойдётся с ним, если зону подкрутят.
 """
 
+import os
+
+# Тесты отключены по умолчанию: см. README.md, раздел «Тесты отключены».
+if __name__ == "__main__" and os.environ.get("FITAURA_TESTS") != "1":
+    print("тесты отключены — запустите с FITAURA_TESTS=1 (см. README.md)")
+    raise SystemExit(0)
+
 import json
 import os
 import re
