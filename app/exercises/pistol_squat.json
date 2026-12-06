@@ -40,7 +40,7 @@
     {
       "name": "Стоит на одной",
       "figure": "pistol_stand",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "knee_min": 160
       }
@@ -48,7 +48,7 @@
     {
       "name": "Присед на одной",
       "figure": "pistol_down",
-      "hold_ms": 500,
+      "hold_ms": 250,
       "when": {
         "knee_max": 110,
         "hip_height_max": 1.5

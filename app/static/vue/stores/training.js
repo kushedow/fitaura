@@ -29,6 +29,7 @@ function emptyTracked() {
     poses: {},           // номер позы → {sum, count}: точность её удержания за всю тренировку
     repPoses: {},        // то же для текущего (ещё не засчитанного) повтора
     repScores: [],       // качество каждого повтора: среднее по его позам
+    repTimes: [],        // длительность каждого повтора, мс — темп и разброс на итогах
   };
 }
 
@@ -38,6 +39,7 @@ function normalizeTracked(tracked) {
   if (!base.poses || typeof base.poses !== 'object') base.poses = {};
   if (!base.repPoses || typeof base.repPoses !== 'object') base.repPoses = {};
   if (!Array.isArray(base.repScores)) base.repScores = [];
+  if (!Array.isArray(base.repTimes)) base.repTimes = [];
   if (typeof base.timeMs !== 'number') base.timeMs = 0;
   return base;
 }
@@ -130,6 +132,7 @@ export const useTrainingStore = defineStore('training', {
         const reps = entry.sets.reduce((sum, set) => sum + (set.reps || 0), 0)
           + (entry.active ? s.currentReps : 0);
         const poses = poseAccuracy(tracked.poses);
+        const times = (tracked.repTimes || []).filter((v) => v > 0);
         return {
           exerciseId: entry.exerciseId,
           name: entry.name,
@@ -143,6 +146,15 @@ export const useTrainingStore = defineStore('training', {
           held: Object.keys(tracked.poses || {}).length,
           reps,
           repScores: tracked.repScores || [],
+          // темп: среднее, самое быстрое и самое долгое время повтора
+          tempoMs: times.length ? Math.round(times.reduce((a, v) => a + v, 0) / times.length) : 0,
+          // он же в привычных «повторах в минуту»: 2.5 с на повтор — это 24 повтора/мин
+          tempoPerMin: times.length
+            ? Math.round((60 * 1000) / (times.reduce((a, v) => a + v, 0) / times.length))
+            : 0,
+          fastestMs: times.length ? Math.min(...times) : 0,
+          slowestMs: times.length ? Math.max(...times) : 0,
+          repTimes: times,
           sets: entry.sets.length,
         };
       })
@@ -300,7 +312,7 @@ export const useTrainingStore = defineStore('training', {
       }
     },
 
-    recordRep(n) {
+    recordRep(n, tempoMs = 0) {
       if (this.currentReps >= n) return false;
       this.currentReps = n;
       // повтор засчитан: его оценка — среднее по позам этого повтора.
@@ -314,6 +326,16 @@ export const useTrainingStore = defineStore('training', {
           tracked.repScores.splice(0, tracked.repScores.length - MAX_REP_SCORES);
         }
         tracked.repPoses = {};
+        /* Время повтора: движок считает его от первой позы до последней (`tempo_ms`
+           в событии `rep`). По нему на итогах видно темп и разброс: где человек
+           разогнался, а где провис. Ноль и мусор не пишем — незачем портить минимум. */
+        const ms = Math.round(Number(tempoMs) || 0);
+        if (ms > 0) {
+          tracked.repTimes.push(ms);
+          if (tracked.repTimes.length > MAX_REP_SCORES) {
+            tracked.repTimes.splice(0, tracked.repTimes.length - MAX_REP_SCORES);
+          }
+        }
       }
       this.persist();
       return true;

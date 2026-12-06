@@ -40,7 +40,7 @@
     {
       "name": "Широкая стойка",
       "figure": "cossack_stand",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "ankle_span_min": 1.0,
         "knee_l_min": 145,
@@ -52,7 +52,7 @@
     {
       "name": "Присед влево",
       "figure": "cossack_down",
-      "hold_ms": 400,
+      "hold_ms": 200,
       "when": {
         "ankle_span_min": 1.0,
         "knee_l_max": 115,
@@ -63,7 +63,7 @@
     {
       "name": "Широкая стойка",
       "figure": "cossack_stand",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "ankle_span_min": 1.0,
         "knee_l_min": 145,
@@ -75,7 +75,7 @@
     {
       "name": "Присед вправо",
       "figure": "cossack_down_r",
-      "hold_ms": 400,
+      "hold_ms": 200,
       "when": {
         "ankle_span_min": 1.0,
         "knee_r_max": 115,
@@ -86,7 +86,7 @@
     {
       "name": "Широкая стойка",
       "figure": "cossack_stand",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "ankle_span_min": 1.0,
         "knee_l_min": 145,

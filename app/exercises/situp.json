@@ -38,7 +38,7 @@
     {
       "name": "Лежит",
       "figure": "situp_down",
-      "hold_ms": 400,
+      "hold_ms": 200,
       "when": {
         "trunk_min": 70,
         "hip_l_min": 140
@@ -47,7 +47,7 @@
     {
       "name": "Сел",
       "figure": "situp_up",
-      "hold_ms": 350,
+      "hold_ms": 200,
       "when": {
         "trunk_max": 35,
         "hip_l_max": 115

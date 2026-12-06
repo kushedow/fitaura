@@ -46,7 +46,7 @@
         "trunk_max": 25
       },
       "figure": "stand",
-      "hold_ms": 300
+      "hold_ms": 200
     },
     {
       "id": "squat",
@@ -57,7 +57,7 @@
         "trunk_max": 55
       },
       "figure": "crouch",
-      "hold_ms": 700
+      "hold_ms": 350
     },
     {
       "id": "plank",
@@ -68,7 +68,8 @@
         "knee_min": 150
       },
       "figure": "plank",
-      "hold_ms": 2000
+      "hold_ms": 500,
+      "note": "планка — проходная фаза берпи, держать её долго не нужно"
     },
     {
       "id": "squat2",
@@ -79,7 +80,7 @@
         "trunk_max": 55
       },
       "figure": "crouch",
-      "hold_ms": 700
+      "hold_ms": 350
     },
     {
       "id": "stand2",
@@ -90,7 +91,7 @@
         "trunk_max": 25
       },
       "figure": "jump",
-      "hold_ms": 300
+      "hold_ms": 200
     }
   ],
   "checkpoints": [

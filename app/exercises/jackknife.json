@@ -39,7 +39,7 @@
     {
       "name": "Лежит",
       "figure": "situp_down",
-      "hold_ms": 400,
+      "hold_ms": 200,
       "when": {
         "trunk_min": 70,
         "hip_l_min": 140
@@ -48,7 +48,7 @@
     {
       "name": "Складка",
       "figure": "jackknife",
-      "hold_ms": 350,
+      "hold_ms": 200,
       "when": {
         "trunk_max": 50,
         "hip_l_max": 90

@@ -823,7 +823,7 @@ export const useExerciseStore = defineStore('exercise', {
             soundRep();
             sayNumber(ev.n);
           }
-          if (training.recordRep(ev.n)) this.saveReplay();
+          if (training.recordRep(ev.n, ev.tempo_ms)) this.saveReplay();
           training.log(`повтор №${ev.n}`, 'rep');
         } else if (ev.type === 'pose') {
           if (this.recognized) soundPose(ev.index);

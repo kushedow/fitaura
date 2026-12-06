@@ -44,7 +44,7 @@
     {
       "name": "Планка",
       "figure": "plank_front",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -57,7 +57,7 @@
     {
       "name": "Касание правой рукой",
       "figure": "plank_tap_front",
-      "hold_ms": 250,
+      "hold_ms": 200,
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -70,7 +70,7 @@
     {
       "name": "Планка",
       "figure": "plank_front",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -83,7 +83,7 @@
     {
       "name": "Касание левой рукой",
       "figure": "plank_tap_front",
-      "hold_ms": 250,
+      "hold_ms": 200,
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -96,7 +96,7 @@
     {
       "name": "Планка",
       "figure": "plank_front",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "trunk_min": 70,
         "knee_min": 150,

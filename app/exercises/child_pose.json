@@ -44,7 +44,7 @@
       "id": "kneel",
       "name": "Опускаемся на колени",
       "figure": "crouch",
-      "hold_ms": 900,
+      "hold_ms": 450,
       "hint": "Опуститесь на колени, таз на пятки",
       "when": {
         "hip_height_max": 1.0,
@@ -55,7 +55,7 @@
       "id": "fold",
       "name": "Складываемся вперёд",
       "figure": "child",
-      "hold_ms": 1500,
+      "hold_ms": 750,
       "hint": "Наклонитесь вперёд и положите лоб на коврик",
       "when": {
         "hip_height_max": 0.8,
@@ -67,7 +67,7 @@
       "id": "breathe",
       "name": "Дышим в позе",
       "figure": "child",
-      "hold_ms": 3000,
+      "hold_ms": 1500,
       "hint": "Руки тянутся вперёд, дышите спокойно",
       "when": {
         "hip_height_max": 0.7,

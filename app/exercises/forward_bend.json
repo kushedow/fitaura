@@ -42,7 +42,7 @@
       "id": "arms_up",
       "name": "Руки вверх",
       "figure": "stand",
-      "hold_ms": 700,
+      "hold_ms": 400,
       "hint": "Встаньте ровно, руки поднимите над головой",
       "when": {
         "trunk_max": 12,
@@ -53,7 +53,7 @@
       "id": "bend",
       "name": "Наклон к стопам",
       "figure": "forward_bend",
-      "hold_ms": 1500,
+      "hold_ms": 750,
       "hint": "Наклонитесь к стопам, колени почти прямые",
       "when": {
         "trunk_min": 45,
@@ -65,7 +65,7 @@
       "id": "deep",
       "name": "Тянемся глубже",
       "figure": "forward_bend",
-      "hold_ms": 3000,
+      "hold_ms": 1500,
       "hint": "Тянитесь руками к стопам, спина длинная",
       "when": {
         "trunk_min": 60,

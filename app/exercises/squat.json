@@ -42,7 +42,7 @@
         "trunk_max": 25
       },
       "figure": "stand",
-      "hold_ms": 400
+      "hold_ms": 200
     },
     {
       "id": "deep",
@@ -52,7 +52,7 @@
         "knee_max": 100
       },
       "figure": "crouch",
-      "hold_ms": 1000,
+      "hold_ms": 500,
       "note": "фиксация в приседе — одна секунда: движение динамическое"
     },
     {
@@ -64,7 +64,7 @@
         "trunk_max": 25
       },
       "figure": "stand",
-      "hold_ms": 400
+      "hold_ms": 200
     }
   ],
   "checkpoints": [

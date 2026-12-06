@@ -40,7 +40,7 @@
       "id": "sit",
       "name": "Сел по-турецки",
       "figure": "seated_knees",
-      "hold_ms": 700,
+      "hold_ms": 400,
       "hint": "Сядьте на коврик, ноги скрестно",
       "when": {
         "hip_height_max": 1.1
@@ -50,7 +50,7 @@
       "id": "arm_up",
       "name": "Рука над головой",
       "figure": "seated_bend",
-      "hold_ms": 1000,
+      "hold_ms": 500,
       "hint": "Поднимите руку над головой",
       "when": {
         "hip_height_max": 1.1,
@@ -62,7 +62,7 @@
       "id": "bend",
       "name": "Наклон в сторону",
       "figure": "seated_bend",
-      "hold_ms": 2000,
+      "hold_ms": 1000,
       "hint": "Наклонитесь в сторону за рукой",
       "when": {
         "hip_height_max": 1.1,

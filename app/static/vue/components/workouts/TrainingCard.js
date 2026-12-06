@@ -15,12 +15,13 @@
 import { computed, defineComponent, onMounted, ref } from 'vue';
 import { ensureFigures } from '../../figures.js';
 import CardShape from '../common/CardShape.js';
+import TabShape from '../common/TabShape.js';
 import LevelMeter from '../common/LevelMeter.js';
 import MuscularAnatomy from '../common/MuscularAnatomy.js';
 
 export default defineComponent({
   name: 'TrainingCard',
-  components: { CardShape, LevelMeter, MuscularAnatomy },
+  components: { CardShape, LevelMeter, MuscularAnatomy, TabShape },
   props: {
     /** строка из `buildCard()`: title, names, icons, numbers, muscles, level… */
     card: { type: Object, required: true },
@@ -91,7 +92,16 @@ export default defineComponent({
         <svg :viewBox="icon.box" preserveAspectRatio="xMidYMid meet"
              class="workout-card__icon-figure w-[62px] h-[62px]" v-html="icon.svg"></svg>
       </span>
-      <span v-if="card.active" class="workout-card__live text-emerald-300">продолжить →</span>
+    </span>
+
+    <!-- незаконченная тренировка: зелёный ярлык-кнопка свисает под карточкой слева.
+         Он внутри той же кнопки, поэтому нажатие и на нём открывает прогон. -->
+    <span v-if="card.active" class="workout-card__resume absolute left-5 top-full z-10
+                 inline-grid place-items-center px-8 pt-2 pb-2.5">
+      <tab-shape class="workout-card__resume-shape" base="top" :slant="16" :radius="12" />
+      <span class="workout-card__resume-text t-tab relative flex items-center gap-3">
+        Продолжить <span aria-hidden="true">→</span>
+      </span>
     </span>
   </button>`,
 });

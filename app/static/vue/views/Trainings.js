@@ -91,7 +91,6 @@ export default defineComponent({
       }
       router.push({ name: 'exercise', query: { training: id, item: String(index) } });
     };
-    const openIntro = () => router.push({ name: 'init-loading' });
     const openSettings = () => router.push({ name: 'settings' });
 
     /* Подсказка голосом: экран — это выбор, а не список. Фраза одна и короткая, поэтому
@@ -112,34 +111,37 @@ export default defineComponent({
     });
 
     return {
-      current, sections, problems, open, openIntro, openSettings, settings, toggleSection,
+      current, sections, problems, open, openSettings, settings, toggleSection,
     };
   },
   template: `
   <div class="workouts w-full px-6 pt-4 pb-6 grid gap-4">
 
-    <header class="workouts__head flex flex-wrap items-end justify-between gap-4">
-      <h1 class="workouts__title t-hero font-bold tracking-tight">Тренировки</h1>
+    <!-- шапка в три колонки: слева пустая распорка, по центру заголовок, справа
+         шестерёнка — так название стоит ровно по центру экрана, а не «сколько осталось» -->
+    <header class="workouts__head grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+      <span class="workouts__head-gap" aria-hidden="true"></span>
 
-      <div class="workouts__actions flex items-center gap-3">
-        <button class="workouts__intro cursor-pointer rounded-2xl bg-slate-800/80 px-6 py-3
-                       font-semibold tracking-tight text-slate-200 transition
-                       hover:bg-emerald-500/15 ring-1 ring-slate-700 hover:ring-emerald-400/60"
-                data-pointer-click
-                @click="openIntro">📷 Проверка камеры</button>
+      <h1 class="workouts__title t-hero font-bold tracking-tight text-center">Тренировки</h1>
 
-        <!-- справа наверху: адрес сервера и токен (по умолчанию пусто — работаем локально) -->
-        <button class="workouts__settings cursor-pointer rounded-2xl bg-slate-800/80 px-6 py-3
-                       font-semibold tracking-tight text-slate-100 transition
+      <div class="workouts__actions flex items-center justify-end gap-3">
+        <!-- справа наверху: адрес сервера и токен (по умолчанию пусто — работаем локально).
+             На кнопке только шестерёнка: слово «Настройки» живёт в подсказке и для
+             скринридера — рядом с названием экрана оно занимало место зря. -->
+        <button class="workouts__settings cursor-pointer rounded-2xl bg-slate-800/80 px-5 py-3
+                       text-slate-100 transition
                        hover:bg-emerald-500/20 ring-1 ring-slate-700 hover:ring-emerald-400/60"
                 data-pointer-click
-                @click="openSettings">⚙ Настройки</button>
+                title="Настройки" aria-label="Настройки"
+                @click="openSettings">⚙</button>
       </div>
     </header>
 
     <!-- активная незаконченная тренировка -->
-    <section v-if="current" class="workouts__section workouts__section--current grid gap-3">
-      <h2 class="workouts__section-title mx-8 text-center uppercase tracking-widest text-emerald-400 font-bold">
+    <!-- активная карточка с ярлыком «Продолжить»: ярлык свисает под карточкой,
+         поэтому у раздела есть нижний отступ, иначе он наедет на следующий заголовок -->
+    <section v-if="current" class="workouts__section workouts__section--current grid gap-3 pb-20">
+      <h2 class="workouts__section-title mx-8 my-6 text-center uppercase tracking-widest text-emerald-400 font-bold">
         В процессе
       </h2>
       <div class="workouts__grid grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -150,7 +152,7 @@ export default defineComponent({
     <!-- разделы по категориям: три карточки в ряд и «показать больше» -->
     <section v-for="section in sections" :key="section.id"
              class="workouts__section grid gap-3" :data-category="section.id">
-      <h2 class="workouts__section-title mx-8 flex items-baseline justify-center gap-3">
+      <h2 class="workouts__section-title mx-8 my-6 flex items-baseline justify-center gap-3">
         <span class="workouts__section-icon" aria-hidden="true">{{ section.icon }}</span>
         <span class="uppercase tracking-widest text-slate-300 font-bold">{{ section.label }}</span>
         <span class="workouts__section-count t-caption text-slate-500">{{ section.total }}</span>

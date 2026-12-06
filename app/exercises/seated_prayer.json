@@ -43,7 +43,7 @@
       "id": "sit",
       "name": "Сел по-турецки",
       "figure": "seated_knees",
-      "hold_ms": 700,
+      "hold_ms": 400,
       "hint": "Сядьте на коврик, ноги скрестно, спина прямая",
       "when": {
         "hip_height_max": 1.1
@@ -53,7 +53,7 @@
       "id": "palms",
       "name": "Ладони вместе",
       "figure": "seated_prayer",
-      "hold_ms": 1500,
+      "hold_ms": 750,
       "hint": "Сложите ладони вместе на уровне груди",
       "when": {
         "hip_height_max": 1.1,
@@ -65,7 +65,7 @@
       "id": "breathe",
       "name": "Дыхание",
       "figure": "seated_prayer",
-      "hold_ms": 3000,
+      "hold_ms": 1500,
       "hint": "Ладони вместе, локти чуть вниз, дышите ровно",
       "when": {
         "hip_height_max": 1.1,

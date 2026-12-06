@@ -42,7 +42,7 @@
         "foot_lift_min": 0.35
       },
       "figure": "leg",
-      "hold_ms": 2000
+      "hold_ms": 1000
     },
     {
       "id": "foot_thigh",
@@ -54,7 +54,7 @@
         "toe_lift_up_max": 0.3
       },
       "figure": "foot",
-      "hold_ms": 2000
+      "hold_ms": 1000
     },
     {
       "id": "hands_up",
@@ -70,7 +70,7 @@
         "toe_lift_up_max": 0.3
       },
       "figure": "arms",
-      "hold_ms": 3000
+      "hold_ms": 1500
     }
   ],
   "note": "hold_ms у позы — сколько держать позу, чтобы она закрасилась",

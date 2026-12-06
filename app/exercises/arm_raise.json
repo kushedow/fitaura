@@ -42,7 +42,7 @@
       "id": "down",
       "name": "Руки внизу",
       "figure": "stand",
-      "hold_ms": 400,
+      "hold_ms": 200,
       "hint": "Опустите руки вниз, можно не прижимая к телу",
       "when": {
         "hands_overhead_max": -0.85
@@ -64,7 +64,7 @@
       "id": "up",
       "name": "Руки вверх",
       "figure": "arms_up",
-      "hold_ms": 700,
+      "hold_ms": 350,
       "hint": "Поднимите руки над головой",
       "when": {
         "hands_overhead_min": 0.2

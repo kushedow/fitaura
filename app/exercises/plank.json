@@ -46,7 +46,7 @@
       "id": "arms",
       "name": "Упор на руках",
       "figure": "pushup_top",
-      "hold_ms": 1000,
+      "hold_ms": 500,
       "hint": "Встаньте в упор на прямых руках",
       "when": {
         "trunk_min": 65,
@@ -57,7 +57,7 @@
       "id": "line",
       "name": "Корпус в линию",
       "figure": "plank",
-      "hold_ms": 1500,
+      "hold_ms": 750,
       "hint": "Вытянитесь в линию: таз не проваливается, ноги прямые",
       "when": {
         "trunk_min": 72,
@@ -69,7 +69,7 @@
       "id": "hold",
       "name": "Держим планку",
       "figure": "plank",
-      "hold_ms": 2500,
+      "hold_ms": 1250,
       "hint": "Держите: дышите ровно, не поднимайте таз",
       "when": {
         "trunk_min": 75,

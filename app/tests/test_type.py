@@ -76,6 +76,18 @@ PROBE = """
         for (const child of el.children) walk(child);
         return;
       }
+      // подпись на ярлыке «Продолжить»: 24 px, ярлык маленький
+      if (el.classList.contains('t-tab')) {
+        if (px < 24) small.push(`${tag}.${cls} «${text}»: ${px}px (ярлык)`);
+        for (const child of el.children) walk(child);
+        return;
+      }
+      // подзаголовок строки на итогах: 32 px, между текстом и служебной подписью
+      if (el.classList.contains('t-subhead')) {
+        if (px < 32) small.push(`${tag}.${cls} «${text}»: ${px}px (подзаголовок)`);
+        for (const child of el.children) walk(child);
+        return;
+      }
       // подпись позы на кадре: размер считает компонент от высоты кадра (18…36 px),
       // иначе столбик поз не влезает; это осознанное исключение, как у t-caption
       if (el.classList.contains('t-pose')) {

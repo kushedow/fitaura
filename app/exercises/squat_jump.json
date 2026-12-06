@@ -41,7 +41,7 @@
     {
       "name": "Присед",
       "figure": "crouch",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "knee_max": 115,
         "hip_height_max": 1.6
@@ -51,7 +51,7 @@
     {
       "name": "Прыжок",
       "figure": "jump",
-      "hold_ms": 250,
+      "hold_ms": 200,
       "when": {
         "knee_min": 160,
         "trunk_max": 25

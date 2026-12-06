@@ -42,7 +42,7 @@
       "id": "stand",
       "name": "Стойка",
       "figure": "stand",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "hint": "Ноги вместе, руки внизу",
       "when": {
         "ankle_span_max": 0.8,
@@ -53,7 +53,7 @@
       "id": "open",
       "name": "Ноги врозь, руки вверх",
       "figure": "jumping_jack",
-      "hold_ms": 400,
+      "hold_ms": 200,
       "hint": "Прыжком разведите ноги и поднимите руки через стороны",
       "when": {
         "ankle_span_min": 1.0,
@@ -64,7 +64,7 @@
       "id": "back",
       "name": "Стойка",
       "figure": "stand",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "hint": "Прыжком вернитесь в стойку",
       "when": {
         "ankle_span_max": 0.8,

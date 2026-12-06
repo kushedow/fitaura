@@ -2083,8 +2083,10 @@ def test_infer_rate():
             hold = pose.get("hold_ms") or ex.get("step_hold_ms", 130)
             frames_per_hold = fps * hold / 1000.0
             if frames_per_hold < 2:
+                # id у позы есть не у всех файлов — в отчёте хватает имени
+                pose_id = pose.get('id') or pose.get('name') or '?'
                 fails.append(
-                    f"{ex['id']}/{pose['id']}: при {fps} к/с на удержание {hold} мс "
+                    f"{ex['id']}/{pose_id}: при {fps} к/с на удержание {hold} мс "
                     f"приходится {frames_per_hold:.1f} кадра"
                 )
 
@@ -2579,6 +2581,95 @@ def test_finish_screen():
         if needle not in src:
             fails.append(f"{why} ({needle})")
 
+    # раскладка итогов: сводка из двух строк, строка упражнения с четырьмя показателями,
+    # кнопка слева, схема крупнее
+    for needle, why in [
+        ("finish__to-list w-full", "кнопка «К тренировкам» не растянута на всю ширину"),
+        ("finish__actions col-span-full", "кнопка не занимает всю ширину карточки"),
+        (':height="495"', "схема мышц не увеличена"),
+        ("finish__row-name", "у строки упражнения нет подзаголовка с названием"),
+        ("<h3 class=\"finish__row-name", "название упражнения — не подзаголовок"),
+        ("unitLabel", "количество выводится без слова («100 повторов»)"),
+        ("% точность", "качество не подписано («85% точность»)"),
+        ("/ мин", "темп не в повторах в минуту"),
+        ("сек / повтор", "время повтора не подписано («2,5 сек / повтор»)"),
+    ]:
+        if needle not in src:
+            fails.append(f"{why} ({needle})")
+    # капса и обводок в компоненте нет, падинги карточки больше
+    for banned, why in [
+        ("uppercase", "в итогах снова КАПС"),
+        ("border ", "у итогов снова обводка"),
+        ("rounded-full border", "у бейджа снова обводка"),
+    ]:
+        if banned in src:
+            fails.append(f"{why} ({banned.strip()})")
+    if "p-9" not in src:
+        fails.append("внутри карточки результатов маленькие падинги")
+    if "finish__section" in src:
+        fails.append("в списке упражнений снова заголовок раздела")
+    # сводка живёт в колонке итогов, идёт одной строкой: время словами, точность подписана
+    summary = src[src.find("finish__summary"):src.find("finish__list", src.find("finish__summary"))]
+    if src.find("finish__details") > src.find("finish__summary"):
+        fails.append("сводка стоит вне колонки итогов")
+    if "flex-wrap items-baseline" not in summary:
+        fails.append("сводка не в одну строку")
+    for needle, why in [
+        ("% точность", "точность не подписана («85% точность»)"),
+    ]:
+        if needle not in summary:
+            fails.append(f"{why} ({needle})")
+    # время — словами: часы склоняются, минуты и секунды коротко
+    if "pluralForm(hours" not in src or "мин`" not in src:
+        fails.append("время не выводится словами («1 час 20 мин 15 сек»)")
+    for dropped in ("упражнений", "повторов", ">время<", ">точность<"):
+        if f">{dropped}<" in summary:
+            fails.append(f"в сводке остался отдельный ярлык «{dropped}»")
+
+    # в карточке результатов текст не раскрашен: всё наследует цвет экрана
+    card_src = src[src.find("finish__body"):src.find("finish__actions")]
+    for colour in ("text-white", "text-slate", "text-emerald", ":class=\"row.complete"):
+        if colour in card_src:
+            fails.append(f"в карточке результатов раскрашен текст ({colour})")
+
+    # бейдж — зелёный с белым текстом; кнопка отдельной строкой под карточкой
+    badge = src[src.find("finish__eyebrow"):src.find("</p>", src.find("finish__eyebrow"))]
+    if "bg-emerald-500" not in badge or "text-white" not in badge:
+        fails.append("бейдж не зелёный с белым текстом")
+    if "bg-emerald-500/15" in badge:
+        fails.append("у бейджа полупрозрачный фон вместо зелёного")
+    # кнопка — последняя строка карточки: карточка → список → кнопка, и контейнер один
+    body_at, list_at, actions_at = (src.find("finish__body"), src.find("finish__list"),
+                                    src.find("finish__actions"))
+    if not (body_at < list_at < actions_at):
+        fails.append("кнопка стоит не последней строкой карточки результатов")
+    if src.count("finish__actions") != 1:
+        fails.append("у кнопки больше одного контейнера")
+
+    # подзаголовок строки мельче заголовков, жирности на итогах нет
+    if "t-subhead" not in src:
+        fails.append("название упражнения не помельчело (нет t-subhead)")
+    styles = (vue / "index.html").read_text("utf-8")
+    if "html body .t-subhead" not in styles:
+        fails.append("нет исключения t-subhead в пороге типа")
+    if ".finish :is(h1, h2, h3)" not in styles:
+        fails.append("жирность заголовков на итогах не убрана")
+    for bold in ("font-bold", "font-semibold", "font-extrabold", "font-black"):
+        if bold in src:
+            fails.append(f"на итогах осталась жирность ({bold})")
+
+    # темп и разброс времени считает стор: по времени каждого повтора
+    store = (vue / "stores" / "training.js").read_text("utf-8")
+    for needle, why in [
+        ("repTimes", "время повторов не копится"),
+        ("tempoMs", "нет среднего темпа"),
+        ("tempoPerMin", "нет темпа в повторах в минуту"),
+        ("fastestMs", "нет самого быстрого повтора"),
+        ("slowestMs", "нет самого долгого повтора"),
+    ]:
+        if needle not in store:
+            fails.append(f"{why} ({needle})")
+
     # маршрут и переход с последнего пункта
     router_src = (vue / "router.js").read_text("utf-8")
     if "name: 'finish'" not in router_src:
@@ -2818,10 +2909,42 @@ def test_hand_pointer():
         if "HandPointer" not in reg:
             fails.append(f"{why}: указатель не зарегистрирован в компонентах")
 
+    # незаконченная тренировка отмечена ярлыком «Продолжить» под карточкой
+    card_src = (vue / "components" / "workouts" / "TrainingCard.js").read_text("utf-8")
+    for needle, why in [
+        ("workout-card__resume", "под активной карточкой нет ярлыка «Продолжить»"),
+        ("top-full", "ярлык не свисает под карточкой"),
+        ('base="top"', "ярлык не трапецией (основание вверх)"),
+        ("Продолжить", "ярлык без подписи «Продолжить»"),
+    ]:
+        if needle not in card_src:
+            fails.append(f"{why} ({needle})")
+    if "t-tab" not in card_src:
+        fails.append("подпись ярлыка «Продолжить» не помельчела (нет t-tab)")
+    styles_src = (vue / "index.html").read_text("utf-8")
+    if ".workout-card__resume .tab-shape__path" not in styles_src:
+        fails.append("у ярлыка «Продолжить» нет своей заливки")
+    if "html body .t-tab" not in styles_src:
+        fails.append("нет исключения t-tab в пороге типа")
+    # у активной карточки рамки нет: только заливка
+    active_rule = styles_src[styles_src.find(".workout-card--active .card-shape__path"):]
+    active_rule = active_rule[:active_rule.find("}")]
+    if "stroke: none" not in active_rule:
+        fails.append("у карточки «в процессе» снова рамка")
+
     trainings = (vue / "views" / "Trainings.js").read_text("utf-8")
-    # на стартовый экран можно вернуться: сам он после прохождения не открывается
-    if "openIntro" not in trainings or "name: 'init-loading'" not in trainings:
-        fails.append("из списка не попасть на знакомство с камерой: вход не добавлен")
+    # «Проверку камеры» из ленты убрали, от настроек осталась только шестерёнка
+    if "workouts__intro" in trainings or "openIntro" in trainings:
+        fails.append("в ленте снова кнопка «Проверка камеры»")
+    if ">⚙ Настройки<" in trainings:
+        fails.append("кнопка настроек снова с подписью — нужна только шестерёнка")
+    for needle, why in [
+        ("aria-label=\"Настройки\"", "у шестерёнки нет подписи для скринридера"),
+        ("title=\"Настройки\"", "у шестерёнки нет подсказки"),
+        ("grid-cols-[1fr_auto_1fr]", "заголовок ленты не по центру"),
+    ]:
+        if needle not in trainings:
+            fails.append(f"{why} ({needle})")
     if "data-pointer-click" not in trainings:
         fails.append("карточки тренировок не отмечены как цель указателя")
 

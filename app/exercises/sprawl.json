@@ -45,7 +45,7 @@
     {
       "name": "Стойка",
       "figure": "stand",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "knee_min": 160,
         "trunk_max": 25
@@ -54,7 +54,7 @@
     {
       "name": "Руки в пол",
       "figure": "crouch",
-      "hold_ms": 500,
+      "hold_ms": 250,
       "when": {
         "knee_max": 120,
         "trunk_min": 40
@@ -64,7 +64,7 @@
     {
       "name": "Упор лёжа",
       "figure": "plank",
-      "hold_ms": 500,
+      "hold_ms": 250,
       "when": {
         "trunk_min": 65,
         "knee_min": 150,
@@ -75,7 +75,7 @@
     {
       "name": "Стойка",
       "figure": "stand",
-      "hold_ms": 300,
+      "hold_ms": 200,
       "when": {
         "knee_min": 160,
         "trunk_max": 25
