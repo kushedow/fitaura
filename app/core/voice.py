@@ -394,6 +394,28 @@ def fallback_phrase(errors, rank: int = 0) -> tuple[str, str, float, float] | No
     return f"{verb} {obj} {tail}", name, dx, dy
 
 
+VISIBILITY_LINES = (
+    "Вы потерялись, вернитесь в камеру",
+    "Ой-ой, вас не видно",
+    "Не понимаю, где вы, встаньте в кадр",
+    "Камера вас не видит, возвращайтесь обратно",
+    "Пиу-пиу, вы потерялись",
+)
+
+
+def visibility_line(rand=None) -> str:
+    """Случайная фраза «вернитесь в кадр».
+
+    Одна и та же подсказка приедается за тренировку, поэтому их несколько; смысл
+    общий — человек вышел из кадра или его не видно целиком. `rand` — источник
+    случайности для тестов (по умолчанию `random.random`).
+    """
+    import random as _random
+    source = rand if rand is not None else _random.random
+    index = int(source() * len(VISIBILITY_LINES))
+    return VISIBILITY_LINES[min(len(VISIBILITY_LINES) - 1, max(0, index))]
+
+
 def pose_hint_variant(hint, index: int = 0) -> str | None:
     """Авторская подсказка позы: одна фраза или несколько вариантов.
 

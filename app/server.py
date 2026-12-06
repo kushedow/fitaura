@@ -55,6 +55,7 @@ from core.metrics import (                                       # noqa: E402
     body_visibility, compute_3d_angles, compute_metrics, missing_parts_message,
     recognition_state, required_parts,
 )
+from core.voice import visibility_line                            # noqa: E402
 from core.paths import (                                         # noqa: E402
     APP_DIR, DATA_DIR, DB_PATH, EXERCISES_DIR, FIGURES_PATH, MODELS_DIR, STATIC_DIR,
 )
@@ -520,8 +521,11 @@ class Handler(SimpleHTTPRequestHandler):
                     "body": None,
                     "required": list(spec.get("recognition") or DEFAULT_RECOGNITION),
                     "state": dict(
-                        session.counter.state(None, {"code": "no_person",
-                                                     "msg": "Не вижу человека в кадре"}),
+                        session.counter.state(None, {
+                            "code": "no_person",
+                            "msg": "Не вижу человека в кадре",
+                            "say": visibility_line(),
+                        }),
                         phase="no_person",
                     ),
                     "events": [],
@@ -563,7 +567,11 @@ class Handler(SimpleHTTPRequestHandler):
             view_ok = need == "any" or (metrics["basis"] == "hip_line") == (need == "hip_line")
 
             if not recognized:
-                warn = {"code": "not_recognized", "msg": missing_parts_message(parts, required)}
+                warn = {
+                    "code": "not_recognized",
+                    "msg": missing_parts_message(parts, required),
+                    "say": visibility_line(),
+                }
                 events = [{"type": "warn", **warn}]
                 state = dict(session.counter.state(None, warn), phase="not_recognized")
             elif not view_ok:

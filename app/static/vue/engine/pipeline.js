@@ -46,6 +46,23 @@ export function shotDots(metrics, lms) {
   };
 }
 
+/* Голос о пропавшем человеке. Одна и та же фраза «Встаньте, чтобы вас было видно»
+   приедается за тренировку, поэтому их несколько и берётся случайная. Смысл у всех
+   один: человек вышел из кадра или его не видно целиком — надо вернуться.
+   `random` — параметр для тестов: с подменой можно проверить все варианты. */
+export const VISIBILITY_LINES = [
+  'Вы потерялись, вернитесь в камеру',
+  'Ой-ой, вас не видно',
+  'Не понимаю, где вы, встаньте в кадр',
+  'Камера вас не видит, возвращайтесь обратно',
+  'Пиу-пиу, вы потерялись',
+];
+
+export function visibilityLine(random = Math.random) {
+  const index = Math.floor(random() * VISIBILITY_LINES.length);
+  return VISIBILITY_LINES[Math.min(VISIBILITY_LINES.length - 1, Math.max(0, index))];
+}
+
 export class FrameProcessor {
   /**
    * @param {object} opts
@@ -140,7 +157,7 @@ export class FrameProcessor {
       const warn = {
         code: 'no_person',
         msg: 'Не вижу вас в кадре',
-        say: 'Встаньте, чтобы вас было видно',
+        say: visibilityLine(),
       };
       const state = counter.state(null, warn);
       state.phase = 'no_person';
@@ -196,7 +213,7 @@ export class FrameProcessor {
       const warn = {
         code: 'not_recognized',
         msg: missingPartsMessage(parts, required) || 'Вас не видно в кадре',
-        say: 'Встаньте, чтобы вас было видно',
+        say: visibilityLine(),
       };
       events = [{ type: 'warn', ...warn }];
       state = counter.state(null, warn);

@@ -903,6 +903,47 @@ def test_hint_variants():
     return fails
 
 
+def test_visibility_lines():
+    """Голос о пропавшем человеке: несколько фраз, выбирается случайная.
+
+    Одна и та же «Встаньте, чтобы вас было видно» за тренировку приедается, поэтому
+    фраз пять, а смысл общий — человек вышел из кадра. Список живёт в двух местах:
+    `engine/pipeline.js` (клиент) и `core/voice.py` (сервер), и они должны совпадать.
+    """
+    fails = []
+    vue = server.STATIC_DIR / "vue"
+    pipeline = (vue / "engine" / "pipeline.js").read_text("utf-8")
+    for needle, why in [
+        ("VISIBILITY_LINES", "на клиенте нет списка фраз «вернитесь в кадр»"),
+        ("export function visibilityLine(", "на клиенте нет случайного выбора фразы"),
+    ]:
+        if needle not in pipeline:
+            fails.append(f"{why} ({needle})")
+    # обе ветки предупреждения берут фразу из списка, а не зашитую строку
+    if pipeline.count("say: visibilityLine()") < 2:
+        fails.append("в предупреждениях осталась зашитая фраза «Встаньте, чтобы вас было видно»")
+
+    sys.path.insert(0, str(server.APP_DIR))
+    from core import voice as _voice
+    if len(_voice.VISIBILITY_LINES) != 5:
+        fails.append(f"на сервере {len(_voice.VISIBILITY_LINES)} фраз вместо пяти")
+    picked = [_voice.visibility_line(lambda i=i: i / 5) for i in range(5)]
+    if len(set(picked)) != 5:
+        fails.append(f"серверный выбор не проходит по всем фразам: {picked}")
+    if _voice.visibility_line(lambda: 0.999) != _voice.VISIBILITY_LINES[-1]:
+        fails.append("крайнее значение rand выходит за список")
+
+    # фразы клиента и сервера — одни и те же
+    import json as _json
+    import re as _re
+    client = _re.findall(r"'([^']*потерялись[^']*|[^']*вас не видно[^']*|[^']*встаньте в кадр[^']*"
+                         r"|[^']*возвращайтесь обратно[^']*)'", pipeline)
+    server_lines = list(_voice.VISIBILITY_LINES)
+    if sorted(client) != sorted(server_lines):
+        fails.append(f"списки фраз расходятся: клиент {client}, сервер {server_lines}")
+    return fails
+
+
 def test_target_and_hints():
     """Эталонный скелет позы и голосовые подсказки: расхождения → паттерн → фраза."""
     from core import voice as vg

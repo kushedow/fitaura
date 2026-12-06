@@ -8,7 +8,7 @@ import {
   leadPhrase, poseFreq, ruNumber, sayContinue, sayExercise, sayRest,
   stopSpeaking, unlockByButton, voiceReport,
 } from './sound.js';
-import { viewPhrase } from './engine/pipeline.js';
+import { VISIBILITY_LINES, viewPhrase, visibilityLine } from './engine/pipeline.js';
 import { poseHint } from './engine/figures.js';
 import { armsCrossed, CROSSED_HOLD_MS } from './engine/gestures.js';
 import {
@@ -900,6 +900,13 @@ check('подсказка позы: строкой тоже работает', p
 const rotation = [0, 1, 2, 3, 4].map((i) => poseHint(['а', 'б', 'в'], i)).join('');
 check('подсказка позы: варианты идут по кругу', rotation === 'абваб', rotation);
 check('подсказка позы: пустой список — пусто', poseHint([], 0) === '', poseHint([], 0));
+// «вернитесь в кадр»: пять вариантов, выбор случайный
+check('фраз «вас не видно» — пять', VISIBILITY_LINES.length === 5, String(VISIBILITY_LINES.length));
+check('фраза выбирается по случайному числу',
+      [0, 0.2, 0.4, 0.6, 0.8].map((r) => visibilityLine(() => r)).join('|') === VISIBILITY_LINES.join('|'),
+      [0, 0.2, 0.4, 0.6, 0.8].map((r) => visibilityLine(() => r)).join('|'));
+check('крайнее значение random не выходит за список',
+      visibilityLine(() => 0.999) === VISIBILITY_LINES[4], visibilityLine(() => 0.999));
 const pushupSpec = catalog.find((e) => e.id === 'pushup');
 const pushupHints = (pushupSpec.poses || []).flatMap((pose) => (Array.isArray(pose.hint) ? pose.hint : [pose.hint]));
 for (const phrase of ['Примите упор лёжа', 'Выпрямите руки', 'Выпрямите ноги', 'Опуститесь вниз', 'Поднимитесь вверх']) {
