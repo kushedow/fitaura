@@ -1,14 +1,10 @@
 /* Маршруты приложения.
 
-   Клиент живёт в корне сайта: `/init/loading`, `/workouts`, `/workouts/morning`,
-   `/exercise`, `/settings`. Отдельного префикса (`/vue/…`) больше нет — старые адреса
-   сервер перенаправляет на новые, чтобы ссылки и закладки не ломались. */
+   Клиент живёт в корне сайта: `/init`, `/workouts`, `/workouts/morning`, `/exercise`,
+   `/settings`. Отдельного префикса (`/vue/…`) больше нет — старые адреса сервер
+   перенаправляет на новые, чтобы ссылки и закладки не ломались. */
 import { createRouter, createWebHistory } from 'vue-router';
-import InitView from './views/Init.js';
-import InitLoading from './components/init/Loading.js';
-import InitPoint from './components/init/Point.js';
-import InitCircle from './components/init/Circle.js';
-import InitSelect from './components/init/Select.js';
+import OnboardingView from './views/Onboarding.js';
 import TrainingsView from './views/Trainings.js';
 import SettingsView from './views/Settings.js';
 import { firstExerciseIndex, getTraining } from './trainings/index.js';
@@ -18,21 +14,14 @@ import FinishView from './views/Finish.js';
 export const router = createRouter({
   history: createWebHistory('/'),
   routes: [
-    // главная — всегда знакомство с камерой: перезагрузил страницу, снова увидел камеру
-    // и шаги. К тренировкам ведёт последний шаг знакомства.
-    { path: '/', redirect: '/init/loading' },
+    /* Главная — онбординг: одна карточка с загрузкой зрения и речи и распознаванием
+       ладони. Перезагрузил страницу — снова увидел её: к тренировкам ведёт ладонь. */
+    { path: '/', redirect: '/init' },
+    { path: '/init', name: 'init', component: OnboardingView },
 
-    // четыре шага знакомства; камера и указатель живут в оболочке и не пересоздаются
-    {
-      path: '/init',
-      component: InitView,
-      children: [
-        { path: 'loading', name: 'init-loading', component: InitLoading },
-        { path: 'point', name: 'init-point', component: InitPoint },
-        { path: 'circle', name: 'init-circle', component: InitCircle },
-        { path: 'select', name: 'init-select', component: InitSelect },
-      ],
-    },
+    /* Четырёх шагов знакомства больше нет, но адреса остались в закладках и старых
+       ссылках — уводим их на карточку, а не показываем «страница не найдена». */
+    { path: '/init/:step(loading|point|circle|select)', redirect: '/init' },
 
     /* Одна лента тренировок: «В процессе» и разделы по категориям прямо на /workouts.
        Отдельных страниц категорий больше нет — старые адреса (`/workouts/chill` и

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Клиент живёт в корне сайта: адреса роутера — /init/loading, /workouts/morning.
+<!-- Клиент живёт в корне сайта: адреса роутера — /init, /workouts/morning.
      Без base относительный путь к main.js на такой странице уехал бы в /workouts/. -->
 <base href="/">
 <title>fitaura · vue</title>
@@ -265,6 +265,226 @@
   html body .t-hero {
     font-size: 96px !important;
     line-height: 1;
+  }
+
+  /* ── Онбординг: одна карточка ────────────────────────────────────────────────
+     Внутри карточки текст идёт по макету, а не по порогу 36 px: это статичная карточка,
+     её читают с близкого расстояния, а не разглядывают с дивана перед камерой. Порог
+     остаётся правилом для экранов, которыми управляют рукой, поэтому исключение
+     объявлено отдельным классом — тем же приёмом, что у t-caption. */
+  html body .t-small {
+    font-size: 17px !important;
+    line-height: 1.35;
+  }
+
+  /* Фон приложения: тёмный градиент с зелёным светом сверху. Один и тот же на
+     онбординге и в ленте тренировок — экран-витрина и рабочий экран выглядят как
+     части одного приложения. */
+  .page-backdrop {
+    background:
+      radial-gradient(circle at 50% 26%, rgba(52, 211, 153, 0.1), transparent 52%),
+      linear-gradient(180deg, #0a1018 0%, #070c13 55%, #05090e 100%);
+    background-attachment: fixed;
+  }
+
+  .onboarding {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    /* одна ячейка: камера и указатель лежат абсолютом, а карточка — единственный
+       элемент потока. Иначе нулевой по размеру указатель создавал вторую строку
+       сетки и карточка уезжала вниз на пол-экрана. */
+    grid-template-areas: "stage";
+    place-items: center;
+    overflow: hidden;
+  }
+  .onboarding > .camera-view,
+  .onboarding > .hand-pointer {
+    position: absolute;
+    inset: 0;
+  }
+  /* кадр камеры не показываем: рука ищется, но смотреть надо на кольцо */
+  .onboarding__camera {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .onboarding__card {
+    grid-area: stage;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    /* левая колонка вдвое шире правой; gap нет — разделитель это граница левой */
+    grid-template-columns: 2fr 1fr;
+    align-items: stretch;
+    gap: 0;
+    width: min(92vw, 880px);
+    padding: 0 52px;
+  }
+  /* фон карточки — тот же SVG-путь, что у карточек тренировок: свой цвет и рамка */
+  .onboarding .card-shape__path {
+    fill: rgba(23, 33, 47, 0.96);
+    stroke: rgba(51, 65, 85, 0.75);
+  }
+
+  .onboarding__about {
+    display: grid;
+    align-content: center;
+    gap: 14px;
+    padding: 44px 40px 44px 0;
+    /* разделитель между колонками: колонка тянется на всю высоту карточки,
+       поэтому линия идёт от кромки до кромки */
+    border-right: 1px solid rgba(71, 85, 105, 0.45);
+  }
+
+  /* Название набрано с засечками: это логотип, а не заголовок экрана. Единственное
+     место в приложении, где шрифт отличается от системного. */
+  .onboarding__title {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 48px !important;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    color: #f1f5f9;
+  }
+  .onboarding__subtitle {
+    margin: 0;
+    max-width: 34ch;
+    font-size: 20px !important;
+    line-height: 1.4;
+    color: rgb(203, 213, 225);
+  }
+
+  .onboarding__list {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 12px;
+  }
+  .onboarding__item {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 12px;
+  }
+  .onboarding__item-name {
+    font-size: 19px !important;
+    color: rgb(203, 213, 225);
+  }
+  .onboarding__dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    flex: none;
+    background: rgb(71, 85, 105);
+    transition: background 0.25s ease, box-shadow 0.25s ease;
+  }
+  /* состояние загрузки видно цветом точки: ждёт — серая, грузится — жёлтая с пульсом,
+     готово — зелёная, ошибка — красная */
+  .onboarding__item[data-state="busy"] .onboarding__dot {
+    background: rgb(250, 204, 21);
+    animation: onboarding-pulse 1.1s ease-in-out infinite;
+  }
+  .onboarding__item[data-state="ready"] .onboarding__dot {
+    background: rgb(52, 211, 153);
+    box-shadow: 0 0 10px rgba(52, 211, 153, 0.7);
+  }
+  .onboarding__item[data-state="error"] .onboarding__dot { background: rgb(248, 113, 113); }
+  @keyframes onboarding-pulse {
+    50% { opacity: 0.35; }
+  }
+  .onboarding__item-state {
+    color: rgb(148, 163, 184);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* подробная причина — отдельной строкой под чеклистом: в одну строку она не влезает */
+  .onboarding__note {
+    margin: 2px 0 0;
+    color: rgb(252, 211, 77);
+  }
+
+  .onboarding__palm {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 16px;
+    padding: 44px 0 44px 40px;
+  }
+  .onboarding__hint {
+    margin: 0;
+    text-align: center;
+    color: rgb(148, 163, 184);
+    max-width: 22ch;
+  }
+  /* кнопка включения звука: справа, пока звук закрыт — это действие, а не украшение */
+  .onboarding__sound {
+    border: 1px solid rgba(52, 211, 153, 0.5);
+    background: rgba(16, 185, 129, 0.16);
+    color: rgb(209, 250, 229);
+    border-radius: 999px;
+    padding: 8px 18px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .onboarding__sound:hover {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: rgba(52, 211, 153, 0.8);
+  }
+  .onboarding__sound-note {
+    margin: 0;
+    color: rgb(252, 211, 77);
+    text-align: center;
+  }
+
+  /* ── Кольцо ладони ─────────────────────────────────────────────────────────── */
+  .palm-ring { width: min(38vw, 210px); }
+  .palm-ring__svg { width: 100%; height: auto; display: block; overflow: visible; }
+
+  .palm-ring__track {
+    fill: none;
+    stroke: rgba(52, 211, 153, 0.35);
+    transition: stroke 0.25s ease;
+  }
+  .palm-ring__fill {
+    fill: none;
+    stroke: rgb(110, 231, 183);
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.8));
+    transition: stroke-dasharray 0.09s linear;
+  }
+  .palm-ring--seen .palm-ring__track { stroke: rgba(52, 211, 153, 0.55); }
+
+  /* ладонь заливная: цвет — как у кольца, на «увиденной» ладони светлее */
+  .palm-ring__palm {
+    fill: rgb(52, 211, 153);
+    transition: fill 0.2s ease;
+  }
+  .palm-ring--seen .palm-ring__palm { fill: rgb(167, 243, 208); }
+
+  /* на узком экране карточка складывается в столбик: сначала текст, потом ладонь */
+  @media (max-width: 720px) {
+    .onboarding__card {
+      grid-template-columns: 1fr;
+      padding: 0 26px;
+      width: min(92vw, 460px);
+    }
+    .onboarding__about {
+      padding: 28px 0 20px;
+      border-right: 0;
+      border-bottom: 1px solid rgba(71, 85, 105, 0.45);
+    }
+    .onboarding__palm { padding: 20px 0 0; }
+    .onboarding__title { font-size: 40px !important; }
+    .palm-ring { width: min(54vw, 190px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .onboarding__item[data-state="busy"] .onboarding__dot { animation: none; }
   }
 </style>
 </head>

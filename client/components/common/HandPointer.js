@@ -87,7 +87,13 @@ const ARMS = [
 
 export default defineComponent({
   name: 'HandPointer',
-  setup() {
+  props: {
+    /* Рисовать ли круг-курсор. На онбординге он не нужен: там рука нужна только чтобы
+       включить кольцо ладони, а курсор поверх карточки выглядел бы как чужой элемент.
+       Распознавание при этом работает точно так же — выключается только отрисовка. */
+    showCursor: { type: Boolean, default: true },
+  },
+  setup(props) {
     const ui = useUiStore();
     const camera = useCameraStore();
     const pointer = usePointerStore();   // куда показывает рука: читают экраны
@@ -475,7 +481,7 @@ export default defineComponent({
       const ctx = el.getContext('2d');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, el.width, el.height);
-      if (!cursor.seen) return;
+      if (!cursor.seen || !props.showCursor) return;
 
       const x = cursor.x * dpr;
       const y = cursor.y * dpr;
