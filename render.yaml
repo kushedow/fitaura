@@ -1,0 +1,56 @@
+# Деплой fitaura на Render как статического сайта.
+#
+# Сборки нет: клиент — это обычные файлы, поэтому Render копирует папку `client/`
+# на CDN как есть. Правило `rewrite` подсовывает точку входа на адреса роутера:
+# без него `/workouts` и `/init/loading` отдавали бы 404 — за ними нет файлов.
+#
+#   Render Dashboard → New → Blueprint → репозиторий с этим файлом → Apply
+#
+# То же руками: New → Static Site, Build Command пустой, Publish Directory `client`,
+# затем Settings → Redirects/Rewrites → `/*` → `/index.html` (Rewrite).
+#
+# Проверить после деплоя (подставьте свой адрес):
+#   curl -sI https://fitaura.onrender.com/           # 200, text/html
+#   curl -sI https://fitaura.onrender.com/main.js    # text/javascript, НЕ text/html
+#   curl -s -o /dev/null -w '%{http_code}\n' \
+#        https://fitaura.onrender.com/workouts       # 200 (сработала перезапись)
+services:
+  - type: web
+    name: fitaura
+    runtime: static
+    branch: main
+    autoDeployTrigger: commit
+    staticPublishPath: ./client
+
+    # SPA: любой путь без файла отдаёт index.html, дальше решает vue-router.
+    # Файлы, которые существуют (main.js, figures.json, voice/…), Render отдаёт сам —
+    # перезапись касается только адресов, за которыми ничего не лежит.
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+    headers:
+      # Имена файлов без хэшей: кэшировать надолго нельзя, иначе после деплоя
+      # браузер покажет старый модуль. Пусть CDN каждый раз спрашивает оригинал.
+      - path: /*
+        name: Cache-Control
+        value: no-cache, must-revalidate
+
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+
+      # Камера — суть приложения: getUserMedia работает только в защищённом контексте.
+      # Явно разрешаем её своему origin (Render и так даёт HTTPS, это страховка от
+      # чужого строгого `Permissions-Policy: camera=()` в будущем).
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(self), microphone=()
+
+    # Превью на pull request — удобно смотреть правки вёрстки до мержа.
+    pullRequestPreviewsEnabled: true

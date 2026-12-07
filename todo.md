@@ -12,7 +12,7 @@ _(пока пусто — новые записи сюда)_
 ## В работе
 
 - **Порт метрик и счётчика в клиент** — сделано: движок перенесён в
-  `static/vue/engine/*` (metrics, smoothing, recognition, counter, figures, pipeline),
+  `client/engine/*` (metrics, smoothing, recognition, counter, figures, pipeline),
   кадры он получает от браузерного MediaPipe, журнал пишет в IndexedDB. Проверено в
   браузере: без настроенного сервера повтор засчитывается, запросов в сеть — ноль.
   Осталось доделать: сверить подсказки (`core/voice.py`) с клиентскими. Паритет-инструменты

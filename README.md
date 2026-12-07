@@ -9,21 +9,17 @@ AI-тренер по камере: скелет с камеры → нормал
 ## Быстрый старт
 
 ```bash
-cd app
-python3 server.py                    # → http://127.0.0.1:8765
+./serve.sh                           # → http://127.0.0.1:8765
 ```
 
-Сервер живёт на стандартной библиотеке Python. **Скелет считает браузер**: MediaPipe
-(WebAssembly) работает на клиенте, модель `pose_landmarker_lite` (5.7 МБ) берётся с CDN
-MediaPipe, а если CDN недоступен — с этого же сервера по маршруту `/models/<файл>.task`.
-Сам файл модели в git не лежит (`.gitignore`), для запасного пути его надо положить руками:
-
-```bash
-curl -L -o app/models/pose_landmarker_lite.task \
-  https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
-# 5.7 МБ, sha256 59929e1d…574a. mediapipe из requirements.txt нужен только замерам
-# (tools/bench_pose.py), самому серверу — нет
-```
+**Сервер — один sh-скрипт, без зависимостей.** `serve.sh` отдаёт файлы клиента и точку
+входа `client/index.html` для адресов роутера; ни счёта, ни хранения, ни звука на нём
+нет, а маршрутов API не осталось вовсе. Работает он на WEBrick из стандартной библиотеки
+Ruby (на macOS уже стоит), поэтому ставить нечего: `./serve.sh --port 9000` — другой порт,
+`PORT=9000 ./serve.sh` — то же через переменную. Всё считается в браузере: MediaPipe
+(WebAssembly) по модели `pose_landmarker_lite` с CDN, метрики и счётчик —
+`client/engine/`, журнал и повторы — IndexedDB, подсказки озвучивает голосовая модель
+tiny-voca-ru прямо на странице. Python в запуске не участвует.
 
 Дальше приложение ведёт само: знакомство с камерой в четыре шага (`/init/loading` →
 `/init/point` → `/init/circle` → `/init/select`) → `/workouts` (лента тренировок) →
@@ -38,20 +34,20 @@ curl -L -o app/models/pose_landmarker_lite.task \
 ## Локальный режим: работает и без сервера
 
 По умолчанию ни одного запроса в сеть: каталог упражнений берётся из
-`static/vue/exercises-catalog.js`, кадры журнала и записи повторов лежат в IndexedDB
-(`static/vue/db.js`), а метрики, сглаживание, ракурс и счётчик повторов считаются в браузере
-(`static/vue/engine/*` — порт серверной логики).
+`client/exercises-catalog.js`, кадры журнала и записи повторов лежат в IndexedDB
+(`client/db.js`), а метрики, сглаживание, ракурс и счётчик повторов считаются в браузере
+(`client/engine/*` — порт серверной логики).
 
-Кнопка «⚙ локально» в ленте тренировок ведёт на `/settings`: адрес сервера и токен доступа
-там по умолчанию пустые. Заполнили адрес — те же запросы уходят на сервер
-с `Authorization: Bearer <токен>`, и журнал с повторами пишутся ещё и в SQLite. На той же
-странице есть «Проверить связь» (`/api/health`) и «Очистить историю» (чистит IndexedDB).
+Кнопка «⚙» в ленте тренировок ведёт на `/settings`: там выбор голоса тренера (мужской или
+женский tiny-voca-ru, кнопка «Проверить голос») и «История в браузере» — сколько кадров и
+повторов накопилось, переключатель «сохранять записи повторов» и «Очистить историю».
+Настроек сервера нет: сервера нет, в сеть не уходит ничего.
 
-Каталог упражнений — исходники в `app/exercises/` (по файлу на упражнение), клиентский
+Каталог упражнений — исходники в `exercises/` (по файлу на упражнение), клиентский
 модуль собирается из них:
 
 ```bash
-cd app && .venv/bin/python tools/export_catalog.py     # после правки спек
+python3 tools/export_catalog.py               # после правки спек
 ```
 
 ## Тесты отключены
@@ -61,36 +57,49 @@ cd app && .venv/bin/python tools/export_catalog.py     # после правки
 без `FITAURA_TESTS=1` он ничего не делает и выходит с кодом 0.
 
 ```bash
-cd app
-FITAURA_TESTS=1 .venv/bin/python tests/test_logic.py    # алгоритмы: 45 блоков, без камеры
-FITAURA_TESTS=1 ./tests/test_vue.sh                     # сторы без браузера (jsc)
-FITAURA_TESTS=1 ./tests/test_web.sh                     # экраны, консоль, голос
-FITAURA_TESTS=1 .venv/bin/python tests/test_pointer.py  # указатель рукой
-FITAURA_TESTS=1 .venv/bin/python tests/test_init.py     # знакомство с камерой
+FITAURA_TESTS=1 ./tests/test_vue.sh              # сторы без браузера (jsc)
+FITAURA_TESTS=1 ./tests/test_web.sh              # экраны, консоль, голос
+FITAURA_TESTS=1 python3 tests/test_pointer.py    # указатель рукой
+FITAURA_TESTS=1 python3 tests/test_init.py        # знакомство с камерой
 ```
 
 `test_web.sh` сам поднимает сервер и зовёт `test_type.py`, `test_menu.py`, `test_replay.py`
 и `test_voice.py`; общий клиент Chrome DevTools — `tests/cdp.py`. Что именно проверяет
 каждый — [docs/architecture.md](./docs/architecture.md), раздел «Тесты».
 
-## Деплой: `data/` — состояние, `exercises/` — код
+## Деплой: всё статика
 
 | папка | что внутри | как жить |
 |---|---|---|
-| `app/exercises/` | каталог упражнений, по файлу на упражнение | исходники: едут в образ, меняются коммитом |
-| `app/static/` | клиент (`vue/`), `figures.json` | исходники: едут в образ |
-| `app/data/` | `fitaura.db`: `shots` (журнал кадров) и `reps` (повторы) | **состояние**: на serverless — на персистентный том |
+| `client/` | всё, что видит браузер: `index.html`, модули, `figures.json`, `exercises-catalog.js` | **деплой**: копия этой папки на любой статический хостинг |
+| `exercises/` | каталог упражнений, по файлу на упражнение | исходники: из них собирается `client/exercises-catalog.js` |
+| `serve.sh` | сервер: файлы `client/` + точка входа роутера | единственное, что нужно запустить локально |
 
-На serverless/контейнерной платформе `app/data/` монтируется на volume — иначе при каждом
-холодном старте база создаётся заново, и ссылки на повторы (`?replay=<uuid>&rep=<n>`)
-перестают открываться. Запись прорежена до `DB_MAX_FPS = 10` (≈0.6 МБ на минуту
-тренировки), путь переопределяется флагом (`--db /mnt/fitaura/fitaura.db`), база выключается
-совсем флагом `--no-db` (счёт идёт, журнала и повторов нет). SQLite требует локальной ФС
-с блокировками: не SMB/NFS и не несколько реплик на один файл — при нескольких репликах
-базу выносят в Postgres/MySQL или оставляют `--no-db`.
+Состояния на сервере нет вовсе: журнал кадров и записи повторов лежат в IndexedDB браузера
+(`client/db.js`), поэтому объёмов, томов и миграций не требуется — деплой это копия
+папки `client/`. Записи повторов живут в браузере пользователя: почистил историю — пропали и они.
 
-Полное дерево модулей (что за что отвечает в `app/`) —
-[docs/architecture.md](./docs/architecture.md), раздел «Где что лежит в Python».
+### Render.com
+
+Целевая площадка — Render, статический сайт. Всё описано в
+[`render.yaml`](./render.yaml): publish directory `client`, сборки нет, одно правило
+`rewrite /* → /index.html` (без него глубокие ссылки вроде `/workouts` получают 404) и
+`Cache-Control: no-cache` (имена файлов без хэшей). Порядок: запуш → Render → New →
+Blueprint → репозиторий → Apply. Подробно, с проверками и оговорками —
+[docs/deploy.md](./docs/deploy.md).
+
+После деплоя — проверка одной командой:
+
+```bash
+./tools/check_deploy.sh https://fitaura.onrender.com
+```
+
+Она смотрит, что файлы отдаются файлами (`/main.js` — JS, а не HTML), а адреса роутера —
+точкой входа. Требования площадки минимальны: **HTTPS обязателен** (`getUserMedia` без него
+не работает), а внешние CDN (Vue, Tailwind, MediaPipe, модель голоса) нужны и на проде.
+
+Полное дерево модулей (что за что отвечает в `client/`) —
+[docs/architecture.md](./docs/architecture.md), раздел «Где что лежит в клиенте».
 
 ## Документация
 
@@ -101,6 +110,7 @@ FITAURA_TESTS=1 .venv/bin/python tests/test_init.py     # знакомство �
 - [docs/data-format.md](./docs/data-format.md) — контракт `fitaura.skeleton/v1`: нормализация,
   формат кадра, метрики, частота, флаги; там же формат каталога упражнений.
 - [docs/models.md](./docs/models.md) — какие модели брать и какие нельзя из-за лицензий.
+- [docs/deploy.md](./docs/deploy.md) — деплой на Render: настройки, подводные камни, проверка.
 - [docs/figures.svg](./docs/figures.svg) — все позы упражнений одной картинкой
-  (`cd app && ./tools/preview_figures.sh`).
+  (`./tools/preview_figures.sh`).
 - [todo.md](./todo.md) — баги, известные ограничения и что уже исправлено.
