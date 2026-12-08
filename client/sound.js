@@ -224,6 +224,10 @@ export function warmVoice() {
 /* Флаг «голос уже просили загрузить»: по нему `say()` не запускает загрузку дважды. */
 const warmVoiceState = ref(false);
 
+/* Что звучит прямо сейчас: подсказка к позе или другая фраза. Нужен, чтобы поза,
+   которую человек всё-таки взял, обрывала именно подсказку, а не счёт повторов. */
+let hintSpeaking = false;
+
 /** Снять текущую фразу: и звук, и её место в очереди (токен обрывает поздние куски). */
 function cancelVoicePhrase() {
   voiceToken += 1;
@@ -307,6 +311,7 @@ async function playLocalAudio(text, { onEnd = null } = {}) {
  * прозвучит неизвестно когда. Не удалось синтезировать — поднимаем флаг для интерфейса.
  */
 function say(text) {
+  hintSpeaking = false;              // новая фраза — уже не подсказка к позе
   if (!enabled || !text) return;
   if (speechPath !== 'local') {
     // модель ещё грузится: молчим, но загрузку подталкиваем — фраза прозвучит следующая
@@ -315,7 +320,8 @@ function say(text) {
   }
   const token = ++voiceToken;
   stopVoiceAudio();
-  playLocalAudio(text).then((status) => {
+  // фраза договорена — обрывать больше нечего
+  playLocalAudio(text, { onEnd: () => { hintSpeaking = false; } }).then((status) => {
     if (status === 'ok' || token !== voiceToken) return;
     speechBlocked.value = true;
     // 'closed' разобрался внутри: причина «нет жеста», а не «модель не ответила»
@@ -429,7 +435,24 @@ export const soundPose = (step = 0) => {
 export const soundRep = () => chime([[880, 1], [1320, 0.4]], 0.18, 0.06);
 export const soundWarn = () => chime([[196, 1]], 0.14, 0.05);
 export const sayNumber = (n) => say(ruNumber(n), 'ru-RU');
-export const sayHint = (text) => say(text, 'ru-RU');
+export const sayHint = (text) => {
+  say(text);
+  // флаг ставим после `say`: он снимает его на входе, как и любая другая фраза
+  hintSpeaking = Boolean(enabled && text && speechPath === 'local');
+};
+
+/**
+ * Поза взята — подсказку к ней обрываем сразу.
+ *
+ * Договаривать «поднимите руки вверх» человеку, который уже поднял, бессмысленно: он
+ * слышит команду к тому, что сделал, и начинает сомневаться, засчитали ли движение.
+ * Чужие фразы (счёт повторов, ведение тренировки) не трогаем — у них свой смысл и темп.
+ */
+export function stopHint() {
+  if (!hintSpeaking) return;
+  hintSpeaking = false;
+  cancelVoicePhrase();
+}
 
 /* Фразы ведения тренировки: «Перерыв» на отдыхе, название упражнения в его начале
    и «Продолжаем. Отжимания» — когда вернулись с отдыха. Имя упражнения передаётся

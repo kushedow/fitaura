@@ -3,7 +3,8 @@
    складывает ответ в состояние и раздаёт события звуку и тренировке. */
 import { defineStore } from 'pinia';
 import {
-  holdTone, sayHint, sayNumber, soundPose, soundRep, soundWarn, stopHoldTone, unlockAudio,
+  holdTone, sayHint, sayNumber, soundPose, soundRep, soundWarn, stopHint, stopHoldTone,
+  unlockAudio,
 } from '../sound.js';
 import { useTrainingStore } from './training.js';
 import * as localDb from '../db.js';
@@ -655,6 +656,11 @@ export const useExerciseStore = defineStore('exercise', {
     pause() {
       this.paused = true;
       this._closePoseRun();
+      // пауза — счёт стоит, и подсказка «сделайте вот так» уже ни к чему
+      stopHint();
+      useUiStore().clearHint();
+      this.hint = '';
+      this.hintPattern = '';
       stopHoldTone(0.03);
     },
 
@@ -666,6 +672,10 @@ export const useExerciseStore = defineStore('exercise', {
       this.running = false;
       this.paused = false;
       this._closePoseRun();
+      stopHint();
+      useUiStore().clearHint();
+      this.hint = '';
+      this.hintPattern = '';
       stopHoldTone(0.03);
       this.lastFrameAt = 0;
       clearTimeout(this._timer);
@@ -820,6 +830,15 @@ export const useExerciseStore = defineStore('exercise', {
           if (training.recordRep(ev.n, ev.tempo_ms)) this.saveReplay();
           training.log(`повтор №${ev.n}`, 'rep');
         } else if (ev.type === 'pose') {
+          /* Поза взята — подсказка к ней больше не нужна: голос обрывается на полуслове,
+             плашка гаснет. Договаривать «поднимите руки вверх» человеку, который уже
+             поднял, — худшее, что может сделать тренер: он слышит команду к тому, что
+             сделал, и начинает сомневаться, засчитали ли движение. Дальше плашка сама
+             показывает инструкцию к следующей позе. */
+          stopHint();
+          ui.clearHint();
+          this.hint = '';
+          this.hintPattern = '';
           if (this.recognized) soundPose(ev.index);
           // поза засчитана — отмечаем её в записи повтора, даже если ни один
           // записанный кадр не попал в момент совпадения (короткие позы)

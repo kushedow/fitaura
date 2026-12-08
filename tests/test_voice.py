@@ -155,9 +155,12 @@ def main() -> int:
         check(report, "в начале упражнения звучит его название",
               bool(name) and said_now[:1] == [name], f"{said_now} / заголовок «{name}»")
 
-        # 3. перерыв — «Перерыв»
+        # 3. перерыв — «Перерыв», а столбика поз слева нет: выполнять нечего
         goto("/exercise?training=pushup-ladder&item=1")
         check(report, "на перерыве звучит «Перерыв»", spoken("Перерыв"), str(said()))
+        rest_tiles = browser.js(
+            "document.querySelectorAll('.exercise__poses .poses__item').length")
+        check(report, "на перерыве позы слева скрыты", not rest_tiles, f"плиток: {rest_tiles}")
 
         # 4. пропуск перерыва кнопкой в плашке — «Продолжаем. <упражнение>»
         before = len(said())
@@ -169,6 +172,11 @@ def main() -> int:
         phrase = f"Продолжаем. {name}"
         after = wait_for(lambda: [p for p in said()[before:] if p], 15.0) or []
         check(report, "после отдыха звучит «Продолжаем. Отжимания»", phrase in after, str(after))
+        # перерыв кончился — позы вернулись на место
+        back_tiles = wait_for(
+            lambda: (browser.js("document.querySelectorAll('.exercise__poses .poses__item').length")
+                     or 0) or None, 10.0) or 0
+        check(report, "после перерыва позы снова видны", bool(back_tiles), f"плиток: {back_tiles}")
         check(report, "название не звучит вторым отдельным словом", after == [phrase], str(after))
 
         # 5. окно повтора молчит: это не начало упражнения

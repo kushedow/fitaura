@@ -47,7 +47,9 @@ export class PoseSequenceCounter {
     // после засчитанного повтора плитки остаются закрашенными: столько миллисекунд
     // или пока не поймана первая поза нового круга (что наступит раньше)
     this.doneHoldMs = spec.done_hold_ms != null ? spec.done_hold_ms : 1000;
-    this.hintAfterMs = spec.hint_after_ms != null ? spec.hint_after_ms : 3000;
+    /* Подсказка звучит только после 4 с в текущей позе: раньше человек не успевал
+       даже принять положение, а голос уже начинал поправлять. */
+    this.hintAfterMs = spec.hint_after_ms != null ? spec.hint_after_ms : 4000;
     this.hintEveryMs = spec.hint_every_ms != null ? spec.hint_every_ms : 4000;
     this.tHint = null;
     this.reps = 0;

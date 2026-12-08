@@ -1054,6 +1054,153 @@ def pose_tiles(report):
         browser.close()
 
 
+# Голос для проверки подсказок: «фраза» длится 2 с звука (48000 сэмплов при 24 кГц),
+# поэтому её можно перебить на полуслове, и счётчик остановок буфера показывает, что
+# подсказка действительно оборвалась, а не просто не началась.
+HINT_VOICE_PROBE = """
+window.__said = [];
+window.__stops = 0;
+/* Метки времени считаем внутри страницы: Python опрашивает состояние с задержкой,
+   и по его часам «4 секунды» превращались бы в 3.6. Шаг счётчика ловим каждые 25 мс,
+   фразу — в момент, когда её отдали на синтез. */
+window.__marks = { stepAt: null, hintAt: null, said: [] };
+setInterval(() => {
+  const app = document.querySelector('#app');
+  const store = app && app.__vue_app__
+    && app.__vue_app__.config.globalProperties.$pinia._s.get('exercise');
+  if (!store || !store.sequence) return;
+  if (window.__marks.stepAt === null && store.sequence.step === 1) {
+    window.__marks.stepAt = performance.now();
+  }
+}, 25);
+class VoiceWorkerStub {
+  constructor(url) { this.url = String(url); this.onmessage = null; this.listeners = []; }
+  addEventListener(t, fn) { if (t === 'message') this.listeners.push(fn); }
+  removeEventListener(t, fn) { if (t !== 'message') return;
+    this.listeners = this.listeners.filter((f) => f !== fn); }
+  emit(data) { const e = { data };
+    if (this.onmessage) this.onmessage(e);
+    for (const fn of [...this.listeners]) fn(e); }
+  postMessage(message) {
+    if (!message) return;
+    if (message.type === 'load') {
+      setTimeout(() => this.emit({ type: 'status', text: 'Загрузка голоса', progress: 0.5 }), 10);
+      setTimeout(() => this.emit({ type: 'ready', voices: ['F', 'M'] }), 20);
+      return;
+    }
+    if (message.type === 'speak') {
+      window.__said.push(String(message.text));
+      window.__marks.said.push({ t: performance.now(), text: String(message.text) });
+      setTimeout(() => {
+        this.emit({ type: 'sentence', id: message.id, index: 0, total: 1,
+                    sampleRate: 24000, audio: new Float32Array(48000) });
+        this.emit({ type: 'done', id: message.id });
+      }, 20);
+    }
+  }
+  terminate() {}
+}
+window.Worker = VoiceWorkerStub;
+const createBufferSource = AudioContext.prototype.createBufferSource;
+AudioContext.prototype.createBufferSource = function patched() {
+  const src = createBufferSource.call(this);
+  const stop = src.stop.bind(src);
+  src.stop = (...args) => { window.__stops += 1; return stop(...args); };
+  return src;
+};
+"""
+
+
+def hint_stops(report):
+    """Подсказка к позе: только после 4 с и обрывается, как только поза взята.
+
+    Раньше подсказка звучала через 3 с и договаривалась до конца, даже если человек уже
+    принял позу: он слышал команду к тому, что сделал, и сомневался, засчитали ли движение.
+    Здесь проверяется всё три правила: до 4 с молчим, после 4 с говорим инструкцию к позе,
+    на пойманной позе голос обрывается, а плашка переходит к следующей позе.
+    """
+    browser = cdp.Browser(cdp.find_chrome(), INIT + LOCAL_BODY + HINT_VOICE_PROBE)
+    try:
+        browser.open(BASE + "/workouts")
+        if not browser.wait_js("document.querySelectorAll('style').length > 1", 20):
+            cdp.check(report, 'экран тренировок открылся (подсказки)', False)
+            return
+        uuid = browser.js("""(async () => { const { EXERCISES } = await import('/exercises-catalog.js');
+            const e = EXERCISES.find((x) => x.id === 'squat'); return e ? e.uuid : null; })()""")
+        if not uuid:
+            cdp.check(report, 'найдены «Приседания» (подсказки)', False)
+            return
+        browser.open(BASE + f"/exercise?exercise={uuid}")
+        if not browser.wait_js("!!document.querySelector('.stage__sound')", 25):
+            cdp.check(report, 'кнопка включения звука на месте', False)
+            return
+        box = browser.js("""(() => { const el = document.querySelector('.stage__sound');
+            if (!el) return null; const b = el.getBoundingClientRect();
+            return [b.left + b.width / 2, b.top + b.height / 2]; })()""")
+        if box:
+            browser.click(box[0], box[1])          # только настоящий клик открывает звук
+        time.sleep(0.8)
+
+        store = ("document.querySelector('#app').__vue_app__"
+                 ".config.globalProperties.$pinia._s.get('exercise')")
+        spec_hints = json.loads(browser.js(
+            f"(() => {{ const p = {store}; return JSON.stringify((p.exercise && p.exercise.poses || [])"
+            ".flatMap((pose) => (Array.isArray(pose.hint) ? pose.hint : [pose.hint]))); })()") or "[]")
+
+        # метки времени — из страницы: шаг счётчика и момент, когда фраза ушла на синтез
+        def marks():
+            return json.loads(browser.js("JSON.stringify(window.__marks)") or "{}")
+
+        def step_one():
+            return marks().get("stepAt") is not None
+
+        def hint_said():
+            m = marks()
+            return any(item.get("text") in spec_hints for item in (m.get("said") or []))
+
+        if not cdp.wait_for(step_one, 25, 0.05):
+            cdp.check(report, 'счётчик перешёл ко второй позе (подсказки)', False)
+            return
+        # до 4 с подсказки быть не должно: проверяем чуть раньше порога
+        time.sleep(3.2)
+        m_now = marks()
+        early_hints = [i["text"] for i in (m_now.get("said") or []) if i.get("text") in spec_hints]
+        cdp.check(report, 'до 4 с в позе подсказка молчит', not early_hints,
+                  str(early_hints) if early_hints else 'checked at 3.2 s')
+
+        said_ok = cdp.wait_for(hint_said, 12, 0.05)
+        m = marks()
+        step_at = m.get("stepAt")
+        hint_marks = [i for i in (m.get("said") or []) if i.get("text") in spec_hints]
+        delay = (hint_marks[0]["t"] - step_at) if (hint_marks and step_at) else -1
+        cdp.check(report, 'после 4 с подсказка звучит', bool(said_ok) and delay >= 3900,
+                  f"через {delay:.0f} мс после смены позы")
+        spoken = json.loads(browser.js("JSON.stringify(window.__said)") or "[]")
+        spoken_hints = [line for line in spoken if line in spec_hints]
+        cdp.check(report, 'подсказка — инструкция к текущей позе', bool(spoken_hints),
+                  str(spoken_hints))
+
+        plate_before = browser.js(
+            "(() => { const el = document.querySelector('.stage__hint');"
+            " return el ? el.textContent.trim() : ''; })()")
+        stops_before = browser.js("window.__stops") or 0
+        # человек садится: поза взята, подсказку надо оборвать
+        browser.js("window.__body = 'squat'")
+        cut = cdp.wait_for(
+            lambda: (browser.js("window.__stops") or 0) > stops_before, 6, 0.05)
+        cdp.check(report, 'поза взята — подсказка обрывается на полуслове', bool(cut),
+                  f"остановок буфера: {stops_before} → {browser.js('window.__stops')}")
+        time.sleep(0.4)
+        plate_after = browser.js(
+            "(() => { const el = document.querySelector('.stage__hint');"
+            " return el ? el.textContent.trim() : ''; })()")
+        cdp.check(report, 'плашка перешла к следующей позе',
+                  bool(plate_after) and plate_after != plate_before,
+                  f"{plate_before!r} → {plate_after!r}")
+    finally:
+        browser.close()
+
+
 def main():
     report = {"fails": []}
     p = Pointer(report)
@@ -1088,6 +1235,9 @@ def main():
 
     print("проверяю плитки поз на экране упражнения:")
     pose_tiles(report)
+
+    print("проверяю подсказки к позе: 4 с и обрыв на пойманной позе:")
+    hint_stops(report)
 
     if report["fails"]:
         print(f"\nпровалено: {len(report['fails'])}")

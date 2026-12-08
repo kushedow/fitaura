@@ -487,8 +487,10 @@ export default defineComponent({
           <panel-toggle :open="panelOpen" :items="toggleBars" @toggle="togglePanel" />
 
           <!-- эталонные позы — поверх кадра слева, сверху вниз: глаз и так на камере,
-               а отдельной полосой под ней они отнимали высоту у видео -->
-          <pose-steps v-if="!replayTarget" :top-inset="posesTop"
+               а отдельной полосой под ней они отнимали высоту у видео. На перерыве
+               столбик убирается: выполнять нечего, а на его месте висит карточка отдыха
+               с планом и таймером — позы в этот момент только мешают. -->
+          <pose-steps v-if="!replayTarget && !isRest" :top-inset="posesTop"
                       class="exercise__poses absolute left-3" />
         </div>
       </section>

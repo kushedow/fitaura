@@ -3,6 +3,7 @@
 import './shim.mjs';
 import { useTrainingStore } from './stores/training.js';
 import { useExerciseStore } from './stores/exercise.js';
+import { useUiStore } from './stores/ui.js';
 import catalog from './catalog.mjs';
 import {
   leadPhrase, poseFreq, ruNumber, sayContinue, sayExercise, sayRest,
@@ -1172,6 +1173,44 @@ for (const phrase of ['Примите упор лёжа', 'Выпрямите р
 
 /* Подсказки — инструкция к текущей позе, а не «сдвиньте точку левого колена левее».
    По координате сустава непонятно, что делать; человеку нужно движение целиком. */
+/* Подсказка звучит только после 4 с в текущей позе: раньше человек не успевал принять
+   положение, а голос уже начинал поправлять. Отсчёт идёт от момента, когда поза стала
+   текущей, и начинается заново на каждой следующей позе. */
+const hintMarks = (spec, metricsAt, frames, dt = 166) => {
+  const counter = new PoseSequenceCounter(spec, { target: () => null, figures: {} });
+  const marks = [];
+  let t = 0;
+  for (let i = 0; i < frames; i += 1) {
+    const [events] = counter.update(t, metricsAt(t, i));
+    for (const e of events) if (e.type === 'hint') marks.push({ t, msg: e.msg });
+    t += dt;
+  }
+  return { marks, counter };
+};
+const mismatch = { knee: 160, trunk: 80, hands_floor: 0.1, hands_overhead: -1.8 };  // человек в планке
+const waitFour = hintMarks(burpeeSpec, () => mismatch, 40);      // ≈ 6.6 с
+check('подсказка ждёт 4 с в текущей позе',
+      waitFour.marks.length >= 1 && waitFour.marks[0].t >= 4000 && waitFour.marks[0].t <= 4200,
+      waitFour.marks.map((m) => m.t).join(','));
+check('раньше 4 с подсказок нет',
+      waitFour.marks.every((m) => m.t >= 4000), waitFour.marks.map((m) => m.t).join(','));
+
+// поза взята — отсчёт подсказки начинается заново для следующей позы
+const caughtAt = [];
+const sequenceOfPoses = (t) => {
+  // первые кадры — стойка (поза 0), дальше человек уходит в планку, а ждут уже «Присед»
+  if (caughtAt.length === 0) return { knee: 170, trunk: 10, hands_floor: 1.4, hands_overhead: -1.2 };
+  return mismatch;
+};
+const afterCatch = hintMarks(burpeeSpec, sequenceOfPoses, 60);
+const firstPose = afterCatch.counter.poses[0];
+check('после пойманной позы подсказка отсчитывается от новой позы',
+      afterCatch.marks.length >= 1 && afterCatch.marks[0].t >= 4000,
+      afterCatch.marks.map((m) => m.t).join(','));
+check('счётчик подсказок начинается заново на новой позе',
+      afterCatch.counter.hintCount <= afterCatch.marks.length + 1,
+      `подсказок ${afterCatch.counter.hintCount}, событий ${afterCatch.marks.length}`);
+
 const hintRun = (spec, metrics, frames, dt = 166) => {
   const counter = new PoseSequenceCounter(spec, { target: () => null, figures: {} });
   const said = [];
@@ -1537,6 +1576,21 @@ check('кадр между позами не портит точность', hel
 exercise._apply(frameReply(0, 1, 0, 'done:0'));
 check('окно после повтора не считается удержанием', exercise.liveAccuracy === null,
       `live=${exercise.liveAccuracy}`);
+
+/* Поза взята — подсказка к ней обрывается: и голос, и плашка. Договаривать команду
+   человеку, который её уже выполнил, нельзя: он слышит инструкцию к тому, что сделал.
+   Кадр берём без удержания (progress 0), чтобы не портить накопленную точность. */
+const hintUi = useUiStore();
+hintUi.showHint('Поднимите руки вверх');
+exercise.hint = 'Поднимите руки вверх';
+exercise._apply({
+  ...frameReply(0, 0, 0),
+  events: [{ type: 'pose', index: 0, name: 'Стойка', of: 3, rep: 1 }],
+});
+check('пойманная поза гасит подсказку на экране', hintUi.hintText === '', hintUi.hintText);
+check('пойманная поза гасит подсказку в сторе', exercise.hint === '', exercise.hint);
+check('после пойманной позы подсказка больше не «активна»',
+      hintUi.hintActive() === false, String(hintUi.hintActive()));
 
 // 22c. Рамка по краям: при съёмке сбоку дальняя рука закрыта корпусом, и её «не видно» —
 // норма. Бока красятся по одной, передней руке; у фронтальных — каждый за свою.
