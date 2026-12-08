@@ -9,6 +9,8 @@ import {
   stopSpeaking, unlockByButton, voiceReport, warmVoice,
 } from './sound.js';
 import { VISIBILITY_LINES, viewPhrase, visibilityLine } from './engine/pipeline.js';
+import { computeMetrics } from './engine/metrics.js';
+import { PoseSequenceCounter } from './engine/counter.js';
 import { poseHint } from './engine/figures.js';
 import { armsCrossed, CROSSED_HOLD_MS } from './engine/gestures.js';
 import {
@@ -579,10 +581,29 @@ check('нагрузка: группы отсортированы по нагру
 
 const burpeeLoad = muscleLoad(byId('burpee-ladder'), resolveSpec);
 check('нагрузка: «Бёрпи лесенкой» считается по ступеням',
-      burpeeLoad.peak > 0 && burpeeLoad.volume === 50,
+      burpeeLoad.peak > 0 && burpeeLoad.volume === 100,
       `пик=${burpeeLoad.peak}, объём=${burpeeLoad.volume}`);
 check('нагрузка: берпи грузят прежде всего ноги', burpeeLoad.intensity.quads === 1,
       `quads=${burpeeLoad.intensity.quads}`);
+
+// метрика «руки у пола»: по ней отличается присед с ладонями на полу от приседа без рук
+const armBody = (wristY) => {
+  const lm = Array.from({ length: 33 }, () => [0.5, 0.5, 0, 0.95]);
+  lm[0] = [0.5, 0.18, 0, 0.95];                 // нос
+  lm[11] = [0.44, 0.32, 0, 0.95]; lm[12] = [0.56, 0.32, 0, 0.95];
+  lm[23] = [0.46, 0.60, 0, 0.95]; lm[24] = [0.54, 0.60, 0, 0.95];
+  lm[25] = [0.46, 0.76, 0, 0.95]; lm[26] = [0.54, 0.76, 0, 0.95];
+  lm[27] = [0.46, 0.92, 0, 0.95]; lm[28] = [0.54, 0.92, 0, 0.95];
+  lm[13] = [0.40, 0.50, 0, 0.95]; lm[14] = [0.60, 0.50, 0, 0.95];
+  lm[15] = [0.40, wristY, 0, 0.95]; lm[16] = [0.60, wristY, 0, 0.95];
+  return lm;
+};
+const floorMetrics = computeMetrics(armBody(0.90), 640, 480);
+check('метрика: ладони на полу — руки у пола',
+      Math.abs(floorMetrics.hands_floor) < 0.25, String(floorMetrics.hands_floor));
+const downMetrics = computeMetrics(armBody(0.52), 640, 480);
+check('метрика: руки вдоль тела — далеко от пола', downMetrics.hands_floor > 0.9,
+      String(downMetrics.hands_floor));
 
 const broken = muscleLoad({ items: [{ kind: 'exercise', uuid: 'нет-такого', reps: 5 }] }, resolveSpec);
 check('нагрузка: неизвестный uuid не ломает', broken.peak === 0 && broken.volume === 0,
@@ -615,14 +636,226 @@ check('лесенка: все пункты — одно упражнение',
       new Set(ladder.items.filter((i) => i.kind === 'exercise').map((i) => i.uuid)).size === 1,
       ladder.items[0].uuid);
 
-// 15i2. «Бёрпи лесенкой»: пятьдесят берпи пятью ступенями 8 → 12
+// 15i1b. берпи: руки на полу в приседе и руки над головой в прыжке
+const burpeeSpec = catalog.find((e) => e.id === 'burpee');
+const burpeePose = (id) => (burpeeSpec.poses || []).find((pose) => pose.id === id) || {};
+check('берпи: присед ловится только по согнутым коленям',
+      JSON.stringify(burpeePose('squat').when) === JSON.stringify({ knee_max: 120 }),
+      JSON.stringify(burpeePose('squat').when));
+check('берпи: второй присед — те же условия',
+      JSON.stringify(burpeePose('squat2').when) === JSON.stringify({ knee_max: 120 }),
+      JSON.stringify(burpeePose('squat2').when));
+check('берпи: в приседе не важны ни руки, ни наклон корпуса',
+      burpeePose('squat').when?.hands_floor_max === undefined
+      && burpeePose('squat').when?.trunk_max === undefined,
+      JSON.stringify(burpeePose('squat').when));
+check('берпи: прыжок — прямые колени и руки над головой, наклон не важен',
+      burpeePose('stand2').when?.knee_min >= 160
+      && burpeePose('stand2').when?.hands_overhead_min > 0
+      && burpeePose('stand2').when?.trunk_max === undefined,
+      JSON.stringify(burpeePose('stand2').when));
+// условия проверяются на метриках: присед без рук на полу и «просто поднятые руки» не проходят
+const squatPose = burpeePose('squat');
+const jumpPose = burpeePose('stand2');
+const metricsOf = (extra) => ({ knee: 110, trunk: 40, hands_floor: 1.2, hands_overhead: -1.0, ...extra });
+check('берпи: присед засчитывается и с руками вверху, и с ладонями на полу',
+      PoseSequenceCounter.poseMatches(squatPose, metricsOf({}))
+      && PoseSequenceCounter.poseMatches(squatPose, metricsOf({ hands_floor: 0.15 })),
+      'руки не влияют');
+check('берпи: присед с недостаточно согнутыми коленями не засчитывается',
+      !PoseSequenceCounter.poseMatches(squatPose, metricsOf({ knee: 140 })),
+      'knee=140');
+const jumpMetrics = { knee: 170, trunk: 10, hands_floor: 1.4, hands_overhead: -1.0 };
+check('берпи: стойка с руками вдоль тела — не прыжок',
+      !PoseSequenceCounter.poseMatches(jumpPose, jumpMetrics), JSON.stringify(jumpMetrics));
+check('берпи: руки над головой и полное выпрямление — прыжок',
+      PoseSequenceCounter.poseMatches(jumpPose, { ...jumpMetrics, hands_overhead: 0.6 }),
+      'hands_overhead=0.6');
+check('берпи: полусогнутые ноги при руках вверху — не прыжок',
+      !PoseSequenceCounter.poseMatches(jumpPose, { ...jumpMetrics, knee: 150, hands_overhead: 0.6 }),
+      'knee=150');
+check('берпи: прыжок с наклоном корпуса всё равно прыжок',
+      PoseSequenceCounter.poseMatches(jumpPose, { ...jumpMetrics, trunk: 60, hands_overhead: 0.6 }),
+      'trunk=60');
+
+// регрессия: на 6 к/с кадр идёт 166 мс, и удержание 200 мс двумя кадрами не набиралось —
+// прыжок терялся, а счётчик решал, что человек вернулся в стойку и сбрасывал повтор
+const burpeeCycle = (dt, jumpFrames) => {
+  const counter = new PoseSequenceCounter(burpeeSpec, { target: () => null, figures: {} });
+  const frames = {
+    stand: { knee: 170, trunk: 10, hands_floor: 1.4, hands_overhead: -1.2 },
+    squat: { knee: 110, trunk: 45, hands_floor: 0.2, hands_overhead: -1.6 },
+    plank: { knee: 160, trunk: 80, hands_floor: 0.1, hands_overhead: -1.8 },
+    jump: { knee: 170, trunk: 8, hands_floor: 1.9, hands_overhead: 0.8 },
+  };
+  const plan = [['stand', 2], ['squat', 2], ['plank', 2], ['squat', 2], ['jump', jumpFrames]];
+  let t = 0;
+  for (const [name, count] of plan) {
+    for (let i = 0; i < count; i += 1) {
+      counter.update(t, frames[name]);
+      t += dt;
+    }
+  }
+  return counter;
+};
+const fastFps = burpeeCycle(166, 2);          // 6 к/с: прыжок всего на двух кадрах
+check('берпи: прыжок засчитывается на 6 к/с (два кадра)',
+      fastFps.reps === 1, `повторов ${fastFps.reps}`);
+check('берпи: из-за прыжка повтор не откатывается назад',
+      fastFps.step === 0 && fastFps.reps === 1,
+      `шаг ${fastFps.step}, повторов ${fastFps.reps}`);
+// прыжок засчитывается по одному кадру: hold_ms 0, удержание не нужно
+const shortJump = burpeeCycle(166, 1);
+check('берпи: одного кадра прыжка хватает для повтора',
+      shortJump.reps === 1, `повторов ${shortJump.reps}`);
+check('берпи: прыжок не требует удержания', burpeePose('stand2').hold_ms === 0,
+      `hold_ms ${burpeePose('stand2').hold_ms}`);
+check('берпи: стойка не совпадает с позой прыжка',
+      !PoseSequenceCounter.poseMatches(burpeePose('stand'),
+        { knee: 170, trunk: 10, hands_floor: 1.9, hands_overhead: 0.8 }),
+      'руки над головой — это не стойка');
+
+// фазы берпи быстрые: приседы и планка держат 200 мс, прыжок — один кадр
+check('берпи: приседы и планка держат по 200 мс',
+      ['stand', 'squat', 'plank', 'squat2']
+        .every((id) => burpeePose(id).hold_ms === 200),
+      ['stand', 'squat', 'plank', 'squat2']
+        .map((id) => burpeePose(id).hold_ms).join('/'));
+
+/* Инвариант счётчика: ожидаемая поза никогда не бывает закрашенной.
+   Раньше сброс ставил шаг на вторую позу и оставлял её «выполненной» — счётчик ждал позу,
+   которую сам же отменил, и со стороны это выглядело как «поза засчитана и пропущена». */
+const counterRun = (plan, dt) => {
+  let prevCaught = [];
+  const counter = new PoseSequenceCounter(burpeeSpec, { target: () => null, figures: {} });
+  const frames = {
+    stand: { knee: 170, trunk: 10, hands_floor: 1.4, hands_overhead: -1.2 },
+    squat: { knee: 110, trunk: 45, hands_floor: 0.2, hands_overhead: -1.6 },
+    plank: { knee: 160, trunk: 80, hands_floor: 0.1, hands_overhead: -1.8 },
+    jump: { knee: 170, trunk: 8, hands_floor: 1.9, hands_overhead: 0.8 },
+  };
+  const violations = [];
+  let t = 0;
+  let prevStep = 0;
+  let prevReps = 0;
+  for (const [name, framesCount] of plan) {
+    for (let i = 0; i < framesCount; i += 1) {
+      counter.update(t, frames[name]);
+      if (counter.step > 0 && (counter.progress[counter.step] || 0) >= 1) {
+        violations.push(`${name}: шаг ${counter.step} уже закрашен`);
+      }
+      // назад внутри повтора не ходим: шаг уменьшается только когда повтор засчитан
+      const repDone = counter.reps > prevReps;
+      if (!repDone && counter.step < prevStep) {
+        violations.push(`${name}: шаг откатился ${prevStep}→${counter.step}`);
+      }
+      // отметка выполненной позы не снимается до конца повтора
+      if (!repDone) {
+        for (let k = 0; k < counter.caught.length; k += 1) {
+          if (prevCaught[k] && !counter.caught[k]) {
+            violations.push(`${name}: с позы ${k + 1} снята отметка`);
+          }
+        }
+      }
+      // ожидаемая поза отмеченной не бывает
+      if (counter.step < counter.caught.length && counter.caught[counter.step]) {
+        violations.push(`${name}: ожидаемая поза ${counter.step + 1} отмечена выполненной`);
+      }
+      prevStep = counter.step;
+      prevReps = counter.reps;
+      prevCaught = counter.caught.slice();
+      t += dt;
+    }
+  }
+  return { counter, violations };
+};
+const normal = counterRun([['stand', 3], ['squat', 3], ['plank', 3], ['squat', 3], ['jump', 3]], 166);
+check('счётчик: за нормальный повтор ожидаемая поза ни разу не была закрашена',
+      normal.violations.length === 0 && normal.counter.reps === 1,
+      `${normal.counter.reps} повторов, нарушений ${normal.violations.length}`);
+
+/* Вернулись в стойку, не докончив повтор. Раньше здесь срабатывал сброс: шаг ехал назад,
+   а отметки снимались. По правилу «внутри повтора назад не ходим» счётчик просто ждёт
+   ту позу, до которой дошёл. */
+const abandoned = counterRun([['stand', 3], ['squat', 3], ['stand', 3]], 166);
+check('счётчик: возврат в стойку не откатывает повтор',
+      abandoned.counter.step === 2 && abandoned.counter.reps === 0,
+      `шаг ${abandoned.counter.step}, повторов ${abandoned.counter.reps}`);
+check('счётчик: выполненное остаётся выполненным',
+      abandoned.counter.caught[0] === true && abandoned.counter.caught[1] === true,
+      abandoned.counter.caught.map((v) => (v ? 1 : 0)).join(''));
+check('счётчик: ожидаемая поза не отмечена выполненной',
+      abandoned.counter.caught[2] === false,
+      abandoned.counter.caught.map((v) => (v ? 1 : 0)).join(''));
+check('счётчик: инварианты шага и отметок не нарушены',
+      abandoned.violations.length === 0, `нарушений ${abandoned.violations.length}`);
+
+// фаза пропущена и человек продолжает двигаться: ждём её, не перескакивая вперёд
+const stuck = counterRun([['stand', 3], ['squat', 3], ['jump', 4]], 166);
+check('счётчик: неотловленную позу не пропускает вперёд',
+      stuck.counter.step === 2 && stuck.counter.reps === 0,
+      `шаг ${stuck.counter.step} (${stuck.counter.poses[stuck.counter.step]?.name}), повторов ${stuck.counter.reps}`);
+
+/* Стартовая поза может повторяться в цикле: планка → касание правой → планка → касание
+   левой → планка. Возврат в неё — фаза повтора, а не срыв: иначе упражнение не засчитать. */
+const tapSpec = catalog.find((e) => e.id === 'plank_tap');
+const tapRun = (() => {
+  const counter = new PoseSequenceCounter(tapSpec, { target: () => null, figures: {} });
+  const pl = { trunk: 80, knee: 160, elbow: 160, elbow_l: 160, elbow_r: 160, wrist_span: 0.6 };
+  const tapR = { ...pl, elbow_r: 100, wrist_span: 0.2 };
+  const tapL = { ...pl, elbow_l: 100, wrist_span: 0.2 };
+  const plan = [[pl, 3], [tapR, 3], [pl, 3], [tapL, 3], [pl, 3]];
+  let t = 0;
+  let maxCaught = 0;
+  for (const [m, frames] of plan) {
+    for (let i = 0; i < frames; i += 1) {
+      counter.update(t, m);
+      t += 100;
+      maxCaught = Math.max(maxCaught, counter.caught.filter(Boolean).length);
+    }
+  }
+  counter.maxCaught = maxCaught;
+  return counter;
+})();
+check('стартовая поза в середине цикла: повтор засчитывается',
+      tapRun.reps === 1, `повторов ${tapRun.reps}`);
+check('стартовая поза в середине цикла: все позы дошли отмеченными',
+      tapRun.maxCaught === tapRun.poses.length - 1 && tapRun.reps === 1,
+      `максимум отмечено ${tapRun.maxCaught} из ${tapRun.poses.length}`);
+
+// таймаута на шаг нет: неотловленная поза просто ждётся, круг сам не сбрасывается
+const waiting = (() => {
+  const counter = new PoseSequenceCounter(burpeeSpec, { target: () => null, figures: {} });
+  const stand = { knee: 170, trunk: 10, hands_floor: 1.4, hands_overhead: -1.2 };
+  const squat = { knee: 110, trunk: 45, hands_floor: 0.2, hands_overhead: -1.6 };
+  const stend = { knee: 170, trunk: 60, hands_floor: 1.0, hands_overhead: -1.0 };
+  let t = 0;
+  let warned = null;
+  for (const [m, frames] of [[stand, 3], [squat, 3], [stend, 90]]) {   // 90 кадров ≈ 15 с
+    for (let i = 0; i < frames; i += 1) {
+      const [events] = counter.update(t, m);
+      for (const e of events) if (e.type === 'warn' && e.code === 'timeout') warned = e;
+      t += 166;
+    }
+  }
+  return { warned, step: counter.step, reps: counter.reps };
+})();
+check('счётчик: «слишком долго» больше не появляется',
+      waiting.warned === null, String(waiting.warned && waiting.warned.msg));
+check('счётчик: без отловленной позы повтор не сбрасывается',
+      waiting.reps === 0 && waiting.step === 2,
+      `повторов ${waiting.reps}, шаг ${waiting.step}`);
+
+// 15i2. «Бёрпи лесенкой»: сто берпи ступенями 1 → 10 → 1
 const burpeeLadder = byId('burpee-ladder');
 const burpeeRungs = burpeeLadder.items.filter((i) => i.kind === 'exercise').map((i) => i.reps);
-check('бёрпи-лесенка: пять ступеней', burpeeRungs.length === 5, `ступеней ${burpeeRungs.length}`);
-check('бёрпи-лесенка: шаг в один повтор 8→12',
-      burpeeRungs.join(',') === '8,9,10,11,12', burpeeRungs.join(','));
-check('бёрпи-лесенка: в сумме пятьдесят берпи',
-      burpeeRungs.reduce((s, n) => s + n, 0) === 50,
+check('бёрпи-лесенка: девятнадцать ступеней', burpeeRungs.length === 19,
+      `ступеней ${burpeeRungs.length}`);
+check('бёрпи-лесенка: шаги 1→10 и обратно 10→1',
+      burpeeRungs.join(',') === '1,2,3,4,5,6,7,8,9,10,9,8,7,6,5,4,3,2,1',
+      burpeeRungs.join(','));
+check('бёрпи-лесенка: в сумме сто берпи',
+      burpeeRungs.reduce((s, n) => s + n, 0) === 100,
       `сумма ${burpeeRungs.reduce((s, n) => s + n, 0)}`);
 check('бёрпи-лесенка: все пункты — одно упражнение (mono)',
       new Set(burpeeLadder.items.filter((i) => i.kind === 'exercise').map((i) => i.uuid)).size === 1 &&
@@ -936,6 +1169,39 @@ const pushupHints = (pushupSpec.poses || []).flatMap((pose) => (Array.isArray(po
 for (const phrase of ['Примите упор лёжа', 'Выпрямите руки', 'Выпрямите ноги', 'Опуститесь вниз', 'Поднимитесь вверх']) {
   check(`отжимания: подсказка «${phrase}»`, pushupHints.includes(phrase), pushupHints.join(' / '));
 }
+
+/* Подсказки — инструкция к текущей позе, а не «сдвиньте точку левого колена левее».
+   По координате сустава непонятно, что делать; человеку нужно движение целиком. */
+const hintRun = (spec, metrics, frames, dt = 166) => {
+  const counter = new PoseSequenceCounter(spec, { target: () => null, figures: {} });
+  const said = [];
+  let t = 0;
+  for (let i = 0; i < frames; i += 1) {
+    const [events] = counter.update(t, metrics);
+    for (const e of events) if (e.type === 'hint') said.push(e.msg);
+    t += dt;
+  }
+  return said;
+};
+const burpeeHints = burpeeSpec.poses.flatMap((pose) => (Array.isArray(pose.hint) ? pose.hint : [pose.hint]));
+const saidBurpee = hintRun(burpeeSpec, { knee: 160, trunk: 80, hands_floor: 0.1, hands_overhead: -1.8 }, 60);
+check('подсказка говорит инструкцию к позе',
+      saidBurpee.length > 0 && burpeeHints.includes(saidBurpee[0]),
+      saidBurpee.join(' / '));
+check('подсказок «сдвиньте точку» больше нет',
+      saidBurpee.every((line) => !/сдвиньте|точку/i.test(line)),
+      saidBurpee.join(' / '));
+const pushupSaid = hintRun(pushupSpec, { knee: 170, trunk: 20, elbow: 170 }, 120);
+check('варианты инструкции идут по кругу', pushupSaid.length >= 2 && pushupSaid[0] !== pushupSaid[1],
+      pushupSaid.join(' / '));
+check('варианты инструкции — из файла упражнения',
+      pushupSaid.every((line) => pushupHints.includes(line)), pushupSaid.join(' / '));
+
+// инструкция есть у каждой позы: подсказки по отклонению больше не подстрахуют
+const silent = catalog.flatMap((spec) => (spec.poses || [])
+  .filter((pose) => !(Array.isArray(pose.hint) ? pose.hint.filter(Boolean).length : (pose.hint || '').trim()))
+  .map((pose) => `${spec.name}: ${pose.name}`));
+check('у каждой позы есть инструкция', silent.length === 0, silent.join(', '));
 
 // 19. счёт повторов голосом — по-русски, как и подсказки
 check('1 → один', ruNumber(1) === 'один', ruNumber(1));

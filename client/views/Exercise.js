@@ -30,6 +30,7 @@ import HandPointer from '../components/common/HandPointer.js';
 import PanelToggle from '../components/camera/PanelToggle.js';
 import SidePanel from '../components/panel/Panel.js';
 import { useExerciseStore } from '../stores/exercise.js';
+import { useSettingsStore } from '../stores/settings.js';
 import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
 import { isItemComplete, itemTarget, planRows } from '../trainings/index.js';
@@ -44,6 +45,7 @@ export default defineComponent({
     const route = useRoute();
     const router = useRouter();
     const exercise = useExerciseStore();
+    const settings = useSettingsStore();
     const training = useTrainingStore();
     const ui = useUiStore();
 
@@ -452,7 +454,7 @@ export default defineComponent({
 
     return {
       exercise, training, run, isRest, restLeft, nextLabel, next, skipRest, leaveToTraining,
-      replayTarget, counting, toggleCounting, uiMode, startLabel, panelOpen, togglePanel,
+      replayTarget, counting, toggleCounting, uiMode, startLabel, panelOpen, togglePanel, settings,
       toggleBars, headerTitle, segments, restHint, restProgress,
       tabMode, tabEl, posesTop,
     };
@@ -501,6 +503,6 @@ export default defineComponent({
     </div>
 
     <!-- указатель рукой: только когда счёт стоит — кнопки и план нажимаются им же -->
-    <hand-pointer v-if="uiMode" />
+    <hand-pointer v-if="uiMode && settings.gestures" />
   </div>`,
 });

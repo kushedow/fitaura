@@ -11,17 +11,6 @@ import { pyRound } from './geometry.js';
 export const TARGET_JOINTS = ['head', 'l_sho', 'r_sho', 'l_elb', 'r_elb', 'l_wri', 'r_wri',
   'l_hip', 'r_hip', 'l_kne', 'r_kne', 'l_ank', 'r_ank'];
 
-// Как называть точку в голосовой подсказке
-export const HINT_JOINTS = {
-  0: 'голову',
-  1: 'левого плеча', 2: 'правого плеча',
-  3: 'левого локтя', 4: 'правого локтя',
-  5: 'левого запястья', 6: 'правого запястья',
-  7: 'левого бедра', 8: 'правого бедра',
-  9: 'левого колена', 10: 'правого колена',
-  11: 'левой стопы', 12: 'правой стопы',
-};
-
 /** Хранилище figures.json: { figures: {...}, palette: {...} }. */
 export class FigureBook {
   constructor(data) {
@@ -122,35 +111,4 @@ export function poseHint(hint, index = 0) {
     return list[((index % list.length) + list.length) % list.length];
   }
   return typeof hint === 'string' ? hint : '';
-}
-
-/** Какая точка «промахнулась» сильнее всех (с учётом повторов подсказок). */
-export function pickHint(errors, rank = 0, minError = 0.18, headMinError = 0.45) {
-  if (!errors || !errors.length) return null;
-  const candidates = errors
-    .filter((e) => e[3] >= (e[0] === 0 ? headMinError : minError))
-    .sort((a, b) => b[3] - a[3]);
-  if (!candidates.length) return null;
-  // повторные подсказки — про следующую по величине промаха точку, а не то же самое
-  return candidates[Math.min(rank, candidates.length - 1)];
-}
-
-/**
- * Голосовая подсказка по самой «промахнувшейся» точке эталонной позы.
- * Голова проверяется с большим порогом: её положение в иллюстрациях приблизительное.
- */
-export function buildHint(errors, minError = 0.18, headMinError = 0.45, rank = 0) {
-  const chosen = pickHint(errors, rank, minError, headMinError);
-  if (chosen === null) return null;
-  const [idx, dx, dy] = chosen;
-  const name = HINT_JOINTS[idx] || 'точки';
-  const targetObj = idx === 0 ? name : `точку ${name}`;
-  // вертикаль важнее: «поднимите/опустите», иначе «сдвиньте вправо/влево»
-  if (Math.abs(dy) >= Math.abs(dx) * 0.8) {
-    const verb = dy < 0 ? 'Поднимите' : 'Опустите';
-    const tail = dy < 0 ? 'выше' : 'ниже';
-    return `${verb} ${targetObj} ${tail}`;
-  }
-  const tail = dx < 0 ? 'правее' : 'левее';
-  return `Сдвиньте ${targetObj} ${tail}`;
 }

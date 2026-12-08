@@ -12,9 +12,10 @@ import { FigureBook } from '../engine/figures.js';
 import { FrameProcessor } from '../engine/pipeline.js';
 import { armsCrossed, CROSSED_HOLD_MS } from '../engine/gestures.js';
 import { ensureFigures, figures } from '../figures.js';
-import { createLivePose } from '../pose-live.js';
+import { createLivePose, delegate } from '../pose-live.js';
 import { useCameraStore } from './camera.js';
 import { useUiStore } from './ui.js';
+import { useSettingsStore } from './settings.js';
 
 /* Как часто повторять голосом «встаньте боком / лицом / чтобы вас было видно»: этого
    хватает, чтобы человек услышал подсказку, но она не превращается в заевшую пластинку. */
@@ -107,6 +108,10 @@ export const useExerciseStore = defineStore('exercise', {
     local: false,          // счёт идёт в браузере: сервер не настроен
     detectError: '',       // что говорит браузерное распознавание (пусто — всё хорошо)
     sentAt: [],             // когда ушли кадры: по ним считается фактическая частота
+    /* Сколько миллисекунд занимает кадр по частям: распознавание модели и наш движок
+       (метрики, позы, счёт, запись). Скользящее среднее — по нему видно, где потолок. */
+    timing: { detect: 0, engine: 0, apply: 0 },
+    delegate: '',           // 'GPU' или 'CPU' — на чём считает модель
     // записи повторов для окна replay: { [exerciseId]: { aspect, reps: [frames…] } }
     // В localStorage не сохраняем — это память сессии, чтобы не раздувать хранилище.
     replays: {},
@@ -157,6 +162,18 @@ export const useExerciseStore = defineStore('exercise', {
     inferFps() {
       const spec = this.exercise?.infer_fps;
       return typeof spec === 'number' ? spec : FPS_DEFAULT;
+    },
+    /* Потолок частоты для текущего режима: это второе число в плашке «X/Y».
+       Считаем именно потолок режима, а не «желаемую» частоту из файла: в паузе это 20,
+       пока человека не видно — 1, а при `infer_fps: 0` («как можно чаще») потолок задаёт
+       сама камера, потому что лишних кадров взять негде. */
+    fpsLimit() {
+      if (this.paused) return FPS_PAUSED;
+      if (this.missStreak >= IDLE_AFTER_MISSES) return FPS_IDLE;
+      const target = this.inferFps;
+      if (target > 0) return target;
+      const camera = useCameraStore();
+      return camera.fps || 30;
     },
     /** Фактическая частота за последнюю секунду — видно, догоняем ли цель. */
     fpsNow: (s) => {
@@ -441,6 +458,12 @@ export const useExerciseStore = defineStore('exercise', {
      * расходятся ни в поведении, ни в подписи.
      */
     _trackArmsCrossed() {
+      // жест — часть управления рукой: выключили его в настройках, значит пауза только кнопкой
+      if (!useSettingsStore().gestures) {
+        this.crossedSince = 0;
+        this.crossedFired = false;
+        return;
+      }
       const on = armsCrossed(this.landmarks);
       const now = performance.now();
       if (!on) {
@@ -666,6 +689,10 @@ export const useExerciseStore = defineStore('exercise', {
           this.detectError = pose.error || '';
           this.landmarks = pose.landmarks || null;
           this.detected = Boolean(pose.detected);
+          // В паузе кадры тоже считаются: плашка «X/Y» показывает частоту распознавания,
+          // а не только счёт. Иначе на паузе было бы «0/20» при живом скелете.
+          this.sentAt.push(performance.now());
+          if (this.sentAt.length > 60) this.sentAt.splice(0, this.sentAt.length - 60);
         }
         this._timer = setTimeout(() => this._loop(), 1000 / FPS_PAUSED);
         return;
@@ -680,6 +707,7 @@ export const useExerciseStore = defineStore('exercise', {
           return;
         }
         const pose = livePose.detect(this.video, started);
+        const afterDetect = performance.now();
         // Ошибку распознавания не глотаем: иначе «не вижу человека» и «модель упала»
         // выглядят одинаково — человек просто стоит и ничего не происходит.
         this.detectError = pose.error || '';
@@ -693,10 +721,14 @@ export const useExerciseStore = defineStore('exercise', {
             t: Math.round(started - this.t0),
             viewOverride: 'auto',
           });
+          const afterEngine = performance.now();
           this.frames += 1;
+          this.delegate = delegate;
           this.sentAt.push(performance.now());
           if (this.sentAt.length > 60) this.sentAt.splice(0, this.sentAt.length - 60);
           this._apply(data);
+          this._measure(afterDetect - started, afterEngine - afterDetect,
+            performance.now() - afterEngine);
           this._timer = setTimeout(() => this._loop(), 1000 / this.currentFps());
           return;
         }
@@ -713,6 +745,15 @@ export const useExerciseStore = defineStore('exercise', {
       const elapsed = performance.now() - started;
       // fps = 0 — без паузы: следующий кадр сразу после ответа сервера
       this._timer = setTimeout(() => this._loop(), fps > 0 ? Math.max(0, 1000 / fps - elapsed) : 0);
+    },
+
+    /** Скользящее среднее по частям кадра: детект модели, движок, применение к экрану. */
+    _measure(detect, engine, apply) {
+      const k = 0.2;
+      const t = this.timing;
+      t.detect += (detect - t.detect) * k;
+      t.engine += (engine - t.engine) * k;
+      t.apply += (apply - t.apply) * k;
     },
 
     _apply(data) {

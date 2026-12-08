@@ -23,7 +23,6 @@
   "counter": "poses",
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
-  "max_step_ms": 6000,
   "view": "side",
   "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
   "requires_basis": "image",
@@ -38,22 +37,23 @@
   "poses": [
     {
       "name": "Лежит",
-      "figure": "situp_down",
-      "hold_ms": 200,
+      "hint": "Лягте на спину, руки вдоль тела, ноги прямые",
       "when": {
         "trunk_min": 70,
         "hip_l_min": 150
-      }
+      },
+      "figure": "situp_down",
+      "hold_ms": 200
     },
     {
       "name": "Ноги вверх",
-      "figure": "leg_raise",
-      "hold_ms": 200,
+      "hint": "Поднимайте прямые ноги до вертикали",
       "when": {
         "trunk_min": 70,
         "hip_l_max": 80
       },
-      "hint": "Поднимайте прямые ноги до вертикали"
+      "figure": "leg_raise",
+      "hold_ms": 200
     }
   ]
 }

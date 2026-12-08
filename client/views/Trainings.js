@@ -15,6 +15,8 @@
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useExerciseStore } from '../stores/exercise.js';
+import { useSettingsStore } from '../stores/settings.js';
+import GearIcon from '../components/common/GearIcon.js';
 import { useTrainingStore } from '../stores/training.js';
 import {
   TRAINING_TAGS, firstExerciseIndex, getTraining, trainingsByTag, validateTrainings,
@@ -30,10 +32,11 @@ const VISIBLE = 3;        // сколько карточек в ряду до «
 
 export default defineComponent({
   name: 'TrainingsView',
-  components: { HandPointer, TrainingCard, TabShape },
+  components: { GearIcon, HandPointer, TrainingCard, TabShape },
   setup() {
     const router = useRouter();
     const exercise = useExerciseStore();
+    const settings = useSettingsStore();
     const training = useTrainingStore();
 
     /** Что раскрыто: id категории → «показать больше» нажато. */
@@ -111,7 +114,7 @@ export default defineComponent({
     });
 
     return {
-      current, sections, problems, open, openSettings, toggleSection,
+      current, sections, problems, open, openSettings, toggleSection, settings,
     };
   },
   template: `
@@ -125,15 +128,17 @@ export default defineComponent({
       <h1 class="workouts__title t-hero font-bold tracking-tight text-center">Тренировки</h1>
 
       <div class="workouts__actions flex items-center justify-end gap-3">
-        <!-- справа наверху: адрес сервера и токен (по умолчанию пусто — работаем локально).
-             На кнопке только шестерёнка: слово «Настройки» живёт в подсказке и для
-             скринридера — рядом с названием экрана оно занимало место зря. -->
-        <button class="workouts__settings cursor-pointer rounded-2xl bg-slate-800/80 px-5 py-3
-                       text-slate-100 transition
-                       hover:bg-emerald-500/20 ring-1 ring-slate-700 hover:ring-emerald-400/60"
+        <!-- Справа наверху только шестерёнка: слово «Настройки» живёт в подсказке и для
+             скринридера. Кнопка прозрачная — ни фона, ни рамки, ни подчёркивания: на
+             тёмном фоне читается сам знак, а плашка вокруг него спорила с заголовком.
+             Иконка векторная (GearIcon), размер — вдвое больше текста (72 px). -->
+        <button class="workouts__settings cursor-pointer border-0 bg-transparent p-0
+                       text-slate-300 no-underline transition hover:text-emerald-300"
                 data-pointer-click
                 title="Настройки" aria-label="Настройки"
-                @click="openSettings">⚙</button>
+                @click="openSettings">
+          <gear-icon class="workouts__gear w-[72px] h-[72px] block" />
+        </button>
       </div>
     </header>
 
@@ -183,6 +188,6 @@ export default defineComponent({
       {{ problems.join(' · ') }}
     </p>
 
-    <hand-pointer />
+    <hand-pointer v-if="settings.gestures" />
   </div>`,
 });

@@ -28,7 +28,6 @@
   "counter": "poses",
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
-  "max_step_ms": 6000,
   "view": "front",
   "view_hint": "Встаньте в планку лицом к камере, чтобы были видны плечи и колени",
   "requires_basis": "hip_line",
@@ -43,8 +42,7 @@
   "poses": [
     {
       "name": "Планка",
-      "figure": "plank_front",
-      "hold_ms": 200,
+      "hint": "Ровная линия от пяток до макушки",
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -52,12 +50,12 @@
         "elbow_r_min": 145,
         "wrist_span_min": 0.45
       },
-      "hint": "Ровная линия от пяток до макушки"
+      "figure": "plank_front",
+      "hold_ms": 200
     },
     {
       "name": "Касание правой рукой",
-      "figure": "plank_tap_front",
-      "hold_ms": 200,
+      "hint": "Кисть к противоположному плечу, таз не заваливается",
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -65,12 +63,12 @@
         "elbow_r_max": 120,
         "wrist_span_max": 0.3
       },
-      "hint": "Кисть к противоположному плечу, таз не заваливается"
+      "figure": "plank_tap_front",
+      "hold_ms": 200
     },
     {
       "name": "Планка",
-      "figure": "plank_front",
-      "hold_ms": 200,
+      "hint": "Вернитесь в планку",
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -78,12 +76,12 @@
         "elbow_r_min": 145,
         "wrist_span_min": 0.45
       },
-      "hint": "Вернитесь в планку"
+      "figure": "plank_front",
+      "hold_ms": 200
     },
     {
       "name": "Касание левой рукой",
-      "figure": "plank_tap_front",
-      "hold_ms": 200,
+      "hint": "Теперь другая рука — и снова в планку",
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -91,12 +89,12 @@
         "elbow_l_max": 120,
         "wrist_span_max": 0.3
       },
-      "hint": "Теперь другая рука — и снова в планку"
+      "figure": "plank_tap_front",
+      "hold_ms": 200
     },
     {
       "name": "Планка",
-      "figure": "plank_front",
-      "hold_ms": 200,
+      "hint": "Вернитесь в планку",
       "when": {
         "trunk_min": 70,
         "knee_min": 150,
@@ -104,7 +102,8 @@
         "elbow_r_min": 145,
         "wrist_span_min": 0.45
       },
-      "hint": "Повтор закончен"
+      "figure": "plank_front",
+      "hold_ms": 200
     }
   ]
 }

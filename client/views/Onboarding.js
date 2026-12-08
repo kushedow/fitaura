@@ -16,6 +16,7 @@ import { computed, defineComponent, onBeforeUnmount, onMounted, ref, watch } fro
 import { useRouter } from 'vue-router';
 import { usePointerStore } from '../stores/pointer.js';
 import { useCameraStore } from '../stores/camera.js';
+import { useSettingsStore } from '../stores/settings.js';
 import {
   gestureSeen, saySequence, soundUnlocked, speechProblem, speechWorked, unlockByButton,
   warmVoice, voiceLabel,
@@ -36,6 +37,7 @@ export default defineComponent({
     const router = useRouter();
     const pointer = usePointerStore();
     const camera_ = useCameraStore();
+    const settings = useSettingsStore();
     const progress = ref(0);
     const finished = ref(false);
     let raf = 0;
@@ -100,22 +102,26 @@ export default defineComponent({
       { id: 'sound', name: 'Включение звука', ...sound.value },
     ].map((item) => ({ ...item, text: line(item) })));
 
-    /* Кольцо: пока ладонь видна — набираем, ушла — гасим. */
+    /** Уйти в ленту тренировок: так делают и удержанная ладонь, и кнопка «Продолжить». */
+    function toWorkouts() {
+      if (finished.value) return;
+      finished.value = true;
+      saySequence(['Продолжаем.']);
+      router.push({ name: 'workouts' });
+    }
+
+    /* Кольцо: пока ладонь видна — набираем, ушла — гасим. Работает только когда
+       управление жестами включено: по умолчанию оно выключено, и тогда в ленту ведёт
+       обычная кнопка — иначе человек без жестов не смог бы пройти дальше. */
     function tick(now) {
       const dt = previous ? Math.min(120, now - previous) : 16;
       previous = now;
-      const take = HOLD_MS;
-      const fade = FADE_MS;
       if (!finished.value) {
-        if (pointer.seen) {
-          progress.value = Math.min(1, progress.value + dt / take);
-          if (progress.value >= 1 && !finished.value) {
-            finished.value = true;
-            saySequence(['Продолжаем.']);
-            router.push({ name: 'workouts' });
-          }
+        if (settings.gestures && pointer.seen) {
+          progress.value = Math.min(1, progress.value + dt / HOLD_MS);
+          if (progress.value >= 1) toWorkouts();
         } else {
-          progress.value = Math.max(0, progress.value - dt / fade);
+          progress.value = Math.max(0, progress.value - dt / FADE_MS);
         }
       }
       raf = requestAnimationFrame(tick);
@@ -132,6 +138,7 @@ export default defineComponent({
        не умеет её видеть. */
     const hint = computed(() => {
       if (pointer.blocked) return pointer.blocked;
+      if (!settings.gestures) return 'Нажмите «Продолжить» — жесты выключены в настройках';
       if (vision.value.state !== 'ready') return 'Готовим камеру';
       if (progress.value > 0.02) return 'Держите ладонь';
       return 'Покажите ладонь, чтобы продолжить';
@@ -149,14 +156,14 @@ export default defineComponent({
 
     return {
       progress, hint, checklist, camera, vision, speech, sound, soundButton, soundProblem,
-      unlockSound, voiceLabel, pointer,
+      unlockSound, voiceLabel, pointer, settings, toWorkouts,
     };
   },
   template: `
   <div class="onboarding page-backdrop">
     <!-- камера нужна для распознавания ладони, но кадр не показываем: смотрим на кольцо -->
     <camera-view class="onboarding__camera" />
-    <hand-pointer :show-cursor="false" />
+    <hand-pointer :show-cursor="false" :control="settings.gestures" />
 
     <div class="onboarding__card">
       <card-shape class="onboarding__shape" :bevel="56" :radius="20" />
@@ -182,8 +189,12 @@ export default defineComponent({
 
       <!-- правая колонка: ладонь и заполняющееся кольцо -->
       <div class="onboarding__palm">
-        <palm-ring :progress="progress" :seen="pointer.seen" />
+        <palm-ring :progress="progress" :seen="settings.gestures && pointer.seen" />
         <p class="onboarding__hint t-small">{{ hint }}</p>
+
+        <!-- жесты выключены (по умолчанию): дальше ведёт обычная кнопка -->
+        <button v-if="!settings.gestures" class="onboarding__start t-small" type="button"
+                data-pointer-click @click="toWorkouts">Продолжить</button>
 
         <button v-if="soundButton" class="onboarding__sound t-small" type="button"
                 data-pointer-click @click="unlockSound">🔊 включить звук</button>

@@ -1,10 +1,14 @@
-"""Онбординг: одна карточка — загрузка зрения и речи, распознавание ладони, переход в ленту.
+"""Онбординг: одна карточка — загрузка зрения и речи, ладонь или кнопка, переход в ленту.
 
 Камеру и распознавание подменяем так же, как в `test_pointer.py` (заглушка скелета и
-класс `Pointer`), поэтому проверяется настоящий путь: главная → карточка → чеклист
-загрузки → ладонь в кадре → кольцо заполняется за ~2 с → `/workouts`. Заодно проверяются
-мелочи, которые легко сломать: старые адреса шагов уводят на карточку, без руки перехода
-нет, а если убрать руку на середине — кольцо гаснет и перехода тоже нет.
+класс `Pointer`), поэтому проверяется настоящий путь. Проверяются оба режима:
+
+  * управление жестами выключено (по умолчанию) — дальше ведёт кнопка «Продолжить»,
+    поднятая рука кольцо не заполняет;
+  * управление включено — ладонь в кадре заполняет кольцо за ~2 с и уводит в ленту.
+
+Заодно проверяются мелочи: чеклист и проценты, звук по настоящему клику, геометрия
+карточки, редиректы старых адресов шагов.
 
     python3 tests/test_init.py --url http://127.0.0.1:8765
     python3 tests/test_init.py --url http://127.0.0.1:8765 --chrome "/Applications/…"
@@ -37,6 +41,10 @@ SPEECH = tp_voice.VOICE_WORKER_STUB
 # раньше, чем тест успеет посмотреть состояние «руки нет».
 PARK = "window.__pose = { on: false, x: 0.5, y: 0.5, z: -0.4 };"
 HAND = "window.__pose = { on: true, x: 0.5, y: 0.45, z: -0.4 };"
+
+# настройка управления жестами: ставим её явно, чтобы тест не зависел от прошлых прогонов
+GESTURES_OFF = "localStorage.setItem('fitaura.settings', JSON.stringify({ gestures: false }));"
+GESTURES_ON = "localStorage.setItem('fitaura.settings', JSON.stringify({ gestures: true }));"
 
 PINIA = "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia.state.value"
 
@@ -74,10 +82,32 @@ def main() -> int:
         return 0
 
     report = {"fails": []}
+
+    # 0. заводское состояние: в браузере без заглушек и с чистым localStorage жесты
+    #    выключены, поэтому дальше ведёт кнопка, а не ладонь
+    plain = cdp.Browser(cdp.find_chrome())
+    try:
+        plain.open(BASE + "/init")
+        plain.wait_js("!!document.querySelector('.onboarding__card')", 25)
+        time.sleep(0.8)
+        stored = plain.js("localStorage.getItem('fitaura.settings')")
+        default_on = plain.js(f"{PINIA}.settings.gestures")
+        cdp.check(report, 'управление жестами по умолчанию выключено',
+                  default_on is False and stored in (None, '{}'), f'{default_on} / {stored}')
+        cdp.check(report, 'при выключенных жестах есть кнопка «Продолжить»',
+                  (plain.js("(document.querySelector('.onboarding__start') || {}).textContent || ''")
+                   .strip() == 'Продолжить'))
+        hint_text = plain.js("(document.querySelector('.onboarding__hint') || {}).textContent || ''")
+        hint_text = (hint_text or "").strip()
+        cdp.check(report, 'про ладонь при выключенных жестах не просят',
+                  'ладонь' not in hint_text.lower(), hint_text)
+    finally:
+        plain.close()
+
     p = tp.Pointer(report, extra=SPEECH + PARK)
     try:
         print("проверяю онбординг:")
-        p.b.open(BASE + "/")
+        p.b.open(BASE + "/init")
         ok = p.b.wait_js("!!document.querySelector('.onboarding__card')", 25)
         cdp.check(report, 'главная открывает карточку онбординга', bool(ok), p.b.js(PATH))
         cdp.check(report, 'адрес карточки — /init', p.b.js(PATH) == '/init', p.b.js(PATH))
@@ -178,6 +208,34 @@ def main() -> int:
         cdp.check(report, 'подсказка просит показать ладонь',
                   'ладонь' in hint(p).lower(), hint(p))
         cdp.check(report, 'кольцо пустое', (p.b.js(RING) or 0) < 12, str(p.b.js(RING)))
+
+        # выключаем жесты: появляется кнопка, а рука кольцо не заполняет
+        p.b.js("""(async () => { const m = await import('/stores/settings.js');
+            m.useSettingsStore().toggleGestures(false); return true; })()""")
+        time.sleep(0.3)
+        cdp.check(report, 'выключили жесты — появилась кнопка «Продолжить»',
+                  (p.b.js("(document.querySelector('.onboarding__start') || {}).textContent || ''")
+                   .strip() == 'Продолжить'), str(p.b.js("!!document.querySelector('.onboarding__start')")))
+        cdp.check(report, 'настройка сохранилась в localStorage',
+                  p.b.js("JSON.parse(localStorage.getItem('fitaura.settings')).gestures") is False)
+        p.b.js(HAND)
+        time.sleep(1.6)
+        cdp.check(report, 'без жестов поднятая рука кольцо не заполняет',
+                  (p.b.js(RING) or 0) < 12, str(p.b.js(RING)))
+        p.b.js(PARK)
+        p.b.js("document.querySelector('.onboarding__start').click()")
+        cdp.check(report, 'кнопка «Продолжить» уводит в ленту',
+                  bool(cdp.wait_for(lambda: p.b.js(PATH) == '/workouts', 8)), p.b.js(PATH))
+
+        # 2. включаем управление жестами: кнопка исчезает, ладонь заполняет кольцо
+        p.b.open(BASE + "/init")
+        p.b.wait_js("!!document.querySelector('.onboarding__card')", 25)
+        p.b.js("""(async () => { const m = await import('/stores/settings.js');
+            m.useSettingsStore().toggleGestures(true); return true; })()""")
+        p.b.wait_js("document.querySelector('.onboarding__item').dataset.state === 'ready'", 30)
+        cdp.check(report, 'включили жесты — кнопки нет',
+                  not p.b.js("!!document.querySelector('.onboarding__start')"))
+        p.b.js(PARK)
 
         # поднимаем руку: кольцо заполняется монотонно и приводит в ленту за ~2 с
         p.b.js(HAND)

@@ -25,7 +25,6 @@
   "counter": "poses",
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
-  "max_step_ms": 6000,
   "view": "side",
   "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
   "requires_basis": "image",
@@ -40,23 +39,23 @@
   "poses": [
     {
       "name": "Присед",
-      "figure": "crouch",
-      "hold_ms": 200,
+      "hint": "Присядьте: таз ниже, колени согнуты",
       "when": {
         "knee_max": 115,
         "hip_height_max": 1.6
       },
-      "hint": "Опуститесь глубже"
+      "figure": "crouch",
+      "hold_ms": 200
     },
     {
       "name": "Прыжок",
-      "figure": "jump",
-      "hold_ms": 200,
+      "hint": "Выпрыгните выше и выпрямитесь",
       "when": {
         "knee_min": 160,
         "trunk_max": 25
       },
-      "hint": "Выпрыгните выше и выпрямитесь"
+      "figure": "jump",
+      "hold_ms": 200
     }
   ]
 }

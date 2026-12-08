@@ -55,6 +55,18 @@ export default defineComponent({
     const hintTone = computed(() => (frameHint.value && !props.hint ? 'warn' : 'hint'));
     const counterUnit = computed(() => (exercise.isHold ? 'удержаний' : 'повторов'));
 
+    /* Разбивка кадра по частям — ответ на вопрос «почему кадров мало»: сколько занимает
+       модель, сколько наш движок и сколько показ. Строка всегда в подсказке плашки,
+       а на экране — только по ?diag=1. */
+    const diag = new URLSearchParams(window.location.search).has('diag');
+    const timingLine = computed(() => {
+      const t = exercise.timing || {};
+      const ms = (v) => Math.round(v || 0);
+      const where = exercise.delegate ? ' · модель ' + exercise.delegate : '';
+      return 'детект ' + ms(t.detect) + ' мс · движок ' + ms(t.engine)
+        + ' мс · экран ' + ms(t.apply) + ' мс' + where;
+    });
+
     /* Кнопка нужна только тому, кто совсем не трогает мышь и клавиатуру: любой настоящий
        жест в приложении (`gestureSeen`) сам разблокирует звук. Указатель рукой живёт на
        синтетических событиях — активации они не дают, поэтому кнопка и остаётся запасным
@@ -67,6 +79,7 @@ export default defineComponent({
 
     return {
       exercise, ui, video, canvas, hintText, hintTone, frameHint, counterUnit,
+      diag, timingLine,
       needSound, problem, loadVoiceAgain,
       unlockSound: unlockByButton,
     };
@@ -131,11 +144,18 @@ export default defineComponent({
       </div>
 
       <div class="stage__chips flex w-full items-end justify-between gap-3">
+        <!-- Частота распознавания как «фактическая/потолок режима»: сразу видно, догоняем
+             ли мы предел (12/12) или упираемся в стоимость кадра (7/12). Размер задан
+             в index.html — плашка осознанно крупная, её видно боковым зрением. -->
         <span v-if="exercise.running"
-              class="stage__fps rounded-lg bg-slate-950/75 px-3 py-1
-                     tabular-nums text-slate-200 backdrop-blur-sm">
-          {{ exercise.fpsNow }} к/с
+              class="stage__fps rounded-xl bg-slate-950/80
+                     tabular-nums text-slate-200 backdrop-blur-sm"
+              :title="timingLine">
+          {{ exercise.fpsNow }}<span class="stage__fps-sep">/</span>{{ exercise.fpsLimit }}<span
+            class="stage__fps-unit"> FPS</span>
         </span>
+        <!-- ?diag=1 в адресе — та же разбивка на экране: видно, что именно тормозит -->
+        <span v-if="exercise.running && diag" class="stage__diag t-caption">{{ timingLine }}</span>
         <span v-else></span>
 
         <rep-counter v-if="exercise.running && exercise.recognized"

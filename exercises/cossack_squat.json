@@ -24,7 +24,6 @@
   "counter": "poses",
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
-  "max_step_ms": 6000,
   "view": "front",
   "view_hint": "Встаньте фронтально к камере, чтобы были видны колени",
   "requires_basis": "hip_line",
@@ -39,61 +38,61 @@
   "poses": [
     {
       "name": "Широкая стойка",
-      "figure": "cossack_stand",
-      "hold_ms": 200,
+      "hint": "Ноги шире плеч, носки наружу",
       "when": {
         "ankle_span_min": 1.0,
         "knee_l_min": 145,
         "knee_r_min": 145,
         "hip_height_min": 1.15
       },
-      "hint": "Ноги шире плеч, носки наружу"
+      "figure": "cossack_stand",
+      "hold_ms": 200
     },
     {
       "name": "Присед влево",
-      "figure": "cossack_down",
-      "hold_ms": 200,
+      "hint": "Таз к левой пятке, правая нога прямая",
       "when": {
         "ankle_span_min": 1.0,
         "knee_l_max": 115,
         "knee_r_min": 145
       },
-      "hint": "Таз к левой пятке, правая нога прямая"
+      "figure": "cossack_down",
+      "hold_ms": 200
     },
     {
       "name": "Широкая стойка",
-      "figure": "cossack_stand",
-      "hold_ms": 200,
+      "hint": "Вернитесь в центр",
       "when": {
         "ankle_span_min": 1.0,
         "knee_l_min": 145,
         "knee_r_min": 145,
         "hip_height_min": 1.15
       },
-      "hint": "Вернитесь в центр"
+      "figure": "cossack_stand",
+      "hold_ms": 200
     },
     {
       "name": "Присед вправо",
-      "figure": "cossack_down_r",
-      "hold_ms": 200,
+      "hint": "Теперь к правой пятке — и снова в центр",
       "when": {
         "ankle_span_min": 1.0,
         "knee_r_max": 115,
         "knee_l_min": 145
       },
-      "hint": "Теперь к правой пятке — и снова в центр"
+      "figure": "cossack_down_r",
+      "hold_ms": 200
     },
     {
       "name": "Широкая стойка",
-      "figure": "cossack_stand",
-      "hold_ms": 200,
+      "hint": "Вернитесь в центр",
       "when": {
         "ankle_span_min": 1.0,
         "knee_l_min": 145,
         "knee_r_min": 145,
         "hip_height_min": 1.15
       },
-      "hint": "Повтор закончен"
+      "figure": "cossack_stand",
+      "hold_ms": 200
     }
   ]
 }

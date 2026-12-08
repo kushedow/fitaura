@@ -26,7 +26,6 @@
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
   "match_grace_ms": 300,
-  "max_step_ms": 6000,
   "view": "front",
   "view_hint": "Встаньте фронтально и отойдите так, чтобы разведённые руки и ноги влезали в кадр",
   "requires_basis": "hip_line",

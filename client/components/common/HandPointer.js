@@ -92,6 +92,11 @@ export default defineComponent({
        включить кольцо ладони, а курсор поверх карточки выглядел бы как чужой элемент.
        Распознавание при этом работает точно так же — выключается только отрисовка. */
     showCursor: { type: Boolean, default: true },
+    /* Управлять ли интерфейсом жестами: наведение, нажатие удержанием, автолистание,
+       жест «скрещённые руки». Настройка по умолчанию выключена — тогда указатель только
+       считает камеру и скелет (экраны показывают по нему загрузку), но ничего не нажимает:
+       на обычном компьютере мышью и тачпадом пользоваться привычнее. */
+    control: { type: Boolean, default: true },
   },
   setup(props) {
     const ui = useUiStore();
@@ -330,8 +335,10 @@ export default defineComponent({
         cursor.x += dx * k;
         cursor.y += dy * k;
       }
-      holdStep(now);
-      autoScroll(now, dt);                       // рука у кромки — страница листается
+      if (props.control) {
+        holdStep(now);                           // прицел и нажатие удержанием
+        autoScroll(now, dt);                     // рука у кромки — страница листается
+      }
       if (now - pointer.at > 50) pointer.move(cursor.x, cursor.y);
     }
 
@@ -481,7 +488,7 @@ export default defineComponent({
       const ctx = el.getContext('2d');
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, el.width, el.height);
-      if (!cursor.seen || !props.showCursor) return;
+      if (!cursor.seen || !props.showCursor || !props.control) return;
 
       const x = cursor.x * dpr;
       const y = cursor.y * dpr;

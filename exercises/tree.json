@@ -26,7 +26,6 @@
   "sequence_mode": "hold",
   "step_hold_ms": 400,
   "release_ms": 400,
-  "max_step_ms": 30000,
   "view": "front",
   "view_hint": "Встаньте фронтально к камере, руки над головой",
   "requires_basis": "hip_line",
@@ -37,7 +36,7 @@
     {
       "id": "one_leg",
       "name": "Опорная нога",
-      "hint": "Стоим на одной ноге, вторую отрываем от пола",
+      "hint": "Встаньте на одну ногу, вторую оторвите от пола",
       "when": {
         "foot_lift_min": 0.35
       },

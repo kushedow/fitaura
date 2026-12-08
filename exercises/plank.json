@@ -30,7 +30,6 @@
   "step_hold_ms": 400,
   "release_ms": 400,
   "match_grace_ms": 300,
-  "max_step_ms": 30000,
   "view": "side",
   "view_hint": "Встаньте боком к камере, в кадре должны быть и ладони, и стопы",
   "requires_basis": "image",

@@ -24,7 +24,6 @@
   "counter": "poses",
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
-  "max_step_ms": 6000,
   "view": "side",
   "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
   "requires_basis": "image",
@@ -39,21 +38,22 @@
   "poses": [
     {
       "name": "Стоит на одной",
-      "figure": "pistol_stand",
-      "hold_ms": 200,
+      "hint": "Встаньте на одну ногу, вторую вытяните вперёд",
       "when": {
         "knee_min": 160
-      }
+      },
+      "figure": "pistol_stand",
+      "hold_ms": 200
     },
     {
       "name": "Присед на одной",
-      "figure": "pistol_down",
-      "hold_ms": 250,
+      "hint": "Опускайтесь медленнее, вторая нога впереди",
       "when": {
         "knee_max": 110,
         "hip_height_max": 1.5
       },
-      "hint": "Опускайтесь медленнее, вторая нога впереди"
+      "figure": "pistol_down",
+      "hold_ms": 250
     }
   ]
 }

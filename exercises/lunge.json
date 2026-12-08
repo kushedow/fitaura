@@ -26,7 +26,6 @@
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
   "match_grace_ms": 300,
-  "max_step_ms": 8000,
   "view": "side",
   "view_hint": "Встаньте боком, чтобы были видны оба колена и стопы",
   "requires_basis": "image",

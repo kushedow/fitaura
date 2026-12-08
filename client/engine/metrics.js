@@ -98,6 +98,11 @@ export function computeMetrics(lms, width, height, viewOverride = 'auto') {
   const kneeOfLifted = angleDeg(pts[liftedKne - 2], pts[liftedKne], pts[lifted]);
 
   const wristsAboveHead = (pts[NOSE][1] - Math.max(pts[L_WRI][1], pts[R_WRI][1])) / torsoPx;
+  /* Насколько кисти выше пола. Пол — линия стоп (землю камера не видит), берём нижнюю
+     кисть: если одна рука закрыта корпусом, вторая всё равно показывает, где руки.
+     ≈ 0 — ладони на полу (берпи, планка), 1.2–1.7 — руки опущены вдоль тела. */
+  const handsFloor = (mid(pts[L_ANK], pts[R_ANK])[1] - Math.max(pts[L_WRI][1], pts[R_WRI][1]))
+    / torsoPx;
   const wristSpan = Math.abs(pts[L_WRI][0] - pts[R_WRI][0]) / torsoPx;
   const ankleSpan = Math.abs(pts[L_ANK][0] - pts[R_ANK][0]) / torsoPx;
 
@@ -122,6 +127,7 @@ export function computeMetrics(lms, width, height, viewOverride = 'auto') {
     foot_reach: round(footReach, 3),
     knee_of_lifted: round(kneeOfLifted, 1),
     hands_overhead: round(wristsAboveHead, 3),
+    hands_floor: round(handsFloor, 3),
     wrist_span: round(wristSpan, 3),
     ankle_span: round(ankleSpan, 3),
     vis_min: round(Math.min(...KEY_POINTS.map((i) => vis[i])), 3),

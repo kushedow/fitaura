@@ -24,7 +24,6 @@
   "counter": "poses",
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
-  "max_step_ms": 6000,
   "view": "front",
   "view_hint": "Встаньте фронтально к камере, чтобы были видны колени",
   "requires_basis": "hip_line",
@@ -39,23 +38,23 @@
   "poses": [
     {
       "name": "Левое колено вверх",
-      "figure": "high_knee_l",
-      "hold_ms": 200,
+      "hint": "Поднимите левое колено выше — до уровня пояса",
       "when": {
         "knee_l_max": 100,
         "knee_r_min": 150
       },
-      "hint": "Колено выше — до уровня пояса"
+      "figure": "high_knee_l",
+      "hold_ms": 200
     },
     {
       "name": "Правое колено вверх",
-      "figure": "high_knee_r",
-      "hold_ms": 200,
+      "hint": "Поднимите правое колено выше — до уровня пояса",
       "when": {
         "knee_r_max": 100,
         "knee_l_min": 150
       },
-      "hint": "Колено выше — до уровня пояса"
+      "figure": "high_knee_r",
+      "hold_ms": 200
     }
   ]
 }

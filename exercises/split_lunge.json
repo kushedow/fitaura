@@ -24,7 +24,6 @@
   "counter": "poses",
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
-  "max_step_ms": 6000,
   "view": "side",
   "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
   "requires_basis": "image",
@@ -39,22 +38,22 @@
   "poses": [
     {
       "name": "Выпад",
-      "figure": "lunge",
-      "hold_ms": 200,
+      "hint": "Колено над стопой, таз ниже",
       "when": {
         "knee_max": 120,
         "hip_height_max": 1.6
       },
-      "hint": "Колено над стопой, таз ниже"
+      "figure": "lunge",
+      "hold_ms": 200
     },
     {
       "name": "Смена прыжком",
-      "figure": "jump",
-      "hold_ms": 200,
+      "hint": "Смените ноги прыжком и мягко приземлитесь",
       "when": {
         "knee_min": 155
       },
-      "hint": "Меняйте ноги мягко"
+      "figure": "jump",
+      "hold_ms": 200
     }
   ]
 }

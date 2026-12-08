@@ -9,6 +9,12 @@
    и держаться hold_ms, чтобы поза считалась «поймана». Позы ловятся строго по порядку;
    когда поймана последняя — повтор засчитан, последовательность начинается заново.
 
+   Главное правило повтора: **внутри повтора назад не ходим**. Пойманная поза остаётся
+   пойманной (её отметка лежит в `caught`, отдельно от шага), шаг только растёт, и
+   ожидаемая поза никогда не бывает отмеченной. Шаг уменьшается и отметки снимаются
+   ровно в одном месте — когда повтор засчитан и круг начинается с начала. Поэтому
+   пропущенная фаза не «перезапускает» повтор: счётчик просто ждёт её.
+
    Два режима (sequence_mode):
      * repeat — циклические упражнения (присед, берпи): после повтора сразу ждём
        первую позу снова;
@@ -18,7 +24,7 @@
 
 import { clamp, pyRound } from './geometry.js';
 import { DEFAULT_SPAN, METRIC_SPANS } from './metrics.js';
-import { buildHint, compareWithTarget, pickHint, poseHint, TARGET_JOINTS } from './figures.js';
+import { compareWithTarget, poseHint } from './figures.js';
 
 /** Разбор ключа условия: "knee_min" -> ["knee", "min"]. */
 function parseCondition(key) {
@@ -34,7 +40,6 @@ export class PoseSequenceCounter {
     this.poses = spec.poses || [];
     this.mode = spec.sequence_mode || 'repeat';
     this.stepHoldMs = spec.step_hold_ms != null ? spec.step_hold_ms : 130;
-    this.maxStepMs = spec.max_step_ms != null ? spec.max_step_ms : 6000;
     this.releaseMs = spec.release_ms != null ? spec.release_ms : 400;
     // допуск на дребезг метрик: короткий сбой не должен обнулять накопленное удержание
     this.matchGraceMs = spec.match_grace_ms != null ? spec.match_grace_ms : 300;
@@ -46,16 +51,18 @@ export class PoseSequenceCounter {
     this.hintEveryMs = spec.hint_every_ms != null ? spec.hint_every_ms : 4000;
     this.tHint = null;
     this.reps = 0;
-    this.partials = 0;
     this.step = 0;
     this.tOk = null;            // с какого момента условие текущей позы выполняется
+    this.okFrames = 0;          // сколько кадров подряд поза совпала
     this.tStep = null;          // с какого момента мы ждём текущую позу
     this.tRep = null;           // начало текущего повтора
-    this.leftStart = false;     // уходили ли из стартовой позы в этом повторе
     this.status = 'running';    // running | done (только hold-режим)
     this.tDone = null;
     this.lastRepMs = null;
     this.progress = new Array(this.poses.length).fill(0.0);   // 0..1 — насколько поза «закрашена»
+    /* Пойманные позы текущего повтора. Храним отдельно от шага: внутри повтора отметка
+       ставится один раз и не снимается — «выполненная поза остаётся выполненной». */
+    this.caught = new Array(this.poses.length).fill(false);
     this.tLastOk = null;        // последний кадр, где поза совпала
     this.hintCount = 0;         // сколько подсказок выдали по текущей позе
     this.tRepDone = null;       // когда закончился последний повтор
@@ -87,7 +94,11 @@ export class PoseSequenceCounter {
       of: this.poses.length, rep: this.reps + 1,
     });
     this.progress[this.step] = 1.0;
+    this.caught[this.step] = true;
     this.step += 1;
+    // шаг ушёл вперёд — окно «круг пройден» больше не нужно, иначе на кадр весь план
+    // показывается выполненным и активной позы нет вовсе
+    if (this.step > 0) this.tRepDone = null;
     this.tOk = null;
     this.tLastOk = null;
     this.tStep = t;
@@ -100,7 +111,7 @@ export class PoseSequenceCounter {
       events.push({ type: 'rep', n: this.reps, tempo_ms: Math.trunc(cycle) });
       this.step = 0;
       this.tRep = t;
-      this.leftStart = false;
+      this.caught = new Array(this.poses.length).fill(false);   // отметки прошлого круга
       this.tRepDone = t;          // открываем окно «все позы закрашены»
       if (this.mode === 'hold') {
         this.status = 'done';
@@ -124,94 +135,72 @@ export class PoseSequenceCounter {
       } else if (this.tDone !== null && (t - this.tDone) >= this.releaseMs) {
         this.status = 'running'; this.step = 0; this.tOk = null;
         this.tStep = t; this.tRep = t;
-        this.leftStart = false;
         this.progress = new Array(this.poses.length).fill(0.0);
+        this.caught = new Array(this.poses.length).fill(false);
         this.tRepDone = null;
       }
       return [events, this.state(m, warn)];
     }
 
-    // окно после повтора: показываем все позы закрашенными, потом чистим прогресс.
-    // Если человек уже поймал первую позу нового круга (step ушёл вперёд) — окно
-    // больше не нужно, дальше показываем обычный прогресс.
-    if (this.tRepDone !== null) {
-      if (this.step > 0) {
-        // первая поза нового круга уже поймана — чистим хвосты прошлого круга
-        this.progress = this.poses.map((_, i) => (i < this.step ? 1.0 : 0.0));
-        this.tRepDone = null;
-      } else if ((t - this.tRepDone) >= this.doneHoldMs) {
-        this.progress = new Array(this.poses.length).fill(0.0);
-        this.tRepDone = null;
-      }
+    /* Окно после повтора: показываем круг пройденным целиком, потом чистим прогресс.
+       Если человек уже поймал первую позу нового круга, окно закрывает сам `_advance`
+       (иначе весь план на кадр выглядел бы выполненным и активной позы не было вовсе). */
+    if (this.tRepDone !== null && (t - this.tRepDone) >= this.doneHoldMs) {
+      this.progress = new Array(this.poses.length).fill(0.0);
+      this.tRepDone = null;
     }
 
     const pose = this.poses[this.step];
     const holdMs = pose.hold_ms != null ? pose.hold_ms : this.stepHoldMs;
-    const pose0Ok = PoseSequenceCounter.poseMatches(this.poses[0], m);
-    // ушли из стартовой позы — значит повтор начался (важно для «недоделанных»)
-    if (this.step > 0 && !pose0Ok) this.leftStart = true;
-
     if (PoseSequenceCounter.poseMatches(pose, m)) {
-      if (this.tOk === null) this.tOk = t;
+      if (this.tOk === null) {
+        this.tOk = t;
+        this.okFrames = 1;
+      } else {
+        this.okFrames += 1;
+      }
       this.tLastOk = t;
       this.progress[this.step] = pyRound(Math.min(1.0, (t - this.tOk) / Math.max(holdMs, 1)), 3);
-      if (t - this.tOk >= holdMs) {
+      /* Ловим позу, если она продержалась нужное время ИЛИ уверенно совпала на нескольких
+         кадрах подряд и набрала хотя бы четверть времени. Зачем: при 6 к/с кадр идёт
+         166 мс, и удержание 200 мс требовало трёх кадров — короткая фаза (прыжок в берпи)
+         проскакивала, а человек видел «прыжок не засчитан». Два совпавших кадра — это уже
+         наблюдение, а не случайность. */
+      const holdReached = t - this.tOk >= holdMs
+        || (this.okFrames >= 2 && t - this.tOk >= holdMs * 0.25);
+      if (holdReached) {
         events.push(...this._advance(t));
         // после последней позы счётчик мог уйти в done — это не ошибка
       }
     } else {
-      // короткий сбой метрик не обнуляет удержание
+      /* Короткий сбой метрик не обнуляет удержание. Возврата назад не бывает вообще:
+         если поза не ловится, счётчик ждёт именно её — отметки уже пойманных поз не
+         снимаются, шаг не уменьшается. Единственный способ начать повтор заново —
+         вернуться в стартовую позу ПОСЛЕ засчитанного повтора (это делает _advance). */
       const inGrace = this.tLastOk !== null && (t - this.tLastOk) <= this.matchGraceMs;
       if (!inGrace) {
         this.tOk = null;
+        this.okFrames = 0;
         if (this.step < this.progress.length) this.progress[this.step] = 0.0;
-      }
-      // вернулись в стартовую позу, не докончив повтор -> недоделанный
-      if (!inGrace && this.step > 0 && this.leftStart && pose0Ok) {
-        this.partials += 1;
-        const missed = this.poses[this.step].name || 'поза';
-        warn = { code: 'partial', msg: `Пропущено: ${missed}` };
-        events.push({ type: 'warn', ...warn });
-        this.step = 1;
-        this.tOk = null;
-        this.tStep = t;
-        this.leftStart = false;
       }
     }
 
-    // поза не закрашивается — подсказываем голосом, какую точку и куда подвинуть
+    /* Поза не закрашивается — говорим инструкцию к ней: что принять, куда поставить руки,
+       куда наклониться («Примите упор лёжа», «Коснитесь руками пола», «Поднимите руки вверх»).
+       Подсказки вида «сдвиньте точку левого колена левее» убраны: человеку нужно движение
+       целиком, а не координата сустава на экране — по такой фразе непонятно, что делать.
+       Если у позы несколько вариантов фразы, они идут по кругу от подсказки к подсказке. */
     const poseNow = this.step < this.poses.length ? this.poses[this.step] : null;
     if (poseNow !== null
         && (t - this.tStep) >= this.hintAfterMs
         && (this.tHint === null || (t - this.tHint) >= this.hintEveryMs)
         && (PoseSequenceCounter.alignment(m, poseNow) || 0) < 85) {
-      const [, errors] = compareWithTarget(this.book, m, poseNow.figure);
-      /* Сначала пробуем сказать, какую точку и куда подвинуть; если расхождений нет —
-         берём авторскую фразу позы (у отжиманий их несколько вариантов, они идут по кругу
-         от подсказки к подсказке: «Примите упор лёжа», «Выпрямите руки», «Выпрямите ноги»). */
-      const chosen = pickHint(errors, this.hintCount);
-      const moved = buildHint(errors, 0.18, 0.45, this.hintCount);
-      const text = moved || poseHint(poseNow.hint, this.hintCount);
+      const text = poseHint(poseNow.hint, this.hintCount);
       if (text) {
         this.tHint = t;
         this.hintCount += 1;
-        events.push({
-          type: 'hint', msg: text,
-          pattern: moved ? 'deviation' : 'pose_hint',
-          joint: chosen === null ? null : TARGET_JOINTS[chosen[0]],
-          dx: chosen === null ? null : pyRound(chosen[1], 2),
-          dy: chosen === null ? null : pyRound(chosen[2], 2),
-        });
+        events.push({ type: 'hint', msg: text, pattern: 'pose_hint', pose: poseNow.name || '' });
       }
-    }
-
-    // защита от «зависания» в промежуточной позе
-    if (this.step > 0 && (t - this.tStep) > this.maxStepMs) {
-      warn = { code: 'timeout', msg: 'Слишком долго — начните повтор заново' };
-      events.push({ type: 'warn', ...warn });
-      this.step = 0; this.tOk = null; this.tStep = t;
-      this.tRep = t;
-      this.leftStart = false;
     }
 
     return [events, this.state(m, warn)];
@@ -261,13 +250,13 @@ export class PoseSequenceCounter {
   state(m, warn) {
     const total = this.poses.length;
     // окно после повтора: показываем, что круг пройден целиком
-    const window = this.tRepDone !== null && this.status !== 'done';
+    const window = this.tRepDone !== null && this.step === 0 && this.status !== 'done';
     let caught, phase, alignment;
     if (this.status === 'done' || window) {
       caught = new Array(total).fill(true);
       phase = this.status === 'done' ? 'done' : `done:${this.step}`;
     } else {
-      caught = Array.from({ length: total }, (_, i) => i < this.step);
+      caught = this.caught.slice();
       phase = `pose:${this.step}`;
     }
     if (this.status === 'done') {
@@ -277,7 +266,6 @@ export class PoseSequenceCounter {
     }
     return {
       reps: this.reps,
-      partials: this.partials,
       phase: phase,
       tempo_ms: this.lastRepMs,
       warn: warn,
@@ -299,11 +287,11 @@ export class PoseSequenceCounter {
 
   reset() {
     this.reps = 0;
-    this.partials = 0;
     this.step = 0; this.tOk = null; this.tStep = null; this.tRep = null;
-    this.leftStart = false; this.status = 'running'; this.tDone = null;
+    this.status = 'running'; this.tDone = null;
     this.lastRepMs = null;
     this.progress = new Array(this.poses.length).fill(0.0);
+    this.caught = new Array(this.poses.length).fill(false);
     this.tLastOk = null;
     this.tHint = null;
     this.hintCount = 0;

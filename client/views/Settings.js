@@ -174,6 +174,23 @@ export default defineComponent({
       <p class="settings__voice-result text-slate-300">Проверка: {{ voiceResult }}</p>
     </section>
 
+    <!-- управление жестами руки: по умолчанию выключено, камера при этом работает -->
+    <section class="settings__block grid gap-3 rounded-3xl bg-slate-800/70 px-7 py-6 ring-1 ring-slate-700/60">
+      <h2 class="settings__block-title tracking-tight text-slate-100">Управление жестами</h2>
+      <p class="settings__hint text-slate-400">
+        Сейчас жесты {{ settings.gesturesLabel }}. Включённые жесты дают курсор в воздухе:
+        наведение, нажатие удержанием, автолистание у краёв и пауза «скрещённые руки».
+        Камера и распознавание упражнений работают в любом случае.
+      </p>
+
+      <label class="settings__gestures flex items-center gap-3 px-1 text-slate-300 select-none cursor-pointer">
+        <input type="checkbox" class="settings__gestures-checkbox w-6 h-6 accent-emerald-500 cursor-pointer"
+               :checked="settings.gestures" @change="settings.toggleGestures($event.target.checked)"
+               data-pointer-click>
+        <span>управлять курсором жестами руки</span>
+      </label>
+    </section>
+
     <section class="settings__block grid gap-3 rounded-3xl bg-slate-800/70 px-7 py-6 ring-1 ring-slate-700/60">
       <h2 class="settings__block-title tracking-tight text-slate-100">История в браузере</h2>
       <p class="settings__hint text-slate-400">
@@ -207,6 +224,6 @@ export default defineComponent({
               @click="scrollPage(1)">↓ ниже</button>
     </div>
 
-    <hand-pointer />
+    <hand-pointer v-if="settings.gestures" />
   </div>`,
 });

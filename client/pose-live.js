@@ -56,6 +56,9 @@ async function downloadModel(url, onProgress) {
    в памяти и повторная загрузка с CDN. */
 let shared = null;
 
+/** На каком делегате поднялась модель: 'GPU' — быстро, 'CPU' — в разы медленнее. */
+export let delegate = '';
+
 /** Собрать Landmarker: сначала на GPU, если не вышло — на CPU. */
 async function load(PoseLandmarker, fileset, modelUrl) {
   const options = (delegate) => ({
@@ -67,9 +70,13 @@ async function load(PoseLandmarker, fileset, modelUrl) {
     minTrackingConfidence: 0.5,
   });
   try {
-    return await PoseLandmarker.createFromOptions(fileset, options('GPU'));
+    const landmarker = await PoseLandmarker.createFromOptions(fileset, options('GPU'));
+    delegate = 'GPU';
+    return landmarker;
   } catch {
-    return PoseLandmarker.createFromOptions(fileset, options('CPU'));
+    const landmarker = await PoseLandmarker.createFromOptions(fileset, options('CPU'));
+    delegate = 'CPU';
+    return landmarker;
   }
 }
 

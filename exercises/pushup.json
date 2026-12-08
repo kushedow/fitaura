@@ -27,7 +27,6 @@
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
   "match_grace_ms": 300,
-  "max_step_ms": 8000,
   "view": "side",
   "view_hint": "Встаньте боком и отойдите так, чтобы в кадр влезали и стопы, и голова",
   "requires_basis": "image",

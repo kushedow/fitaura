@@ -29,7 +29,6 @@
   "counter": "poses",
   "sequence_mode": "repeat",
   "step_hold_ms": 130,
-  "max_step_ms": 6000,
   "view": "side",
   "view_hint": "Встаньте боком к камере так, чтобы были видны таз, колени и стопы",
   "requires_basis": "image",
@@ -44,42 +43,44 @@
   "poses": [
     {
       "name": "Стойка",
-      "figure": "stand",
-      "hold_ms": 200,
+      "hint": "Встаньте прямо, руки внизу",
       "when": {
         "knee_min": 160,
         "trunk_max": 25
-      }
+      },
+      "figure": "stand",
+      "hold_ms": 200
     },
     {
       "name": "Руки в пол",
-      "figure": "crouch",
-      "hold_ms": 250,
+      "hint": "Наклонитесь и поставьте ладони на пол",
       "when": {
         "knee_max": 120,
         "trunk_min": 40
       },
-      "hint": "Наклонитесь и поставьте ладони на пол"
+      "figure": "crouch",
+      "hold_ms": 250
     },
     {
       "name": "Упор лёжа",
-      "figure": "plank",
-      "hold_ms": 250,
+      "hint": "Тело в одну линию",
       "when": {
         "trunk_min": 65,
         "knee_min": 150,
         "elbow_min": 145
       },
-      "hint": "Тело в одну линию"
+      "figure": "plank",
+      "hold_ms": 250
     },
     {
       "name": "Стойка",
-      "figure": "stand",
-      "hold_ms": 200,
+      "hint": "Вернитесь в стойку, руки внизу",
       "when": {
         "knee_min": 160,
         "trunk_max": 25
-      }
+      },
+      "figure": "stand",
+      "hold_ms": 200
     }
   ]
 }

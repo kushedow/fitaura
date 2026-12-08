@@ -18,10 +18,12 @@ if __name__ == "__main__" and os.environ.get("FITAURA_TESTS") != "1":
     print("тесты отключены — запустите с FITAURA_TESTS=1 (см. README.md)")
     raise SystemExit(0)
 
+import base64
 import json
 import os
 import re
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -62,6 +64,10 @@ INIT = r"""
     set(16, 0.62, 0.95, 0, 0.95); set(20, 0.62, 0.97, 0, 0.95);
     return lm;
   };
+
+  // Управление жестами в приложении по умолчанию выключено — тест включает его явно,
+  // иначе курсор не появится и нажимать будет нечем.
+  try { localStorage.setItem('fitaura.settings', JSON.stringify({ gestures: true })); } catch (e) {}
 
   // Подмена браузерного распознавания: серверного пути в приложении больше нет,
   // MediaPipe в headless человека не найдёт, а тест должен водить рукой.
@@ -716,8 +722,8 @@ def exercise_client(report):
                          left: r.left - s.left, bottom: s.bottom - r.bottom,
                          halfWidth: r.left - s.left < s.width / 2,
                          lower: s.bottom - r.bottom < s.height / 2 }; })()""")
-            cdp.check(report, 'в левом нижнем углу камеры видно кадры в секунду',
-                      bool(fps) and (fps['value'] or 0) > 0 and 'к/с' in (fps['text'] or '')
+            cdp.check(report, 'в левом нижнем углу камеры видно частоту в FPS',
+                      bool(fps) and (fps['value'] or 0) > 0 and 'FPS' in (fps['text'] or '')
                       and fps['halfWidth'] and fps['lower'],
                       f"{fps['text']} на {fps['left']:.0f} px слева, {fps['bottom']:.0f} px снизу"
                       if fps else 'нет плашки')
@@ -739,11 +745,23 @@ def exercise_client(report):
             time.sleep(0.6)
             cdp.check(report, 'после настоящего клика кнопка убрана',
                       not local.js("!!document.querySelector('.stage__sound')"))
+            # Подсказка — инструкция к текущей позе («Встаньте прямо, руки свободно»),
+            # а не координата сустава вроде «Сдвиньте точку левого колена левее».
             local.js("window.__body = 'squat'")
-            spoke = cdp.wait_for(lambda: any('двн' in line or 'колен' in line or 'Сдвиньте' in line
-                                             for line in (local.js("window.__said || []") or [])), 12)
+            spec_hints = local.js("""(() => { const ex = document.querySelector('#app').__vue_app__
+                .config.globalProperties.$pinia._s.get('exercise');
+                const poses = (ex.exercise && ex.exercise.poses) || [];
+                return JSON.stringify(poses.flatMap((p) => (Array.isArray(p.hint) ? p.hint : [p.hint])));
+            })()""")
+            hints = json.loads(spec_hints) if spec_hints else []
+            spoke = cdp.wait_for(
+                lambda: any(line.strip() in hints for line in (local.js("window.__said || []") or [])), 14)
             said = local.js("JSON.stringify((window.__said || []).filter((s) => s.trim()))")
             cdp.check(report, 'подсказки озвучиваются после разблокировки', bool(spoke), str(said))
+            cdp.check(report, 'озвученная подсказка — инструкция к позе, без «сдвиньте точку»',
+                      not any('сдвиньте' in line.lower() or 'точку' in line.lower()
+                              for line in json.loads(said or '[]')),
+                      str(said))
 
             # Ракурс и видимость — голосом, а не только цифрами. Приседания требуют
             # вид сбоку: широкий таз = человек встал лицом, и метрики не те.
@@ -933,6 +951,109 @@ def figures_icons(report):
         browser.close()
 
 
+def pose_tiles(report):
+    """Плитки поз на экране упражнения: порядок на месте, текущая поза не отмечена.
+
+    Правило клиента: внутри повтора назад не ходим, выполненная поза остаётся
+    выполненной, а поза, которую надо взять, стоит на своём месте в списке — крупная и
+    без галочки. Раньше список сортировался «текущая поза первой», и на каждой позе
+    плитки перепрыгивали: со стороны это выглядело так, будто порядок поз меняется.
+
+    Камеру и детектор подменяем как в остальных проверках, а состояние последовательности
+    подставляем прямо в стор: так проверяется раскладка плиток, а не распознавание
+    (распознавание проверяет `exercise_client`).
+    """
+    browser = cdp.Browser(cdp.find_chrome(), INIT + LOCAL_BODY)
+    try:
+        browser.open(BASE + "/workouts")
+        if not browser.wait_js("document.querySelectorAll('style').length > 1", 20):
+            cdp.check(report, 'экран тренировок открылся (плитки поз)', False)
+            return
+        burpee = browser.js("""(async () => { const { EXERCISES } = await import('/exercises-catalog.js');
+            const e = EXERCISES.find((x) => x.id === 'burpee'); return e ? e.uuid : null; })()""")
+        if not burpee:
+            cdp.check(report, 'найдено упражнение «Берпи» (плитки поз)', False)
+            return
+        browser.open(BASE + f"/exercise?exercise={burpee}")
+        if not browser.wait_js("!!document.querySelector('.poses__item')", 25):
+            cdp.check(report, 'плитки поз нарисованы', False)
+            return
+        time.sleep(1.2)
+        store = ("document.querySelector('#app').__vue_app__"
+                 ".config.globalProperties.$pinia._s.get('exercise')")
+        # останавливаем распознавание: подставленное состояние не должно перебиваться кадрами
+        browser.js(f"(() => {{ const p = {store}; if (p.pause) p.pause(); return true; }})()")
+        time.sleep(0.5)
+        names = browser.js(f"(() => {{ const p = {store}; return JSON.stringify(p.poses.map((x) => x.name)); }})()")
+        pose_names = json.loads(names) if names else []
+        if len(pose_names) < 4:
+            cdp.check(report, 'у берпи не меньше четырёх поз', False, str(pose_names))
+            return
+
+        probe = """(() => {
+          const items = Array.from(document.querySelectorAll('.poses__item'));
+          const column = document.querySelector('.poses').getBoundingClientRect();
+          const bottom = document.querySelector('.stage__bottom');
+          const hint = bottom ? bottom.getBoundingClientRect() : null;
+          return JSON.stringify({
+            sizes: items.map((el) => { const s = el.querySelector('svg');
+              return s ? Math.round(s.getBoundingClientRect().width) : 0; }),
+            active: items.map((el) => el.classList.contains('poses__item--current')),
+            checks: items.map((el) => !!el.querySelector('.poses__check')),
+            columnBottom: Math.round(column.bottom),
+            hintTop: hint ? Math.round(hint.top) : null,
+          }); })()"""
+
+        orders, sizes, problems, checked_active = [], [], [], []
+        for step in range(len(pose_names)):
+            caught = [i < step for i in range(len(pose_names))]
+            seq = {"step": step, "total": len(pose_names), "caught": caught,
+                   "progress": [1.0 if c else 0.0 for c in caught],
+                   "names": pose_names, "hints": [""] * len(pose_names),
+                   "holds": [200] * len(pose_names), "status": "running"}
+            browser.js(f"(() => {{ const p = {store}; p.sequence = {json.dumps(seq)}; "
+                       f"p.running = true; return true; }})()")
+            time.sleep(0.3)
+            state = json.loads(browser.js(probe) or "{}")
+            items = state.get("active") or []
+            if len(items) != len(pose_names):
+                problems.append(f"шаг {step}: плиток {len(items)}")
+                continue
+            active_idx = [i for i, v in enumerate(items) if v]
+            checks_idx = [i for i, v in enumerate(state.get("checks") or []) if v]
+            if active_idx != [step]:
+                problems.append(f"шаг {step}: активна {active_idx}")
+            if checks_idx != list(range(step)):
+                problems.append(f"шаг {step}: галочки {checks_idx}")
+            if state.get("hintTop") is not None and state.get("columnBottom", 0) > state["hintTop"]:
+                problems.append(f"шаг {step}: столбик наезжает на подсказку")
+            checked_active.append(bool((state.get("checks") or [])[step]))
+            sizes.append(state.get("sizes") or [])
+            orders.append(tuple(active_idx))
+
+        # порядок плиток в DOM задан списком поз: активная всегда на месте номера шага
+        cdp.check(report, 'плитки поз не меняют порядок на разных позах',
+                  orders == [(i,) for i in range(len(pose_names))], str(orders))
+        cdp.check(report, 'поза, которую надо взять, стоит на своём месте (не переезжает вверх)',
+                  not problems, "; ".join(problems[:3]))
+        doubled = all(
+            (row[step] >= 2 * max([s for i, s in enumerate(row) if i != step] or [1]))
+            for row in sizes for step in [row.index(max(row))]
+        )
+        cdp.check(report, 'текущая поза вдвое крупнее остальных', doubled,
+                  str(sizes[:1]))
+        cdp.check(report, 'у позы, которую надо взять, нет галочки',
+                  not any(checked_active), f"состояний {len(checked_active)}")
+
+        shot = browser.ws.call('Page.captureScreenshot', {'format': 'png'}, browser.session)
+        path = os.path.join(tempfile.gettempdir(), 'fitaura-poses.png')
+        with open(path, 'wb') as fh:
+            fh.write(base64.b64decode(shot['result']['data']))
+        cdp.check(report, 'снимок плиток сохранён', os.path.getsize(path) > 1000, path)
+    finally:
+        browser.close()
+
+
 def main():
     report = {"fails": []}
     p = Pointer(report)
@@ -964,6 +1085,9 @@ def main():
 
     print("проверяю распознавание на экране упражнения:")
     exercise_client(report)
+
+    print("проверяю плитки поз на экране упражнения:")
+    pose_tiles(report)
 
     if report["fails"]:
         print(f"\nпровалено: {len(report['fails'])}")

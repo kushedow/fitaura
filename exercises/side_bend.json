@@ -24,7 +24,6 @@
   "sequence_mode": "hold",
   "step_hold_ms": 400,
   "release_ms": 400,
-  "max_step_ms": 30000,
   "view": "front",
   "view_hint": "Сядьте по-турецки лицом к камере, тянитесь рукой в сторону",
   "requires_basis": "hip_line",

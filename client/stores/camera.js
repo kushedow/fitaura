@@ -20,6 +20,7 @@ export const useCameraStore = defineStore('camera', {
     stream: null,      // MediaStream (markRaw — без прокси Vue)
     active: false,     // поток поднят и треки живые
     error: '',         // почему не поднялась: «доступ запрещён», «камеры нет»
+    fps: 0,            // сколько кадров в секунду отдаёт камера (0 — неизвестно)
     pending: null,     // незавершённый запрос: второй вызов ждёт первый, а не просит снова
   }),
   actions: {
@@ -33,10 +34,18 @@ export const useCameraStore = defineStore('camera', {
           const stream = await navigator.mediaDevices.getUserMedia(CONSTRAINTS);
           this.stream = markRaw(stream);
           this.active = true;
+          // Частота камеры: у режима «как можно чаще» это и есть потолок — больше
+          // кадров, чем отдаёт камера, взять негде.
+          try {
+            const track = stream.getVideoTracks()[0];
+            const settings = (track && track.getSettings && track.getSettings()) || {};
+            this.fps = Math.round(Number(settings.frameRate) || 0);
+          } catch { this.fps = 0; }
           return this.stream;
         } catch (err) {
           this.stream = null;
           this.active = false;
+          this.fps = 0;
           this.error = err && err.name === 'NotAllowedError'
             ? 'доступ к камере запрещён — разрешите его в браузере'
             : `камера недоступна: ${(err && err.message) || err}`;

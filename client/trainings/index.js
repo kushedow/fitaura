@@ -5,7 +5,7 @@ import warmupJoints from './warmup-joints.js';
 import fullBody from './full-body.js';
 import legs from './legs.js';
 import pushupLadder from './pushup-ladder.js';
-/* Лесенка берпи: то же движение ступенями, но всего пятьдесят повторов. */
+/* Лесенка берпи: то же движение ступенями 1 → 10 → 1, сто повторов. */
 import burpeeLadder from './burpee-ladder.js';
 
 export const TRAININGS = [
