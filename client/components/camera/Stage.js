@@ -19,6 +19,7 @@
    когда «ничего не происходит»: 3 к/с вместо 12 сразу объясняют, почему повтор не
    засчитывается. */
 import { computed, defineComponent, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { useExerciseStore } from '../../stores/exercise.js';
 import { useSettingsStore } from '../../stores/settings.js';
 import { useUiStore } from '../../stores/ui.js';
@@ -65,7 +66,9 @@ export default defineComponent({
     /* Разбивка кадра по частям — ответ на вопрос «почему кадров мало»: сколько занимает
        модель, сколько наш движок и сколько показ. Строка всегда в подсказке плашки,
        а на экране — только по ?diag=1. */
-    const diag = new URLSearchParams(window.location.search).has('diag');
+    /* `?diag=1` в хеш-режиме лежит внутри адреса (`/#/exercise?diag=1`), поэтому берём
+       параметр из маршрута, а не из `location.search`. */
+    const diag = computed(() => Boolean(useRoute().query.diag));
     const timingLine = computed(() => {
       const t = exercise.timing || {};
       const ms = (v) => Math.round(v || 0);

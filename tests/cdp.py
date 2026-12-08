@@ -168,7 +168,37 @@ class Browser:
             return None
 
     def open(self, url: str) -> None:
+        """Открыть адрес как новый документ.
+
+        Приложение живёт под решёткой (`/#/init`, `/#/exercise?…`), а переход между
+        такими адресами — навигация внутри документа: `Page.navigate` не перезагружает
+        страницу, и заглушки (камера, скелет, синтезатор) остаются с прошлого «экрана».
+        Тесты рассчитывают на чистый документ, поэтому при смене только хеша
+        перезагружаем страницу явно.
+        """
+        same_document = str(url).split('#')[0] == str(getattr(self, '_url', '')).split('#')[0]
+        first_time = not getattr(self, '_url', '')
+        if not first_time and same_document and '#' in str(url):
+            # Между двумя адресами под решёткой браузер не перезагружает страницу, а тесты
+            # рассчитывают на чистый документ (заглушки камеры, скелета, синтезатора живут
+            # в документе). Пустой документ в середине гарантирует новую загрузку, в
+            # отличие от `Page.reload` сразу после навигации по хешу.
+            self.ws.call("Page.navigate", {"url": "about:blank"}, self.session)
+            self._wait_ready()
         self.ws.call("Page.navigate", {"url": url}, self.session)
+        self._url = url
+
+    def _wait_ready(self, timeout: float = 8.0) -> bool:
+        """Дождаться, пока документ загрузится (после навигации по хешу)."""
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                if self.js("document.readyState") in ("complete", "interactive"):
+                    return True
+            except Exception:
+                pass
+            time.sleep(0.1)
+        return False
 
     def js(self, expression: str):
         reply = self.ws.call("Runtime.evaluate",

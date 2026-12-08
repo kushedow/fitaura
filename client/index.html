@@ -11,6 +11,19 @@
 <!-- Tailwind 4 из CDN: собирает стили прямо в браузере -->
 <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
 
+<!-- Адреса приложения живут под решёткой (`/#/init`, `/#/exercise?…`). Старые ссылки и
+     закладки без неё (`/exercise?training=morning&item=0`) один раз переписываем в
+     хеш-вид: маршрут из пути превращается в маршрут из хеша, страница не перезагружается. -->
+<script>
+  (function () {
+    var path = location.pathname;
+    if (path === '/index.html') path = '/';
+    if (path !== '/' || location.search) {
+      history.replaceState(null, '', '/#' + path + location.search + location.hash);
+    }
+  })();
+</script>
+
 <!-- Флаги сборки Vue. Обычно их подставляет бандлер, но у нас его нет, а pinia и
      vue-router с esm.sh ссылаются на __VUE_PROD_DEVTOOLS__ как на обычную переменную:
      без объявления падает на app.use(router) с ReferenceError. false — штатное
@@ -119,12 +132,30 @@
     padding: 8px 24px;
     white-space: nowrap;
   }
-  /* На телефоне кадр маленький (358×320): 72 px закрывали бы пол-кадра и цифры
-     переносились на две строки. Здесь плашка вдвое меньше — но всё ещё крупнее текста. */
+  /* На телефоне кадр маленький (328 px шириной): 72 px закрывали бы пол-кадра, а вместе
+     со счётчиком повторов плашка не влезала бы вовсе. Здесь она мельче, и счётчик тоже
+     поджимается — иначе цифры уезжали за правый край кадра. */
   @media (max-width: 720px) {
     html body .stage__fps {
-      font-size: 44px !important;
-      padding: 6px 14px;
+      font-size: 24px !important;
+      padding: 4px 10px;
+    }
+    html body .rep-counter__value {
+      font-size: 36px !important;
+    }
+    html body .rep-counter__label {
+      font-size: 14px !important;
+      letter-spacing: 0.06em;
+    }
+    /* Совсем узкий кадр (320 px): плашка скорости и счётчик вместе уже не влезают в
+       одну строку — пусть переносятся, чем вылезают за правый край кадра. */
+    .stage__chips {
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    /* галочка «поза поймана» на телефоне: вдвое мельче, иначе закрывает фигурку */
+    html body .poses__check {
+      font-size: 20px !important;
     }
   }
   /* строка диагностики под плашкой (только по ?diag=1) */
@@ -752,6 +783,256 @@
     }
     .settings__title {
       font-size: 40px !important;
+    }
+  }
+
+  /* ── Телефоны: 360–480 px ────────────────────────────────────────────────────
+     Интерфейс рассчитан на ноутбук перед камерой, но на телефоне он тоже должен
+     оставаться целым: заголовки и бейджи, набранные под большой экран, растягивали
+     страницу шире окна и включали горизонтальную прокрутку (лента тренировок уезжала
+     на 315 px). Здесь они уменьшаются, а экран упражнения становится прокручиваемым,
+     чтобы план тренировки можно было долистать, а не искать за краем кадра. */
+  /* Знакомство на телефоне: карточка (756 px) выше экрана 360×640, а страница была
+     заперта (`position: fixed; overflow: hidden`) — низ с кнопкой «Продолжить»
+     оставался за краем. Теперь содержимое прокручивается внутри неподвижного корня. */
+  @media (max-width: 720px), (max-height: 700px) {
+    .onboarding {
+      overflow-y: auto;
+      /* `safe` — карточка стоит по центру, когда влезает, и прижимается к верху,
+         когда выше экрана: иначе верх уезжал бы за край, как было на 360×640 */
+      align-content: safe center;
+      padding: 12px 0 18px;
+    }
+  }
+
+  @media (max-width: 720px) {
+    /* Заголовок ленты: 96 px не влезает в 360 — на телефоне он втрое мельче, а боковые
+       колонки шапки сжимаются (в шапке `1fr auto 1fr`, и `1fr` по умолчанию не уже
+       своего содержимого — отсюда лишние 66 px ширины). */
+    html body .t-hero {
+      font-size: 30px !important;
+    }
+    .workouts__head {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: 8px;
+    }
+    .workouts__gear {
+      width: 44px;
+      height: 44px;
+    }
+    /* Карточка тренировки на телефоне: числа 48 px и падинги 32 px держали её
+       минимальную ширину около 400 px — отсюда горизонтальная прокрутка всей ленты.
+       Числа мельче, падинги уже, значки упражнений компактнее. */
+    .workout-card {
+      padding: 18px;
+      gap: 6px;
+    }
+    html body .workout-card__number-value {
+      font-size: 32px !important;
+    }
+    .workout-card__icon {
+      width: 56px;
+      height: 56px;
+    }
+    /* Схема мышц в карточке на телефоне: крупная, но не во всю ширину — слева и справа
+       от неё стоят числа, и им нужны свои колонки. У SVG соотношение 1:2, поэтому
+       высота 260 px даёт ширину 130 px. */
+    .workout-card__anatomy {
+      height: min(260px, 34vh) !important;
+    }
+    /* Колонку страницы можно сжать: по умолчанию `1fr` не уже содержимого, поэтому
+       одно широкое дитя (шапка, кнопка «показать больше») растягивало всю ленту. */
+    .workouts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .workouts__section,
+    .workouts__grid {
+      min-width: 0;
+    }
+    /* Подсказка под кадром на телефоне: 36 px в кадре 328 px — это четыре-пять строк,
+       плашка закрывала половину кадра. Здесь текст вдвое мельче и с полями поменьше. */
+    .stage-hint {
+      padding: 6px 14px 10px;
+      max-width: 94%;
+    }
+    html body .stage-hint,
+    html body .stage-hint * {
+      font-size: 20px !important;
+      line-height: 1.3;
+    }
+    /* «показать больше»: падинги 40 px и текст 36 px давали ~360 px минимума */
+    .workouts__more {
+      padding-left: 18px;
+      padding-right: 18px;
+    }
+    html body .workouts__more-text,
+    html body .workouts__section-title {
+      font-size: 24px !important;
+    }
+    /* бейдж «тренировка пройдена» одной строкой шире телефона — пусть переносится */
+    .finish__eyebrow {
+      white-space: normal;
+      text-align: center;
+    }
+    .finish__body {
+      padding: 20px;
+      gap: 20px;
+    }
+    /* строка настройки: имя и значение в столбик, иначе пилюли вылезают за карточку */
+    .settings__item {
+      grid-template-columns: auto minmax(0, 1fr);
+      row-gap: 6px;
+    }
+    .settings__item > :last-child {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+  }
+
+  /* Совсем узкие телефоны (320 px): карточка ленты, плашка упражнения и карточка итогов
+     упираются в свой минимум и вылезают на 10–25 px. Здесь они поджимаются ещё раз. */
+  @media (max-width: 400px) {
+    .workout-card {
+      padding: 14px;
+      gap: 5px;
+    }
+    html body .workout-card__number-value {
+      font-size: 26px !important;
+    }
+    html body .workout-card__number-label {
+      font-size: 14px !important;
+    }
+    .workout-card__icon {
+      width: 48px;
+      height: 48px;
+    }
+    .workout-card__anatomy {
+      height: min(220px, 30vh) !important;
+    }
+    .finish__body {
+      padding: 14px;
+      min-width: 0;
+    }
+    .finish__body > * {
+      min-width: 0;
+    }
+    html body .finish__title {
+      font-size: 30px !important;
+    }
+    /* Заголовок раздела ленты: `mx-8` (32 px) и капс с разрядкой давали 321 px
+       минимальной ширины — больше самого окна 320 px. */
+    .workouts__section-title {
+      margin-left: 4px;
+      margin-right: 4px;
+    }
+    html body .workouts__section-title {
+      font-size: 20px !important;
+    }
+  }
+
+  /* Итоги на телефоне: схема мышц — главная картинка экрана, поэтому она растягивается
+     почти на всю ширину карточки (SVG 1:2 → высота под неё). */
+  @media (max-width: 720px) {
+    .finish__figure {
+      justify-items: center;
+    }
+    .finish__figure .anatomy {
+      height: auto !important;
+      width: min(78vw, 320px);
+    }
+  }
+
+  /* Плашка упражнения на телефоне: она не должна быть шире кадра и не должна съезжать.
+     Минимальную ширину задавало её содержимое (кнопки, отступы, название 36 px), поэтому
+     поджимаем всё сразу — плашка становится компактной и стоит по центру (центровку
+     делает `left-1/2 -translate-x-1/2` через свойство `translate`, его не трогаем). */
+  @media (max-width: 720px) {
+    /* Шапка занимает всю ширину окна и центрирует плашку; сама плашка не шире кадра —
+       иначе она (шириной по содержимому) вылезала за края и «съезжала» влево. */
+    .exercise__header {
+      width: 100vw;
+      display: grid;
+      justify-items: center;
+      /* небольшой отступ от кромки экрана: плашка не липнет к самому верху */
+      top: 6px;
+    }
+    .exercise-tab {
+      width: min(340px, calc(100vw - 8px));
+      /* сетка шапки не даёт элементу сжаться ниже своего min-content (это и была
+         минимальная ширина 340 px) — снимаем ограничение явно */
+      min-width: 0;
+      padding: 6px 14px 9px;
+    }
+    .exercise-tab__segments,
+    .exercise-tab__progress {
+      min-width: 0;
+      overflow: hidden;
+    }
+    .exercise-tab__row {
+      gap: 6px;
+    }
+    .exercise-tab__title {
+      padding-left: 4px;
+      padding-right: 4px;
+    }
+    html body .exercise-tab__title,
+    html body .exercise-tab__start {
+      font-size: 20px !important;
+    }
+    .exercise-tab__back,
+    .exercise-tab__pause,
+    .exercise-tab__skip,
+    .exercise-tab__gap {
+      width: 28px;
+      height: 28px;
+    }
+    /* у кадра на телефоне нет внешних полей: он занимает всю ширину экрана */
+    .exercise__body {
+      padding: 0;
+    }
+    /* План тренировки на телефоне: 36 px в узкой колонке — это по две строки на пункт.
+       Здесь текст мельче, зато весь план виден без постоянной прокрутки. */
+    html body .exercise__aside,
+    html body .exercise__aside * {
+      font-size: 20px !important;
+      line-height: 1.3;
+    }
+    .exercise__aside {
+      max-height: 45vh;
+      overflow-y: auto;
+      padding: 4px 8px 8px;
+    }
+  }
+
+  /* Экран упражнения на узком окне: колонки складываются в столбик, поэтому страницу
+     надо прокручивать — иначе план тренировки остаётся за нижним краем кадра. */
+  @media (max-width: 1023px) {
+    html body .exercise {
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+    }
+    /* Камера на телефоне — три четверти высоты экрана: видно и себя, и подсказку,
+       и при этом остаётся место плашке и половине плана под кадром. */
+    .exercise__main {
+      min-height: 0;
+    }
+    /* Высота кадра — три четверти экрана. У обёртки от утилит `flex-1` (базис 0), из-за
+       которого `height` не действует: снимаем рост, задаём высоту явно. */
+    .exercise__stage {
+      flex: 0 0 auto;
+      height: 75vh !important;
+      min-height: 260px;
+    }
+    html body .exercise__stage .stage {
+      height: 100% !important;
+      min-height: 300px;
+    }
+    /* план тренировки на телефоне — под кадром: своя прокрутка, иначе страница
+       растягивается на тысячи пикселей (23 упражнения каталога) */
+    .exercise__aside {
+      max-height: 60vh;
+      overflow-y: auto;
     }
   }
 

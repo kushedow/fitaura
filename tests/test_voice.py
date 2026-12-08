@@ -104,7 +104,7 @@ def main() -> int:
         print("Chrome не найден — тест голоса пропущен")
         return 0
 
-    base = args.url.rstrip("/") + "/exercise"
+    base = args.url.rstrip("/") + "/#/exercise"
     music = "?training=pushup-ladder&item=0"          # ступень 1: отжимания
     rest = "?training=pushup-ladder&item=1"           # перерыв 20 с после неё
 
@@ -128,11 +128,16 @@ def main() -> int:
         return value or ""
 
     def goto(path: str) -> None:
-        """Перейти внутри приложения (без перезагрузки): модель голоса уже загружена."""
+        """Перейти внутри приложения (без перезагрузки): модель голоса уже загружена.
+
+        Идём через сам роутер: адреса живут под решёткой (`/#/exercise?…`), и
+        `history.pushState` с голым путём в хеш-режиме ничего бы не сменил.
+        """
         browser.js(f"""(() => {{
-          history.pushState(null, '', {json.dumps(path)});
-          window.dispatchEvent(new PopStateEvent('popstate'));
-          return location.pathname + location.search;
+          const router = document.querySelector('#app').__vue_app__
+            .config.globalProperties.$router;
+          router.push({json.dumps(path)});
+          return location.hash;
         }})()""")
         time.sleep(0.6)
 

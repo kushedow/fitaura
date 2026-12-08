@@ -31,6 +31,10 @@ import cdp  # noqa: E402
 import test_voice as tp_voice  # noqa: E402
 
 BASE = os.environ.get("FITAURA_URL", "http://127.0.0.1:8765").rstrip("/")
+# Адрес открытого экрана: приложение живёт под решёткой (`/#/workouts`), в проверках
+# удобнее путь без неё — тот же вид, что был до перехода на hash-режим.
+HASH = "location.hash.replace('#', '')"
+
 VUE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "client")
 
 # Камера — поток с холста (на нём стоит неподвижная картинка, содержимое не важно).
@@ -146,7 +150,7 @@ class Pointer:
         self.b = cdp.Browser(cdp.find_chrome(), INIT + (extra or ''))
 
     def open(self):
-        self.b.open(BASE + "/workouts")
+        self.b.open(BASE + "/#/workouts")
         if not self.b.wait_js("!!document.querySelector('.hand-pointer__canvas')", 20):
             raise SystemExit("указатель не отрисовался")
         self.park()
@@ -222,7 +226,7 @@ def test_auto_scroll(report):
     """
     p = Pointer(report)
     try:
-        p.b.open(BASE + "/workouts")
+        p.b.open(BASE + "/#/workouts")
         if not p.b.wait_js("!!document.querySelector('.workout-card')", 25):
             cdp.check(report, 'лента тренировок открылась', False)
             return
@@ -248,9 +252,9 @@ def test_auto_scroll(report):
         # круг на карточке в нижней зоне: прицеливание, а не скролл.
         # Ленту открываем заново: прицеливание у верхнего края могло попасть на кнопку
         # (шестерёнка, ярлык панели) и увести с экрана.
-        p.b.open(BASE + "/workouts")
+        p.b.open(BASE + "/#/workouts")
         if not p.b.wait_js("!!document.querySelector('.workout-card')", 20):
-            cdp.check(report, 'лента открылась заново', False, str(p.b.js("location.pathname")))
+            cdp.check(report, 'лента открылась заново', False, str(p.b.js("location.hash.replace('#', '')")))
             return
         p.calibrate()
         # прокручиваем так, чтобы карточка начиналась в нижней пятой части окна,
@@ -314,7 +318,7 @@ def test_crossed_arms(report):
     """
     browser = cdp.Browser(cdp.find_chrome(), INIT + LOCAL_BODY + CROSSED_ARMS)
     try:
-        browser.open(BASE + "/exercise?training=morning&item=0")
+        browser.open(BASE + "/#/exercise?training=morning&item=0")
         if not browser.wait_js("!!document.querySelector('.exercise')", 25):
             cdp.check(report, 'экран упражнения открылся', False)
             return
@@ -404,7 +408,7 @@ def test_icon_hover(report):
     """
     p = Pointer(report)
     try:
-        p.b.open(BASE + "/workouts")
+        p.b.open(BASE + "/#/workouts")
         if not p.b.wait_js("!!document.querySelector('.workout-card__icon')", 20):
             cdp.check(report, 'лента тренировок с иконками открылась', False)
             return
@@ -598,7 +602,7 @@ def test_hover_and_click(p):
     cdp.check(rep, 'стили карточки вернулись', gone['outline'] == 'none', f"контур {gone['outline']}")
 
     # возвращаемся на карточку: сначала прицеливание, закрашивание — только после него
-    url = p.b.js("location.pathname")
+    url = p.b.js("location.hash.replace('#', '')")
     p.aim_screen(box['cx'], box['cy'], 0.0)
     time.sleep(0.35)
     cdp.check(rep, 'круг нарисован в точке, куда показывает рука',
@@ -622,24 +626,24 @@ def test_hover_and_click(p):
               f'зелёных пикселей: {green}')
 
     time.sleep(max(0.0, 2.05 - (time.time() - jig)))
-    cdp.check(rep, 'до 3,2 с клика ещё нет', p.b.js("location.pathname") == url,
-              p.b.js("location.pathname"))
-    ok = cdp.wait_for(lambda: p.b.js("location.pathname") != url, 6)
+    cdp.check(rep, 'до 3,2 с клика ещё нет', p.b.js("location.hash.replace('#', '')") == url,
+              p.b.js("location.hash.replace('#', '')"))
+    ok = cdp.wait_for(lambda: p.b.js("location.hash.replace('#', '')") != url, 6)
     cdp.check(rep, 'прицеливание 0,7 с + закрашивание 2,5 с нажали карточку', bool(ok),
-              f"{time.time() - jig:.1f} с после рывка, {p.b.js('location.pathname')}")
+              f"{time.time() - jig:.1f} с после рывка, {p.b.js(HASH)}")
     # клик открыл программу — там указатель должен подняться сам
     p.b.wait_js("!!document.querySelector('.hand-pointer__canvas')", 10)
     calls = p.b.js("window.__liveCalls")
     time.sleep(0.8)
     cdp.check(rep, 'на открывшейся странице указатель тоже работает',
               p.b.js("window.__liveCalls") - calls >= 5,
-              f"+{p.b.js('window.__liveCalls') - calls} кадров на {p.b.js('location.pathname')}")
+              f"+{p.b.js('window.__liveCalls') - calls} кадров на {p.b.js(HASH)}")
 
 
 def test_hold_only(p):
     """Нажатие — только удержанием: быстрый рывок руки к камере ничего не нажимает."""
     rep = p.report
-    p.b.open(BASE + "/workouts")
+    p.b.open(BASE + "/#/workouts")
     if not p.b.wait_js("!!document.querySelector('.hand-pointer__canvas')", 20):
         cdp.check(rep, 'экран тренировок открылся', False)
         return
@@ -650,7 +654,7 @@ def test_hold_only(p):
     if not box:
         cdp.check(rep, 'карточка на месте для проверки удержания', False)
         return
-    url = p.b.js("location.pathname")
+    url = p.b.js("location.hash.replace('#', '')")
 
     # резкий рывок глубины: раньше это было «двойным тычком» и нажимало за 0.2 с
     p.aim_screen(box['cx'], box['cy'], 0.4)
@@ -660,11 +664,11 @@ def test_hold_only(p):
         p.b.js("window.__pose.z = -0.4")
         time.sleep(0.12)
     cdp.check(rep, 'рывок руки к камере ничего не нажимает',
-              p.b.js("location.pathname") == url, p.b.js("location.pathname"))
+              p.b.js("location.hash.replace('#', '')") == url, p.b.js("location.hash.replace('#', '')"))
 
     # а обычное удержание нажимает
-    ok = cdp.wait_for(lambda: p.b.js("location.pathname") != url, 8)
-    cdp.check(rep, 'удержание на карточке нажимает', bool(ok), p.b.js("location.pathname"))
+    ok = cdp.wait_for(lambda: p.b.js("location.hash.replace('#', '')") != url, 8)
+    cdp.check(rep, 'удержание на карточке нажимает', bool(ok), p.b.js("location.hash.replace('#', '')"))
 
 
 # Считаем, что клиент отправил в /api/frame: нужны ключи запроса, а не ответ.
@@ -702,7 +706,7 @@ def exercise_client(report):
     local = cdp.Browser(cdp.find_chrome(),
                         INIT + LOCAL_BODY + FRAME_PROBE + SPEECH_PROBE)
     try:
-        local.open(BASE + "/exercise?exercise=38e233f3-b32c-5fc1-8ac0-87b2ef9165bb")
+        local.open(BASE + "/#/exercise?exercise=38e233f3-b32c-5fc1-8ac0-87b2ef9165bb")
         if not local.wait_js("!!document.querySelector('.exercise')", 20):
             cdp.check(report, 'экран упражнения в локальном режиме открылся', False)
         else:
@@ -830,7 +834,7 @@ def exercise_client(report):
 
             # Фронтальное упражнение и человек боком -> «встаньте лицом к камере»
             local.js("window.__noPerson = false")
-            local.open(BASE + "/exercise?exercise=751b659e-9a9c-5c1d-9d1c-c383257268d0")
+            local.open(BASE + "/#/exercise?exercise=751b659e-9a9c-5c1d-9d1c-c383257268d0")
             if local.wait_js("!!document.querySelector('.exercise')", 20):
                 time.sleep(1.5)
                 local.click(240, 260)          # новый документ: звук снова заперт до жеста
@@ -848,7 +852,7 @@ def exercise_client(report):
 localStorage.setItem('fitaura.settings', JSON.stringify({ serverUrl: '%s', token: 'test' }));
 """ % BASE)
     try:
-        browser.open(BASE + f"/exercise?exercise={exercise_uuid}")
+        browser.open(BASE + f"/#/exercise?exercise={exercise_uuid}")
         if not browser.wait_js("!!document.querySelector('.exercise')", 20):
             cdp.check(report, 'экран упражнения открылся', False)
             return
@@ -952,7 +956,7 @@ def figures_icons(report):
     """
     browser = cdp.Browser(cdp.find_chrome(), INIT + probe)
     try:
-        browser.open(BASE + "/exercise?training=morning&item=0")
+        browser.open(BASE + "/#/exercise?training=morning&item=0")
         if not browser.wait_js("document.querySelectorAll('style').length > 1", 20):
             cdp.check(report, 'экран упражнения открылся', False)
             return
@@ -986,7 +990,7 @@ def pose_tiles(report):
     """
     browser = cdp.Browser(cdp.find_chrome(), INIT + LOCAL_BODY)
     try:
-        browser.open(BASE + "/workouts")
+        browser.open(BASE + "/#/workouts")
         if not browser.wait_js("document.querySelectorAll('style').length > 1", 20):
             cdp.check(report, 'экран тренировок открылся (плитки поз)', False)
             return
@@ -995,7 +999,7 @@ def pose_tiles(report):
         if not burpee:
             cdp.check(report, 'найдено упражнение «Берпи» (плитки поз)', False)
             return
-        browser.open(BASE + f"/exercise?exercise={burpee}")
+        browser.open(BASE + f"/#/exercise?exercise={burpee}")
         if not browser.wait_js("!!document.querySelector('.poses__item')", 25):
             cdp.check(report, 'плитки поз нарисованы', False)
             return
@@ -1142,7 +1146,7 @@ def hint_stops(report):
     """
     browser = cdp.Browser(cdp.find_chrome(), INIT + LOCAL_BODY + HINT_VOICE_PROBE)
     try:
-        browser.open(BASE + "/workouts")
+        browser.open(BASE + "/#/workouts")
         if not browser.wait_js("document.querySelectorAll('style').length > 1", 20):
             cdp.check(report, 'экран тренировок открылся (подсказки)', False)
             return
@@ -1151,7 +1155,7 @@ def hint_stops(report):
         if not uuid:
             cdp.check(report, 'найдены «Приседания» (подсказки)', False)
             return
-        browser.open(BASE + f"/exercise?exercise={uuid}")
+        browser.open(BASE + f"/#/exercise?exercise={uuid}")
         if not browser.wait_js("!!document.querySelector('.stage')", 25):
             cdp.check(report, 'экран упражнения открылся (подсказки)', False)
             return

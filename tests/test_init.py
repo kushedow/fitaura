@@ -32,7 +32,7 @@ import test_pointer as tp  # noqa: E402
 import test_voice as tp_voice  # noqa: E402
 
 BASE = tp.BASE
-PATH = "location.pathname"
+PATH = "location.hash.replace('#', '')"
 
 # Голос: заглушка воркера модели (общая с test_voice.py) — фразы копятся в `window.__said`
 SPEECH = tp_voice.VOICE_WORKER_STUB
@@ -87,7 +87,7 @@ def main() -> int:
     #    выключены, поэтому дальше ведёт кнопка, а не ладонь
     plain = cdp.Browser(cdp.find_chrome())
     try:
-        plain.open(BASE + "/init")
+        plain.open(BASE + "/#/init")
         plain.wait_js("!!document.querySelector('.onboarding__card')", 25)
         time.sleep(0.8)
         stored = plain.js("localStorage.getItem('fitaura.settings')")
@@ -107,7 +107,7 @@ def main() -> int:
     p = tp.Pointer(report, extra=SPEECH + PARK)
     try:
         print("проверяю онбординг:")
-        p.b.open(BASE + "/init")
+        p.b.open(BASE + "/#/init")
         ok = p.b.wait_js("!!document.querySelector('.onboarding__card')", 25)
         cdp.check(report, 'главная открывает карточку онбординга', bool(ok), p.b.js(PATH))
         cdp.check(report, 'адрес карточки — /init', p.b.js(PATH) == '/init', p.b.js(PATH))
@@ -228,7 +228,7 @@ def main() -> int:
                   bool(cdp.wait_for(lambda: p.b.js(PATH) == '/workouts', 8)), p.b.js(PATH))
 
         # 2. включаем управление жестами: кнопка исчезает, ладонь заполняет кольцо
-        p.b.open(BASE + "/init")
+        p.b.open(BASE + "/#/init")
         p.b.wait_js("!!document.querySelector('.onboarding__card')", 25)
         p.b.js("""(async () => { const m = await import('/stores/settings.js');
             m.useSettingsStore().toggleGestures(true); return true; })()""")
@@ -260,7 +260,7 @@ def main() -> int:
                   f'{elapsed:.1f} с')
 
         # если убрать руку на середине — перехода нет, кольцо гаснет
-        p.b.open(BASE + "/init")
+        p.b.open(BASE + "/#/init")
         p.b.wait_js("!!document.querySelector('.onboarding__card')", 25)
         p.b.wait_js("document.querySelector('.onboarding__item').dataset.state === 'ready'", 30)
         p.b.js(HAND)
@@ -280,7 +280,7 @@ def main() -> int:
                       p.b.js(PATH) == '/init', p.b.js(PATH))
 
         # перезагрузка главной снова даёт карточку
-        p.b.open(BASE + "/")
+        p.b.open(BASE + "/#/")
         cdp.check(report, 'перезагрузка главной снова открывает карточку',
                   bool(p.b.wait_js("!!document.querySelector('.onboarding__card')", 20)),
                   p.b.js(PATH))

@@ -58,11 +58,11 @@ export default defineComponent({
       <span class="workout-card__subtitle t-caption leading-snug text-slate-400 line-clamp-2">{{ card.names }}</span>
     </span>
 
-    <!-- числа слева и справа от схемы, уровень — под ккал.
-         На узком экране (одна колонка в ленте) схема встаёт сверху во всю ширину, а
-         числа идут под ней в две колонки: иначе карточка не сжимается уже ~660 px. -->
-    <span class="workout-card__body grid grid-cols-2 md:grid-cols-[1fr_auto_1fr] items-center gap-2">
-      <span class="workout-card__numbers grid gap-2 justify-items-start max-md:order-2">
+    <!-- числа слева и справа от схемы, уровень — под ккал. Схема всегда в середине:
+         на телефоне карточка тоже три колонки — числа по краям, схема между ними.
+         Раньше на узком экране числа уезжали под схему и терялась связь «число — картинка». -->
+    <span class="workout-card__body grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+      <span class="workout-card__numbers grid gap-2 justify-items-start">
         <span v-for="n in numbersLeft" :key="n.label" class="workout-card__number grid">
           <span class="workout-card__number-value t-number t-number--sm font-bold text-slate-100">{{ n.value }}</span>
           <span class="workout-card__number-label t-caption text-slate-400">{{ n.label }}</span>
@@ -70,12 +70,11 @@ export default defineComponent({
         <level-meter class="workout-card__level" :level="card.level" size="w-7 h-7" words />
       </span>
 
-      <muscular-anatomy class="workout-card__anatomy max-md:order-1 max-md:col-span-2
-                               max-md:justify-self-center"
+      <muscular-anatomy class="workout-card__anatomy justify-self-center"
                         :intensity="card.muscles" :height="252" :highlight="highlight" />
 
       <span class="workout-card__numbers workout-card__numbers--right grid gap-2 justify-items-end
-                   text-right max-md:order-3">
+                   text-right">
         <span v-for="n in numbersRight" :key="n.label" class="workout-card__number grid justify-items-end">
           <span class="workout-card__number-value t-number t-number--sm font-bold text-slate-100">{{ n.value }}</span>
           <span class="workout-card__number-label t-caption text-slate-400">{{ n.label }}</span>

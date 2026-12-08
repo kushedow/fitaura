@@ -1,9 +1,15 @@
 /* Маршруты приложения.
 
-   Клиент живёт в корне сайта: `/init`, `/workouts`, `/workouts/morning`, `/exercise`,
-   `/settings`. Отдельного префикса (`/vue/…`) больше нет — старые адреса сервер
-   перенаправляет на новые, чтобы ссылки и закладки не ломались. */
-import { createRouter, createWebHistory } from 'vue-router';
+   Адреса живут **под решёткой**: `/#/init`, `/#/workouts`, `/#/exercise?training=…`,
+   `/#/settings`, `/#/finish/<uuid>`. Причина простая: так приложение работает на любом
+   статическом хостинге без правила «любой путь → index.html», а перезагрузка глубокой
+   ссылки не даёт 404 — сервер получает запрос на `/` и отдаёт клиент, а маршрут берётся
+   из хеша. Клиент по-прежнему лежит в корне сайта, отдельного префикса (`/vue/…`) нет.
+
+   Старые адреса без решётки (`/exercise?training=morning&item=0`) переписываются в
+   хеш-вид маленьким скриптом в `index.html` — закладки и старые ссылки продолжают
+   работать, если хостинг отдаёт index.html на неизвестный путь. */
+import { createRouter, createWebHashHistory } from 'vue-router';
 import OnboardingView from './views/Onboarding.js';
 import TrainingsView from './views/Trainings.js';
 import SettingsView from './views/Settings.js';
@@ -12,7 +18,7 @@ import ExerciseView from './views/Exercise.js';
 import FinishView from './views/Finish.js';
 
 export const router = createRouter({
-  history: createWebHistory('/'),
+  history: createWebHashHistory('/'),
   routes: [
     /* Главная — онбординг: одна карточка с загрузкой зрения и речи и распознаванием
        ладони. Перезагрузил страницу — снова увидел её: к тренировкам ведёт ладонь. */

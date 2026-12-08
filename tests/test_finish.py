@@ -116,13 +116,13 @@ def main() -> int:
         return js(f"({MAKE_RECORD})({json.dumps(kwargs)})")
 
     def open_finish(uuid: str) -> None:
-        js(f"location.href = '/finish/' + {json.dumps(str(uuid))}")
+        js(f"location.href = '/#/finish/' + {json.dumps(str(uuid))}")
         if not browser.wait_js("!!document.querySelector('.finish__title')", 25):
             raise SystemExit("экран итогов не открылся")
 
     try:
         print("готовлю записи итогов:")
-        browser.open(base + "/workouts")
+        browser.open(base + "/#/workouts")
         if not browser.wait_js("!!document.querySelector('#app').__vue_app__", 25):
             print("приложение не смонтировалось")
             return 1
@@ -137,7 +137,7 @@ def main() -> int:
         text = js(TEXT) or {}
         print("итоги первой тренировки:")
         check(report, "адрес итогов привязан к uuid тренировки",
-              first["uuid"] in (js("location.pathname") or ""), js("location.pathname"))
+              first["uuid"] in (js("location.hash.replace('#', '')") or ""), js("location.hash.replace('#', '')"))
         check(report, "название тренировки на месте", text.get("title") == first["title"],
               str(text.get("title")))
         # одна строка: «9 декабря 00:05 – 00:28» (день у начала, время у обоих концов)
@@ -173,24 +173,25 @@ def main() -> int:
 
         # переход по карточке прошлой тренировки — внутри того же экрана
         js("document.querySelector('.finish__more-card').click()")
-        moved = wait_for(lambda: (js("location.pathname") or ""), 6, 0.1) or ""
+        moved = wait_for(lambda: (js("location.hash.replace('#', '')") or ""), 6, 0.1) or ""
         check(report, "карточка прошлой тренировки ведёт на её итоги",
               second["uuid"] in moved, moved)
 
         # прежний адрес: /workouts/<id>/finish перенаправляет на /finish/<id>
+        # старый адрес без решётки: клиент переписывает его в хеш-вид
         js(f"location.href = '/workouts/{first['id']}/finish'")
-        legacy = wait_for(lambda: (js("location.pathname") or "").startswith("/finish/")
-                          and js("location.pathname"), 10, 0.1) or ""
+        legacy = wait_for(lambda: (js("location.hash.replace('#', '')") or "").startswith("/finish/")
+                          and js("location.hash.replace('#', '')"), 10, 0.1) or ""
         check(report, "старый адрес итогов уводит на новый",
               legacy == f"/finish/{first['id']}", legacy)
         browser.wait_js("!!document.querySelector('.finish__title')", 20)
         check(report, "старая ссылка показывает ту же тренировку",
               (js("(document.querySelector('.finish__title') || {}).textContent?.trim()") or '')
-              == first["title"], js("location.pathname"))
+              == first["title"], js("location.hash.replace('#', '')"))
 
         # камера гасится и при прямом заходе на итоги: сначала включаем её на упражнении,
         # потом уходим по вечной ссылке — устройство должно освободиться
-        browser.open(base + "/exercise?training=pushup-ladder&item=0")
+        browser.open(base + "/#/exercise?training=pushup-ladder&item=0")
         if browser.wait_js("!!document.querySelector('.exercise')", 25):
             live = wait_for(lambda: (js(CAMERA) or {}).get("active") or None, 15, 0.2)
             before = js(CAMERA) or {}
