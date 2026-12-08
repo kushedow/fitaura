@@ -20,9 +20,10 @@
    засчитывается. */
 import { computed, defineComponent, ref } from 'vue';
 import { useExerciseStore } from '../../stores/exercise.js';
+import { useSettingsStore } from '../../stores/settings.js';
 import { useUiStore } from '../../stores/ui.js';
 import { useSkeletonOverlay } from '../../composables/useSkeletonOverlay.js';
-import { gestureSeen, speechProblem, speechWorked, unlockByButton, warmVoice } from '../../sound.js';
+import { speechProblem, speechWorked, warmVoice } from '../../sound.js';
 import RepCounter from './RepCounter.js';
 import StageFrame from './StageFrame.js';
 import StageHint from './StageHint.js';
@@ -36,6 +37,12 @@ export default defineComponent({
   },
   setup(props) {
     const exercise = useExerciseStore();
+    const settings = useSettingsStore();
+    /* Затемнение видео: значение из настроек (0…1), по умолчанию половина. */
+    const dim = computed(() => {
+      const value = Number(settings.overlay);
+      return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.5;
+    });
     const ui = useUiStore();
 
     const video = ref(null);
@@ -67,32 +74,31 @@ export default defineComponent({
         + ' мс · экран ' + ms(t.apply) + ' мс' + where;
     });
 
-    /* Кнопка нужна только тому, кто совсем не трогает мышь и клавиатуру: любой настоящий
-       жест в приложении (`gestureSeen`) сам разблокирует звук. Указатель рукой живёт на
-       синтетических событиях — активации они не дают, поэтому кнопка и остаётся запасным
-       входом. Если после жеста речь так и не зазвучала, кнопка бесполезна: причина —
-       нет русского голоса в системе, об этом и пишем. */
-    const needSound = computed(() => !speechWorked.value && !gestureSeen.value);
-    /* Голос — это локальная модель: «повторить» = загрузить её заново. */
-    const loadVoiceAgain = () => { warmVoice(); unlockSound(); };
+    /* Кнопки «включить звук» больше нет: звук открывает любой настоящий жест в
+       приложении, а на экране остаются только сообщения о том, почему речи нет.
+       Голос — локальная модель: «повторить» = загрузить её заново. */
+    const loadVoiceAgain = () => { warmVoice(); };
     const problem = computed(() => (speechWorked.value ? '' : speechProblem.value));
 
     return {
-      exercise, ui, video, canvas, hintText, hintTone, frameHint, counterUnit,
+      exercise, ui, video, canvas, hintText, hintTone, frameHint, counterUnit, settings, dim,
       diag, timingLine,
-      needSound, problem, loadVoiceAgain,
-      unlockSound: unlockByButton,
+      problem, loadVoiceAgain,
     };
   },
 
   template: `
-  <div class="stage relative h-full w-full min-h-[320px] rounded-2xl overflow-hidden border border-slate-700/70 bg-black">
+  <div class="stage relative h-full w-full min-h-[320px] rounded-2xl overflow-hidden bg-black">
 
     <!-- видео и оверлей: зеркалятся вместе -->
     <!-- зеркало включено всегда: человек видит себя как в отражении -->
     <div class="stage__media absolute inset-0 mirrored">
       <video ref="video" playsinline muted autoplay
              class="stage__video absolute inset-0 w-full h-full object-cover"></video>
+      <!-- Затемнение кадра: видео приглушается, чтобы скелет, подсказки и счёт читались
+           поверх него. Прозрачность настраивается в /settings (по умолчанию 50 %). -->
+      <div class="stage__dim absolute inset-0 bg-black pointer-events-none"
+           :style="{ opacity: dim }"></div>
       <canvas ref="canvas" class="stage__overlay absolute inset-0 w-full h-full"></canvas>
     </div>
 
@@ -119,16 +125,8 @@ export default defineComponent({
 
       <!-- объявления про звук: кнопки живые, поэтому события мыши им возвращаем -->
       <div class="stage__notice flex w-full justify-center pointer-events-auto">
-        <!-- Звук закрыт до первого жеста: крупная кнопка вместо тишины -->
-        <button v-if="needSound"
-                class="stage__sound rounded-2xl bg-emerald-500/90 px-6 py-3 font-semibold
-                       text-emerald-950 shadow-lg shadow-emerald-500/25 transition
-                       hover:bg-emerald-400 cursor-pointer"
-                data-pointer-click
-                @click="unlockSound">🔊 включить звук и подсказки</button>
-
         <!-- нажали рукой: браузер такую активацию не считает -->
-        <p v-else-if="problem === 'no-gesture'"
+        <p v-if="problem === 'no-gesture'"
            class="stage__gesture-hint rounded-lg bg-slate-950/75 px-4 py-2 text-center
                   text-amber-200/95 backdrop-blur-sm">
           рукой звук не включить: нажмите мышью или клавишей

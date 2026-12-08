@@ -35,6 +35,8 @@ import { useTrainingStore } from '../stores/training.js';
 import { useUiStore } from '../stores/ui.js';
 import { isItemComplete, itemTarget, planRows } from '../trainings/index.js';
 import { sayContinue, sayExercise, sayRest } from '../sound.js';
+import { buildRecord, saveRecord } from '../history.js';
+import { useCameraStore } from '../stores/camera.js';
 
 export default defineComponent({
   name: 'ExerciseView',
@@ -48,6 +50,7 @@ export default defineComponent({
     const settings = useSettingsStore();
     const training = useTrainingStore();
     const ui = useUiStore();
+    const camera = useCameraStore();
 
     // --- контекст тренировки ---
     const run = computed(() => training.run);
@@ -227,9 +230,23 @@ export default defineComponent({
       stopRest();
       autoContinue = false;           // страница уходит на итоги: флаг больше не нужен
       training.finishRun();
+      /* Тренировка пройдена — камера больше не нужна: гасим цикл распознавания и
+         отпускаем устройство. Иначе индикатор камеры горит на экране итогов и дальше,
+         хотя считать уже нечего. */
+      exercise.stopCamera();
+      camera.stop();
+      /* Итоги кладём в историю под uuid тренировки: ссылка /finish/<uuid> остаётся
+         рабочей навсегда, даже когда начнётся следующая тренировка. */
+      const record = buildRecord({
+        training: training.trainingById(run.value.id),
+        run: training.run,
+        store: training,
+        resolve: exercise.byUuid,
+      });
+      if (record) saveRecord(record);
       ui.toast('тренировка пройдена — так держать', 'ok');
       // последний пункт — на экран итогов: схема с подсветкой и статистика
-      router.push({ name: 'finish', params: { trainingId: run.value.id } });
+      router.push({ name: 'finish', params: { uuid: record ? record.uuid : run.value.uuid } });
     }
 
     /* Назад — в ленту тренировок: страниц категорий и программы больше нет. */
@@ -463,7 +480,7 @@ export default defineComponent({
   <div class="exercise h-screen overflow-hidden flex flex-col">
 
     <div class="exercise__body w-full flex-1 min-h-0 px-4 py-3 grid gap-4"
-         :class="panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_380px]' : 'lg:grid-cols-1'">
+         :class="panelOpen ? 'lg:grid-cols-[minmax(0,1fr)_456px]' : 'lg:grid-cols-1'">
 
       <!-- Колонка кадра: плашка висит поверх её верха (absolute), камера занимает всё
            остальное. Ничего не перекрывается по вертикали: позы и ярлык панели стоят

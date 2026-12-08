@@ -182,17 +182,19 @@ def main() -> int:
         cdp.check(report, 'звук ждёт жеста, а не процентов',
                   sound_item.get('state') == 'idle' and 'жест' in sound_item.get('text', ''),
                   str(sound_item))
-        cdp.check(report, 'пока звук закрыт, справа есть кнопка включения',
-                  bool(p.b.js("!!document.querySelector('.onboarding__sound')")))
+        # Отдельной кнопки «включить звук» на карточке больше нет: звук открывает любое
+        # настоящее действие, в том числе «Продолжить».
+        cdp.check(report, 'кнопки включения звука на карточке нет',
+                  not p.b.js("!!document.querySelector('.onboarding__sound')"))
         percents = [item['text'] for item in items(p) if item['step'] != 'sound']
         cdp.check(report, 'у готового пункта видно 100 %',
                   all(value.startswith('100') and value.endswith('%') for value in percents),
                   str(percents))
 
-        # настоящий клик мышью: браузер считает его жестом и открывает звук
-        place = p.b.js("""(() => { const el = document.querySelector('.onboarding__sound');
+        # настоящий клик мышью по карточке: браузер считает его жестом и открывает звук
+        place = p.b.js("""(() => { const el = document.querySelector('.onboarding__card');
             if (!el) return null; const r = el.getBoundingClientRect();
-            return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()""")
+            return JSON.stringify([r.left + r.width * 0.3, r.top + r.height * 0.25]); })()""")
         if place:
             x, y = json.loads(place)
             p.b.click(x, y)
@@ -201,8 +203,6 @@ def main() -> int:
         cdp.check(report, 'настоящий клик открывает звук: пункт становится 100 %',
                   after.get('state') == 'ready' and after.get('text', '').startswith('100'),
                   str(after))
-        cdp.check(report, 'кнопка включения звука после этого убрана',
-                  not p.b.js("!!document.querySelector('.onboarding__sound')"))
 
         cdp.check(report, 'без руки перехода нет', p.b.js(PATH) == '/init', p.b.js(PATH))
         cdp.check(report, 'подсказка просит показать ладонь',

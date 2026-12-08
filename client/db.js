@@ -11,6 +11,8 @@
    памяти 90 тысяч кадров, как в SQLite, браузеру незачем — для калибровки хватает
    последних. Версия схемы в `VERSION`: при изменении хранилища она поднимается
    и срабатывает `onupgradeneeded`. */
+import { reportError } from './diagnostics.js';
+
 const DB_NAME = 'fitaura';
 const VERSION = 2;
 const SHOTS = 'shots';
@@ -46,7 +48,11 @@ export function openDb() {
       }
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error('IndexedDB не открылся'));
+    request.onerror = () => {
+      const error = request.error || new Error('IndexedDB не открылся');
+      reportError('хранилище', error);
+      reject(error);
+    };
   });
   return opening;
 }

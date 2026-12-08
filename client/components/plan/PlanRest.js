@@ -9,7 +9,7 @@ export default defineComponent({
     seconds: { type: Number, default: 0 },
   },
   template: `
-  <div class="plan-rest flex items-center gap-3 px-3 py-2 rounded-xl border border-dashed border-slate-700 text-slate-400">
+  <div class="plan-rest flex items-center gap-3 px-3 py-2 rounded-xl bg-slate-900/40 text-slate-400">
     <span class="plan-rest__mark text-slate-600">⏸</span>
     <span class="plan-rest__label">перерыв</span>
     <span class="plan-rest__seconds text-slate-200 font-semibold">{{ seconds }} с</span>

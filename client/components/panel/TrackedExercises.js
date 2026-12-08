@@ -141,7 +141,7 @@ export default defineComponent({
 
       <div v-if="restCount" class="text-slate-500 pl-2">и ещё {{ restCount }}…</div>
 
-      <div class="tracked__total flex flex-wrap items-baseline gap-x-2 gap-y-1 px-2 pt-1 mt-0.5 border-t border-slate-700/60 text-slate-400">
+      <div class="tracked__total flex flex-wrap items-baseline gap-x-2 gap-y-1 px-2 pt-1 mt-0.5 text-slate-400">
         <span>всего</span>
         <span class="tabular-nums font-semibold text-slate-200">{{ total.timeLabel }}</span>
         <span class="ml-auto whitespace-nowrap tabular-nums">

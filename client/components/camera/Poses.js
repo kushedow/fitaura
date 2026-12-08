@@ -13,6 +13,11 @@
    смотреть надо на себя, а не на полосу под видео, которая отнимала высоту у кадра.
    Кликов по плиткам нет, поэтому ввод они не перехватывают (`pointer-events-none`).
 
+   Фона у столбика нет вовсе: ни подложки, ни размытия. Раньше каждая плитка была
+   отдельной карточкой с рамкой и скруглением, потом у столбика появилась общая
+   трапеция-подложка — и то и другое убрано. Остались только фигурка, подпись и
+   заливка прогресса; текущая поза выделяется размером и лёгкой заливкой, а не рамкой.
+
    Порядок плиток — порядок поз в упражнении, и он **никогда не меняется**. Раньше список
    сортировался «текущая поза первой», и на каждой позе плитки перепрыгивали: глаз терял,
    какая поза выполнена, а какая нет. Теперь плитки стоят на своих местах, а текущая
@@ -24,10 +29,10 @@
    неактивных плиток прячется подпись, остаются только фигурки. Раньше здесь стоял
    `max-h` с обрезкой, и у упражнений с четырьмя-пятью позами нижние просто срезались.
 
-   Плитки стоят вплотную друг к другу (без зазоров). Текущая поза — вдвое крупнее и с
-   подсветкой, выполненная — зелёная с галочкой, ожидающая — приглушённая. Подпись позы
-   масштабируется вместе с кадром (`--pose-font`), иначе на большом окне она утопает,
-   а на маленьком не влезает. */
+   Плитки стоят вплотную друг к другу (без зазоров, без рамок и скруглений). Текущая
+   поза — вдвое крупнее и светлее, выполненная — зелёная с галочкой, ожидающая —
+   приглушённая. Подпись позы масштабируется вместе с кадром (`--pose-font`), иначе на
+   большом окне она утопает, а на маленьком не влезает. */
 
 const TOP_INSET = 112;      // запасной отступ: пока плашку не измерили (проп `topInset`)
 const BOTTOM_INSET = 92;    // и не доходят до плашки скорости распознавания
@@ -189,9 +194,11 @@ export default defineComponent({
     /* Подпись масштабируется вместе с кадром: от 18 px в тесном режиме до 36 px на
        большом кадре. Через CSS-переменную, потому что типографский порог в index.html
        перебивает обычный font-size — `.t-pose` там же объявлено исключением. */
+    /* Подпись позы: вдвое мельче прежнего — 21 % от единицы фигурки в пределах 9…18 px.
+       Крупная подпись перетягивала внимание с фигурки и отнимала высоту у столбика. */
     const nameSize = computed(() => {
-      const base = Math.round(unit.value * 0.42);
-      return Math.max(18, Math.min(36, base));
+      const base = Math.round(unit.value * 0.21);
+      return Math.max(9, Math.min(18, base));
     });
 
     /* Пересчёт запускаем ПОСЛЕ отрисовки: в момент срабатывания вотчера элемента ещё нет,
@@ -209,16 +216,17 @@ export default defineComponent({
   },
   template: `
   <div v-if="poses.length" :ref="setRoot"
-       class="poses pointer-events-none flex flex-col items-stretch"
+       class="poses pointer-events-none flex flex-col items-stretch px-2 py-2"
        :style="{ gap: '0px', '--pose-font': nameSize + 'px', top: topInset + 'px' }">
+
     <div v-for="(pose, i) in poses" :key="pose.index"
-         class="poses__item relative overflow-hidden rounded-xl border px-2 pt-2 pb-1.5
- grid justify-items-center gap-1 transition-all duration-200 bg-slate-900/80 backdrop-blur-sm"
+         class="poses__item relative overflow-hidden px-2 pt-2 pb-1.5
+ grid justify-items-center gap-1 transition-colors duration-200"
          :class="pose.active
- ? 'poses__item--current border-sky-400/80 bg-sky-500/10'
+ ? 'poses__item--current bg-emerald-400/10'
  : pose.done
- ? 'border-emerald-400/70 bg-emerald-500/15'
- : 'border-slate-700/80'">
+ ? 'bg-emerald-500/10'
+ : ''">
       <div class="poses__fill absolute inset-y-0 left-0 bg-emerald-700/30 transition-all duration-150"
            :style="{ width: pose.fill + '%' }"></div>
 
@@ -229,7 +237,7 @@ export default defineComponent({
       <!-- в тесном режиме подписи остаются только у текущей позы: иначе столбик не влезает -->
       <div v-if="!compact || pose.active"
            class="poses__name t-pose relative text-center font-medium"
-           :class="pose.active ? 'text-sky-100 font-semibold'
+           :class="pose.active ? 'text-white font-semibold'
              : pose.done ? 'text-emerald-200' : 'text-slate-400'">
         {{ pose.name }}
       </div>

@@ -18,7 +18,7 @@ import { usePointerStore } from '../stores/pointer.js';
 import { useCameraStore } from '../stores/camera.js';
 import { useSettingsStore } from '../stores/settings.js';
 import {
-  gestureSeen, saySequence, soundUnlocked, speechProblem, speechWorked, unlockByButton,
+  gestureSeen, saySequence, soundUnlocked, speechWorked,
   warmVoice, voiceLabel,
 } from '../sound.js';
 import { voiceState } from '../voice/index.js';
@@ -26,6 +26,7 @@ import CameraView from '../components/common/CameraView.js';
 import HandPointer from '../components/common/HandPointer.js';
 import PalmRing from '../components/init/PalmRing.js';
 import CardShape from '../components/common/CardShape.js';
+import { problems } from '../diagnostics.js';
 
 const HOLD_MS = 2000;        // сколько держать ладонь до перехода
 const FADE_MS = 600;         // как быстро гаснет кольцо, если рука ушла
@@ -144,19 +145,14 @@ export default defineComponent({
       return 'Покажите ладонь, чтобы продолжить';
     });
 
-    /* Кнопка включения звука живёт справа и показывается, только пока звук закрыт:
-       рукой его не открыть — браузер не считает жестом синтетическое событие указателя. */
-    const soundButton = computed(() => !speechWorked.value && !soundUnlocked.value
-      && !gestureSeen.value);
-    const soundProblem = computed(() => (speechWorked.value ? '' : speechProblem.value));
-
-    function unlockSound() {
-      unlockByButton();
-    }
+    /* Пойманные сбои — под карточкой мелким серым списком: камера не поднялась, модель
+       не скачалась, голос не загрузился, хранилище не открылось. Это диагностика для
+       человека и для нас: по ней видно, почему «не работает», без консоли. */
+    const errors = computed(() => problems.value);
 
     return {
-      progress, hint, checklist, camera, vision, speech, sound, soundButton, soundProblem,
-      unlockSound, voiceLabel, pointer, settings, toWorkouts,
+      progress, hint, checklist, camera, vision, speech, sound, errors,
+      voiceLabel, pointer, settings, toWorkouts,
     };
   },
   template: `
@@ -192,16 +188,19 @@ export default defineComponent({
         <palm-ring :progress="progress" :seen="settings.gestures && pointer.seen" />
         <p class="onboarding__hint t-small">{{ hint }}</p>
 
-        <!-- жесты выключены (по умолчанию): дальше ведёт обычная кнопка -->
+        <!-- жесты выключены (по умолчанию): дальше ведёт обычная кнопка.
+             Кнопки «включить звук» здесь больше нет: звук открывает любое настоящее
+             действие — «Продолжить», клик или клавиша. -->
         <button v-if="!settings.gestures" class="onboarding__start t-small" type="button"
                 data-pointer-click @click="toWorkouts">Продолжить</button>
-
-        <button v-if="soundButton" class="onboarding__sound t-small" type="button"
-                data-pointer-click @click="unlockSound">🔊 включить звук</button>
-        <p v-if="soundProblem === 'no-gesture'" class="onboarding__sound-note t-small">
-          Рукой звук не включить: нажмите мышью.
-        </p>
       </div>
     </div>
+
+    <!-- пойманные ошибки: мелким серым под карточкой, только если что-то поймали -->
+    <ul v-if="errors.length" class="onboarding__errors" aria-live="polite">
+      <li v-for="item in errors" :key="item.id" class="onboarding__error">
+        <span class="onboarding__error-scope">{{ item.scope }}:</span> {{ item.message }}
+      </li>
+    </ul>
   </div>`,
 });

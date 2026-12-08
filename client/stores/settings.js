@@ -7,7 +7,10 @@
      gestures  — управлять ли интерфейсом жестами руки (курсор, наведение, нажатие
                  удержанием, автолистание, пауза «скрещённые руки»). По умолчанию
                  **выключено**: на ноутбуке мышью и тачпадом привычнее, а камера
-                 всё равно работает — распознавание упражнений от этого не зависит.
+                 всё равно работает — распознавание упражнений от этого не зависит;
+    overlay   — насколько затемнять кадр камеры на экране упражнения (0…1, по умолчанию
+                 0.5): поверх видео лежит чёрный слой, и скелет, подсказки и счёт читаются
+                 лучше. На распознавание не влияет — это только показ.
 
    Хранение — `localStorage`: это настройка машины, а не часть тренировки. */
 import { defineStore } from 'pinia';
@@ -21,9 +24,17 @@ export const VOICES = [
 ];
 
 const DEFAULT_VOICE = 'M';
+const DEFAULT_OVERLAY = 0.5;      // половина: кадр видно, но текст поверх читается
 
 function normalizeVoice(value) {
   return VOICES.some((v) => v.id === value) ? value : DEFAULT_VOICE;
+}
+
+/** Затемнение кадра: 0…1, по умолчанию половина. */
+function normalizeOverlay(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return DEFAULT_OVERLAY;
+  return Math.min(1, Math.max(0, number));
 }
 
 function load() {
@@ -32,9 +43,10 @@ function load() {
     return {
       voice: normalizeVoice(raw.voice),
       gestures: raw.gestures === true,        // по умолчанию выключено
+      overlay: normalizeOverlay(raw.overlay),
     };
   } catch {
-    return { voice: DEFAULT_VOICE, gestures: false };
+    return { voice: DEFAULT_VOICE, gestures: false, overlay: DEFAULT_OVERLAY };
   }
 }
 
@@ -48,6 +60,8 @@ export const useSettingsStore = defineStore('settings', {
     voiceLabel: (state) => (VOICES.find((v) => v.id === state.voice) || VOICES[0]).label,
     /** Подпись настройки жестов: что происходит при текущем значении. */
     gesturesLabel: (state) => (state.gestures ? 'включены' : 'выключены'),
+    /** Затемнение кадра в процентах — для подписи в настройках. */
+    overlayPercent: (state) => Math.round((Number(state.overlay) || 0) * 100),
   },
   actions: {
     /** Выбрать голос: меняется одним нажатием, отдельного «Сохранить» не нужно. */
@@ -64,9 +78,21 @@ export const useSettingsStore = defineStore('settings', {
       this.saved = true;
       setTimeout(() => { this.saved = false; }, 1500);
     },
+    /** Затемнение кадра: 0…1, ползунок в настройках. */
+    setOverlay(value) {
+      this.overlay = normalizeOverlay(value);
+      this.persist();
+      this.saved = true;
+      setTimeout(() => { this.saved = false; }, 1500);
+    },
+
     persist() {
       try {
-        localStorage.setItem(KEY, JSON.stringify({ voice: this.voice, gestures: this.gestures }));
+        localStorage.setItem(KEY, JSON.stringify({
+          voice: this.voice,
+          gestures: this.gestures,
+          overlay: this.overlay,
+        }));
       } catch { /* приватный режим — настройка проживёт до перезагрузки */ }
     },
   },

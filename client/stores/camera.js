@@ -9,6 +9,7 @@
    Ошибку храним строкой: экраны показывают её вместо кадра, но не заваливают тостами. */
 import { defineStore } from 'pinia';
 import { markRaw } from 'vue';
+import { reportError } from '../diagnostics.js';
 
 const CONSTRAINTS = {
   video: { width: { ideal: 960 }, height: { ideal: 720 }, facingMode: 'user' },
@@ -49,6 +50,7 @@ export const useCameraStore = defineStore('camera', {
           this.error = err && err.name === 'NotAllowedError'
             ? 'доступ к камере запрещён — разрешите его в браузере'
             : `камера недоступна: ${(err && err.message) || err}`;
+          reportError('камера', this.error);
           return null;
         } finally {
           this.pending = null;

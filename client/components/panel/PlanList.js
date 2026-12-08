@@ -79,12 +79,12 @@ export default defineComponent({
            :title="row.name + ' × ' + row.amount"
            :data-uuid="row.uuid"
            :data-item="row.index"
-           class="plan-list__step min-w-0 cursor-pointer text-left rounded-lg px-2 py-1.5 grid grid-cols-1 gap-1 border transition
- hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
+           class="plan-list__step min-w-0 cursor-pointer text-left rounded-lg px-2 py-1.5 grid grid-cols-1 gap-1 transition
+ focus:outline-none"
            :class="row.current
- ? 'plan-list__step--current bg-emerald-500/10 border-emerald-400/60'
- : row.done ? 'bg-slate-900/60 border-transparent hover:bg-slate-900'
- : 'bg-slate-900/40 border-transparent hover:bg-slate-900'">
+ ? 'plan-list__step--current bg-emerald-500/15 hover:bg-emerald-500/20'
+ : row.done ? 'bg-slate-900/60 hover:bg-slate-900'
+ : 'bg-slate-900/40 hover:bg-slate-900'">
         <div class="flex items-center gap-2 min-w-0">
           <!-- иконка упражнения: тот же человечек, что на плитках программ -->
           <svg v-if="iconOf(row)" :viewBox="iconBoxOf(row)" preserveAspectRatio="xMidYMid meet"

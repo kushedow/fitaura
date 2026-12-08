@@ -53,14 +53,14 @@ export default defineComponent({
   template: `
   <div ref="root" class="menu relative">
     <button type="button"
-            class="menu__button cursor-pointer grid place-items-center w-9 h-9 rounded-xl bg-slate-800 border border-slate-700
- text-slate-300 leading-none hover:border-slate-500 hover:text-slate-100 transition"
+            class="menu__button cursor-pointer grid place-items-center w-9 h-9 rounded-xl bg-slate-800
+ text-slate-300 leading-none hover:bg-slate-700 hover:text-slate-100 transition"
             :aria-label="label" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'"
             :title="label"
             @click.stop="toggle">...</button>
 
     <div v-show="open" class="menu__list absolute right-0 top-full mt-1 z-20 min-w-[190px] p-1 rounded-xl
- border border-slate-700 bg-slate-900/95 backdrop-blur shadow-xl"
+ bg-slate-900/95 backdrop-blur shadow-xl"
          role="menu">
       <button v-for="item in items" :key="item.id"
               type="button"

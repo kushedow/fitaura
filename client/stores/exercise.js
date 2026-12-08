@@ -14,6 +14,7 @@ import { FrameProcessor } from '../engine/pipeline.js';
 import { armsCrossed, CROSSED_HOLD_MS } from '../engine/gestures.js';
 import { ensureFigures, figures } from '../figures.js';
 import { createLivePose, delegate } from '../pose-live.js';
+import { reportError } from '../diagnostics.js';
 import { useCameraStore } from './camera.js';
 import { useUiStore } from './ui.js';
 import { useSettingsStore } from './settings.js';
@@ -398,6 +399,7 @@ export const useExerciseStore = defineStore('exercise', {
       } catch (err) {
         this.preparing = false;
         this.error = `модель распознавания не поднялась: ${err.message || err}`;
+        reportError('распознавание', this.error);
         livePosePromise = null;
         return;
       }
@@ -407,6 +409,7 @@ export const useExerciseStore = defineStore('exercise', {
         } catch (err) {
           this.preparing = false;
           this.error = `локальный счёт не поднялся: ${err.message || err}`;
+          reportError('движок', this.error);
           return;
         }
       }
@@ -745,6 +748,7 @@ export const useExerciseStore = defineStore('exercise', {
         this._apply(data);
       } catch (err) {
         this.error = `ошибка обработки: ${err.message}`;
+        reportError('обработка кадра', this.error);
         ui.toast(this.error, 'error');
         this.stopCamera();
         return;

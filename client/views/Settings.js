@@ -1,12 +1,16 @@
-/* Настройки: голос тренера и история в браузере.
+/* Настройки: голос тренера, жесты руки и история в браузере.
 
    Сервера здесь нет: приложение считается и говорит само, кадры никуда не уходят, а
-   распознавание идёт в браузере. Осталось то, что человек действительно выбирает:
-   каким голосом говорит модель tiny-voca-ru (мужской или женский) и хранить ли записи
-   повторов в браузере.
+   распознавание идёт в браузере. Осталось то, что человек действительно выбирает.
 
-   Экран длиннее окна, а жеста скролла у указателя рукой нет: листаем кнопками
-   «↑ выше» / «↓ ниже». */
+   Оформление — как у знакомства (`/init`): тот же фон страницы (`.page-backdrop`),
+   карточка-шейп со скосом и тем же цветом, слева название, описание и строки настроек
+   (точка состояния, имя, значение), справа — действия пилюлями. Строка настройки — это
+   и есть контроль: значение в ней нажимается, поэтому «выключено» и «включено» видно
+   цветом точки, а не отдельным чекбоксом.
+
+   Экран может быть длиннее окна, а жеста скролла у указателя рукой нет: листаем
+   кнопками «↑ выше» / «↓ ниже» в правой колонке. */
 import { computed, defineComponent, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useSettingsStore, VOICES } from '../stores/settings.js';
@@ -14,12 +18,13 @@ import { useUiStore } from '../stores/ui.js';
 import * as localDb from '../db.js';
 import { testSpeech, voiceReport } from '../sound.js';
 import HandPointer from '../components/common/HandPointer.js';
+import CardShape from '../components/common/CardShape.js';
 
 const SCROLL_STEP = 0.8;  // на сколько прокручивать окно кнопкой
 
 export default defineComponent({
   name: 'SettingsView',
-  components: { HandPointer },
+  components: { HandPointer, CardShape },
   setup() {
     const router = useRouter();
     const settings = useSettingsStore();
@@ -73,14 +78,24 @@ export default defineComponent({
         < document.documentElement.scrollHeight - 8;
     }
 
+    /* Кнопки «↑ выше» / «↓ ниже» нужны только тому, кто листает рукой, и только пока
+       экран длиннее окна. Пересчитываем не только на скролл, но и на изменение размеров:
+       иначе кнопка «↓ ниже» висела на коротком экране, где листать нечего. */
+    let observer = null;
     onMounted(() => {
       refreshStats();
       refreshVoice();
       trackScroll();
       window.addEventListener('scroll', trackScroll, { passive: true });
+      if (typeof ResizeObserver === 'function') {
+        observer = new ResizeObserver(trackScroll);
+        observer.observe(document.body);
+      }
+      setTimeout(trackScroll, 300);       // шрифты и карточка успевают изменить высоту
     });
     onBeforeUnmount(() => {
       window.removeEventListener('scroll', trackScroll);
+      if (observer) observer.disconnect();
     });
 
     const voiceLine = computed(() => {
@@ -122,8 +137,18 @@ export default defineComponent({
       setTimeout(refreshVoice, 6000);         // синтез первой фразы занимает секунды
     }
 
+    /* Строки настроек: точка горит, когда настройка включена. Так состояние видно
+       боковым зрением, без чтения подписей. */
+    const rows = computed(() => ([
+      { id: 'voice', name: 'Голос тренера', state: settings.voice ? 'on' : 'off' },
+      { id: 'gestures', name: 'Управление жестами', state: settings.gestures ? 'on' : 'off' },
+      { id: 'replays', name: 'Записи повторов', state: ui.saveReplays ? 'on' : 'off' },
+      { id: 'overlay', name: 'Затемнение видео', state: settings.overlay > 0 ? 'on' : 'off' },
+      { id: 'history', name: 'История в браузере', state: stats.value.shots || stats.value.reps ? 'on' : 'off' },
+    ]));
+
     return {
-      stats, settings, ui, VOICES,
+      stats, settings, ui, VOICES, rows,
       clearHistory, back, chooseVoice,
       voice, voiceTried, voiceLine, voiceResult, voiceDetails,
       checkVoice: checkVoiceAgain,
@@ -131,97 +156,104 @@ export default defineComponent({
     };
   },
   template: `
-  <div class="settings max-w-[900px] mx-auto px-6 py-8 grid gap-6">
+  <div class="settings page-backdrop min-h-screen w-full">
 
-    <button class="settings__back cursor-pointer justify-self-start rounded-2xl bg-slate-800/80 px-7 py-3
-                   font-semibold tracking-tight text-slate-100 transition
-                   hover:bg-emerald-500/20 ring-1 ring-slate-700 hover:ring-emerald-400/60"
-            data-pointer-click
-            @click="back">← Назад</button>
+    <!-- карточка как на знакомстве: слева настройки, справа действия -->
+    <div class="settings__card">
+      <card-shape class="settings__shape" :bevel="56" :radius="20" />
 
-    <h1 class="settings__title tracking-tight">Настройки</h1>
+      <!-- назад — в левом верхнем углу карточки, как «выход» в её же рамке -->
+      <button class="settings__start settings__back t-small" data-pointer-click
+              @click="back">← Назад</button>
 
-    <!-- голос тренера: модель tiny-voca-ru считает в браузере, голосов у неё два -->
-    <section class="settings__block grid gap-3 rounded-3xl bg-slate-800/70 px-7 py-6 ring-1 ring-slate-700/60">
-      <h2 class="settings__block-title tracking-tight text-slate-100">Голос</h2>
-      <p class="settings__hint text-slate-400">
-        Подсказки читает модель tiny-voca-ru прямо в браузере: {{ voiceLine }}.
-      </p>
+      <div class="settings__about">
+        <h1 class="settings__title">Настройки</h1>
+        <p class="settings__subtitle">
+          Тренер считает и говорит в браузере: кадры и повторы остаются на этой машине
+        </p>
 
-      <div class="settings__voices-list flex flex-wrap items-center gap-3">
-        <button v-for="option in VOICES" :key="option.id"
-                class="settings__voice-choice cursor-pointer rounded-2xl px-7 py-3 font-semibold transition"
-                :class="settings.voice === option.id
-                  ? 'bg-emerald-500/85 text-slate-900'
-                  : 'bg-slate-900/70 text-slate-200 ring-1 ring-slate-700 hover:ring-slate-500'"
-                :aria-pressed="settings.voice === option.id ? 'true' : 'false'"
-                :data-voice="option.id"
-                data-pointer-click
-                @click="chooseVoice(option.id)">{{ option.label }}</button>
+        <ul class="settings__list">
+          <!-- голос: два варианта модели tiny-voca-ru, выбранный подсвечен -->
+          <li class="settings__item" data-state="on" data-setting="voice">
+            <span class="settings__dot"></span>
+            <span class="settings__item-name">Голос тренера</span>
+            <span class="settings__voices">
+              <button v-for="option in VOICES" :key="option.id"
+                      class="settings__pill settings__voice-choice"
+                      :class="{ 'settings__pill--on': settings.voice === option.id }"
+                      :aria-pressed="settings.voice === option.id ? 'true' : 'false'"
+                      :data-voice="option.id" data-pointer-click
+                      @click="chooseVoice(option.id)">{{ option.label }}</button>
+            </span>
+          </li>
+
+          <!-- жесты: по умолчанию выключены, камера при этом работает -->
+          <li class="settings__item" :data-state="settings.gestures ? 'on' : 'off'" data-setting="gestures">
+            <span class="settings__dot"></span>
+            <span class="settings__item-name">Управление жестами</span>
+            <button class="settings__pill settings__gestures"
+                    :class="{ 'settings__pill--on': settings.gestures }"
+                    data-pointer-click
+                    @click="settings.toggleGestures()">{{ settings.gesturesLabel }}</button>
+          </li>
+
+          <!-- записи повторов в IndexedDB -->
+          <li class="settings__item" :data-state="ui.saveReplays ? 'on' : 'off'" data-setting="replays">
+            <span class="settings__dot"></span>
+            <span class="settings__item-name">Записи повторов</span>
+            <button class="settings__pill settings__replays"
+                    :class="{ 'settings__pill--on': ui.saveReplays }"
+                    data-pointer-click
+                    @click="ui.toggleSaveReplays()">
+              {{ ui.saveReplays ? 'сохраняются' : 'не сохраняются' }}
+            </button>
+          </li>
+
+          <!-- затемнение кадра камеры: чёрный слой поверх видео, 0…100 % -->
+          <li class="settings__item" :data-state="settings.overlay > 0 ? 'on' : 'off'" data-setting="overlay">
+            <span class="settings__dot"></span>
+            <span class="settings__item-name">Затемнение видео</span>
+            <span class="settings__overlay">
+              <input type="range" class="settings__range" min="0" max="100" step="5"
+                     :value="settings.overlayPercent"
+                     aria-label="Затемнение видео, проценты"
+                     data-pointer-click
+                     @input="settings.setOverlay($event.target.value / 100)">
+              <span class="settings__item-state tabular-nums">{{ settings.overlayPercent }} %</span>
+            </span>
+          </li>
+
+          <!-- история: сколько уже лежит на этой машине -->
+          <li class="settings__item" data-state="on" data-setting="history">
+            <span class="settings__dot"></span>
+            <span class="settings__item-name">История в браузере</span>
+            <span class="settings__item-state tabular-nums">
+              {{ stats.shots }} кадров, {{ stats.reps }} повторов
+            </span>
+          </li>
+        </ul>
+
+        <p class="settings__note">
+          Включённые жесты дают курсор в воздухе: наведение, нажатие удержанием, автолистание
+          у краёв и пауза «скрещённые руки». Камера и распознавание упражнений работают в
+          любом случае.
+        </p>
       </div>
 
-      <p class="settings__note t-caption text-slate-500">
-        «Проверить голос» играет звон, потом фразу выбранным голосом: звон без голоса —
-        модель ещё не готова, тишина вовсе — звук выключен у сайта или в системе.
-        {{ voiceDetails }}
-      </p>
-      <div class="settings__actions flex flex-wrap items-center gap-3">
-        <button class="settings__voice cursor-pointer rounded-2xl bg-emerald-500/85 px-7 py-3
-                       font-semibold text-slate-900 transition hover:bg-emerald-400"
-                data-pointer-click
+      <div class="settings__side">
+        <button class="settings__action settings__voice t-small" data-pointer-click
                 @click="checkVoice">Проверить голос</button>
+        <p class="settings__hint">{{ voiceLine }}</p>
+        <p class="settings__result">Проверка: {{ voiceResult }}</p>
+        <button class="settings__action settings__clear t-small" data-pointer-click
+                @click="clearHistory">Очистить историю</button>
+
+        <!-- листать экран рукой: жест скролла указателю недоступен -->
+        <button v-if="scrolled > 8" class="settings__action t-small" data-pointer-click
+                @click="scrollPage(-1)">↑ выше</button>
+        <button v-if="canDown" class="settings__action t-small" data-pointer-click
+                @click="scrollPage(1)">↓ ниже</button>
       </div>
-      <p class="settings__voice-result text-slate-300">Проверка: {{ voiceResult }}</p>
-    </section>
-
-    <!-- управление жестами руки: по умолчанию выключено, камера при этом работает -->
-    <section class="settings__block grid gap-3 rounded-3xl bg-slate-800/70 px-7 py-6 ring-1 ring-slate-700/60">
-      <h2 class="settings__block-title tracking-tight text-slate-100">Управление жестами</h2>
-      <p class="settings__hint text-slate-400">
-        Сейчас жесты {{ settings.gesturesLabel }}. Включённые жесты дают курсор в воздухе:
-        наведение, нажатие удержанием, автолистание у краёв и пауза «скрещённые руки».
-        Камера и распознавание упражнений работают в любом случае.
-      </p>
-
-      <label class="settings__gestures flex items-center gap-3 px-1 text-slate-300 select-none cursor-pointer">
-        <input type="checkbox" class="settings__gestures-checkbox w-6 h-6 accent-emerald-500 cursor-pointer"
-               :checked="settings.gestures" @change="settings.toggleGestures($event.target.checked)"
-               data-pointer-click>
-        <span>управлять курсором жестами руки</span>
-      </label>
-    </section>
-
-    <section class="settings__block grid gap-3 rounded-3xl bg-slate-800/70 px-7 py-6 ring-1 ring-slate-700/60">
-      <h2 class="settings__block-title tracking-tight text-slate-100">История в браузере</h2>
-      <p class="settings__hint text-slate-400">
-        Кадры журнала и записи повторов лежат в IndexedDB этой машины: {{ stats.shots }} кадров,
-        {{ stats.reps }} повторов. Дальше этой машины они не уходят.
-      </p>
-
-      <label class="settings__replays flex items-center gap-3 px-1 text-slate-300 select-none cursor-pointer">
-        <input type="checkbox" class="settings__replays-checkbox w-6 h-6 accent-emerald-500 cursor-pointer"
-               :checked="ui.saveReplays" @change="ui.toggleSaveReplays($event.target.checked)"
-               data-pointer-click>
-        <span>сохранять записи повторов</span>
-      </label>
-      <button class="settings__clear cursor-pointer justify-self-start rounded-2xl bg-slate-900/70 px-7 py-3
-                     font-semibold text-red-200 ring-1 ring-red-400/40 transition hover:ring-red-400"
-              data-pointer-click
-              @click="clearHistory">Очистить историю</button>
-    </section>
-
-    <!-- листать экран рукой: жест скролла указателю недоступен -->
-    <div class="settings__scroll flex items-center justify-center gap-4">
-      <button v-if="scrolled > 8"
-              class="settings__scroll-button cursor-pointer rounded-2xl bg-slate-800/80 px-8 py-3
-                     font-semibold text-slate-100 ring-1 ring-slate-700 transition hover:ring-emerald-400/60"
-              data-pointer-click
-              @click="scrollPage(-1)">↑ выше</button>
-      <button v-if="canDown"
-              class="settings__scroll-button cursor-pointer rounded-2xl bg-slate-800/80 px-8 py-3
-                     font-semibold text-slate-100 ring-1 ring-slate-700 transition hover:ring-emerald-400/60"
-              data-pointer-click
-              @click="scrollPage(1)">↓ ниже</button>
     </div>
 
     <hand-pointer v-if="settings.gestures" />

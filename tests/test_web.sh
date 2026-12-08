@@ -157,7 +157,7 @@ check "/exercise?training=morning&item=0" "Приседания" "перерыв
 check "/exercise?training=pushup-ladder&item=0" "Отжимания" "перерыв" "Начать"
 check "/exercise" "камера запускается" "Приседания"
 # экран упражнения внутри тренировки: справа список упражнений с прогрессом
-check "/exercise?training=morning&item=0" "Приседания" "Планка" "Сбросить тренировку" "Начать"
+check "/exercise?training=morning&item=0" "Приседания" "Планка" "Начать"
 # повтор открывается прямо по адресу: uuid упражнения и номер повтора в query
 # каталог упражнений лежит файлами — берём uuid прямо из него
 UUID=$(python3 -c \

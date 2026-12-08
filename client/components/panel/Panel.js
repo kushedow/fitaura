@@ -75,28 +75,15 @@ export default defineComponent({
       else if (action === 'download') saveJson();
     }
 
-    /** Сброс: чистим тренировку, прогресс упражнений и счёт — и в ленту тренировок. */
-    function resetTraining() {
-      training.reset();
-      exercise.resetCounter();
-      ui.toast('тренировка сброшена', 'ok');
-      router.push({ name: 'workouts' });
-    }
-
-    return { training, ui, resetTraining, menuItems, onMenu };
+    return { training, ui, menuItems, onMenu };
   },
   template: `
   <div class="panel min-w-0 grid grid-cols-1 gap-3">
     <tracked-exercises />
 
-    <div class="panel__footer flex items-center gap-2 pt-2 border-t border-slate-700/60">
-      <button @click="resetTraining"
-              class="panel__reset cursor-pointer flex-1 px-3 py-2 rounded-xl bg-slate-800 border border-red-400/40
- text-red-200 font-semibold hover:bg-red-950/60
- hover:border-red-400/70 transition">
-        Сбросить тренировку
-      </button>
-
+    <!-- Сброса тренировки кнопкой в панели больше нет: «Забыть» и «Начать заново»
+         живут в меню «…» рядом с названием. -->
+    <div class="panel__footer flex items-center justify-end gap-2 pt-2">
       <!-- меню тренировки: забыть, начать заново, скачать JSON -->
       <dropdown-menu v-if="training.run" :items="menuItems"
                      label="ещё: забыть, начать заново, скачать JSON" @pick="onMenu" />

@@ -155,9 +155,14 @@
     stroke: none;
   }
 
+  /* Экран упражнения без границ: у плашек-трапеций (шапка, ярлык панели, подсказка)
+     обводки нет — форму читает заливка. */
+  .exercise-tab .tab-shape__path {
+    stroke: none;
+  }
   .exercise-tab--start .tab-shape__path {
     fill: rgb(52, 211, 153);
-    stroke: rgb(52, 211, 153);
+    stroke: none;
   }
 
   /* Фон карточки программы — SVG-путь: заливка, тихая рамка покоя и состояния наведения.
@@ -206,7 +211,6 @@
     .anatomy--live .anatomy__zone--lit { animation: none; }
     .anatomy__zone--pulse { animation: none; filter: brightness(1.8); opacity: 1; }
   }
-
 
   /* Указатель рукой: объект под кругом подсвечивается, когда рука уходит — подсветка
      снимается (класс ставит HandPointer.js). Это не `:hover`: синтетические события мыши
@@ -259,12 +263,11 @@
     font-size: 18px !important;
     line-height: 1.2;
   }
-  /* Подпись позы на кадре: размер считает компонент (Poses.js) от высоты кадра — на
-     маленьком окне текст мельче 36 px, иначе столбик поз не влезает, а на большом
-     догоняет порог. Это осознанное исключение из порога, как у служебной подписи:
-     подпись стоит под фигуркой и не является текстом для чтения. */
+  /* Подпись позы на кадре: размер считает компонент (Poses.js) от высоты кадра — 9…18 px,
+     вдвое мельче прежнего. Это осознанное исключение из порога, как у служебной подписи:
+     подпись стоит под фигуркой, читается вблизи и не является текстом для чтения. */
   html body .t-pose {
-    font-size: var(--pose-font, 24px) !important;
+    font-size: var(--pose-font, 12px) !important;
     line-height: 1.15;
   }
 
@@ -328,10 +331,12 @@
     position: fixed;
     inset: 0;
     display: grid;
-    /* одна ячейка: камера и указатель лежат абсолютом, а карточка — единственный
-       элемент потока. Иначе нулевой по размеру указатель создавал вторую строку
-       сетки и карточка уезжала вниз на пол-экрана. */
-    grid-template-areas: "stage";
+    /* Две строки: карточка и (если что-то поймали) список ошибок под ней. Камера и
+       указатель лежат абсолютом, поэтому строк не создают; блок целиком центрируется
+       по вертикали, а ошибки стоят прямо под карточкой. */
+    grid-template-areas: "stage" "notes";
+    grid-template-rows: auto auto;
+    align-content: center;
     place-items: center;
     overflow: hidden;
   }
@@ -364,6 +369,66 @@
   .onboarding .card-shape__path {
     fill: rgba(23, 33, 47, 0.96);
     stroke: rgba(51, 65, 85, 0.75);
+  }
+
+  /* ── Итоги тренировки ────────────────────────────────────────────────────────
+     Экран стоит на том же фоне, что знакомство (`.page-backdrop`), а итоги лежат на
+     карточке-шейпе с тем же цветом, что у карточки знакомства: пройденная тренировка
+     выглядит частью того же приложения, а не отдельной страницей. */
+  .finish__body {
+    position: relative;
+    isolation: isolate;
+  }
+  .finish .card-shape__path {
+    fill: rgba(23, 33, 47, 0.96);
+    stroke: rgba(51, 65, 85, 0.75);
+  }
+  /* На телефоне колонки складываются в одну: шапка с названием должна идти первой, а
+     схема мышц — под ней, иначе экран открывается картинкой без подписи. */
+  @media (max-width: 767px) {
+    .finish__details {
+      order: -1;
+    }
+  }
+  /* бейдж «тренировка пройдена» — одной строкой: на телефоне он ломался пополам */
+  .finish__eyebrow {
+    white-space: nowrap;
+  }
+  /* «× 100» рядом с названием: чуть тише самого названия, но той же строкой */
+  .finish__row-x {
+    color: rgb(148, 163, 184);
+    font-weight: 400;
+  }
+  /* карточка прошлой тренировки: дата и время мельче названия, цифры ровные */
+  .finish__more-name {
+    font-size: max(36px, 1em);
+    line-height: 1.2;
+  }
+
+  /* Пойманные ошибки — под карточкой мелким серым шрифтом. Это диагностика, а не часть
+     интерфейса: список появляется только когда что-то действительно поймали, и не
+     спорит с карточкой — та же ширина, тише цвет, мельче кегль. */
+  .onboarding__errors {
+    grid-area: notes;
+    margin: 0;
+    padding: 14px 4px 4px;
+    list-style: none;
+    display: grid;
+    gap: 2px;
+    width: min(92vw, 880px);
+    color: rgb(100, 116, 139);
+    text-align: left;
+    overflow: hidden;
+  }
+  /* Кегль задан через `html body` — иначе !important-пол типографики (36 px) съел бы
+     диагностику: у этого селектора вес выше, чем у простого класса. */
+  html body .onboarding__errors,
+  html body .onboarding__errors * {
+    font-size: 12px !important;
+    line-height: 1.4;
+  }
+  .onboarding__error-scope {
+    color: rgb(120, 133, 150);
   }
 
   .onboarding__about {
@@ -474,8 +539,163 @@
     color: rgb(148, 163, 184);
     max-width: 22ch;
   }
-  /* кнопка включения звука: справа, пока звук закрыт — это действие, а не украшение */
-  .onboarding__sound {
+  /* ── Настройки: та же карточка, что на знакомстве ────────────────────────────
+     Экран стоит на общем фоне (`.page-backdrop`), настройки лежат на карточке-шейпе со
+     скосом — тем же, что у знакомства и итогов. Внутри двух колонок: слева название,
+     описание и строки настроек (точка состояния, имя, значение), справа действия.
+     Текст в карточке идёт по макету, как в онбординге, а не по порогу 36 px: это
+     статичный экран, его читают с близкого расстояния. */
+  /* карточка стоит по центру окна, как на знакомстве; `safe` — чтобы на маленьком окне
+     верх карточки не уезжал за край, когда содержимое выше экрана */
+  .settings {
+    display: grid;
+    align-content: safe center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px 16px 40px;
+  }
+  .settings__card {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    /* левая колонка вдвое шире правой; gap нет — разделитель это граница левой */
+    grid-template-columns: 2fr 1fr;
+    align-items: stretch;
+    gap: 0;
+    width: min(92vw, 880px);
+    margin: 0 auto;
+    padding: 0 52px;
+  }
+  .settings .card-shape__path {
+    fill: rgba(23, 33, 47, 0.96);
+    stroke: rgba(51, 65, 85, 0.75);
+  }
+  .settings__about {
+    display: grid;
+    align-content: center;
+    gap: 14px;
+    /* сверху запас под кнопку «Назад»: она стоит в углу карточки, а не в потоке */
+    padding: 104px 40px 40px 0;
+    border-right: 1px solid rgba(71, 85, 105, 0.45);
+  }
+  /* «Назад» — в левом верхнем углу карточки, на её падинге: сверху и снизу от неё
+     воздух, иначе кнопка липнет и к кромке карточки, и к заголовку */
+  .settings__back {
+    position: absolute;
+    top: 30px;
+    left: 52px;
+    z-index: 1;
+  }
+  .settings__title {
+    margin: 0;
+    font-size: 48px !important;
+    font-weight: 400;
+    line-height: 1.05;
+    letter-spacing: 0.01em;
+    color: #f1f5f9;
+  }
+  .settings__subtitle {
+    margin: 0;
+    max-width: 40ch;
+    font-size: 20px !important;
+    line-height: 1.4;
+    color: rgb(203, 213, 225);
+  }
+  .settings__list {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 12px;
+  }
+  .settings__item {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 12px;
+  }
+  .settings__item-name {
+    font-size: 19px !important;
+    color: rgb(203, 213, 225);
+  }
+  .settings__item-state {
+    font-size: 17px !important;
+    color: rgb(148, 163, 184);
+    font-variant-numeric: tabular-nums;
+  }
+  .settings__dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    flex: none;
+    background: rgb(71, 85, 105);
+    transition: background 0.25s ease, box-shadow 0.25s ease;
+  }
+  /* точка горит, когда настройка включена: тот же язык, что у чеклиста знакомства */
+  .settings__item[data-state="on"] .settings__dot {
+    background: rgb(52, 211, 153);
+    box-shadow: 0 0 10px rgba(52, 211, 153, 0.7);
+  }
+  /* затемнение видео: ползунок и проценты рядом */
+  .settings__overlay {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .settings__range {
+    width: 132px;
+    accent-color: rgb(52, 211, 153);
+    cursor: pointer;
+  }
+  /* значение настройки — пилюля-кнопка: нажатие меняет выбор, состояние видно цветом */
+  .settings__pill {
+    font-size: 17px !important;
+    padding: 6px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(71, 85, 105, 0.8);
+    background: rgba(15, 23, 42, 0.55);
+    color: rgb(203, 213, 225);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .settings__pill:hover {
+    border-color: rgba(52, 211, 153, 0.5);
+  }
+  .settings__pill--on {
+    border-color: rgba(52, 211, 153, 0.7);
+    background: rgba(16, 185, 129, 0.22);
+    color: rgb(236, 253, 245);
+  }
+  .settings__voices {
+    display: flex;
+    gap: 8px;
+  }
+  .settings__side {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 12px;
+    padding: 40px 0 40px 40px;
+    text-align: center;
+  }
+  /* главное действие — та же зелёная пилюля, что «Продолжить» на знакомстве */
+  .settings__start {
+    border: 1px solid rgba(52, 211, 153, 0.55);
+    background: rgba(16, 185, 129, 0.22);
+    color: rgb(236, 253, 245);
+    border-radius: 999px;
+    padding: 11px 26px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .settings__start:hover {
+    background: rgba(16, 185, 129, 0.36);
+    border-color: rgba(52, 211, 153, 0.85);
+  }
+  /* второстепенные действия: «Проверить голос», листание */
+  .settings__action {
     border: 1px solid rgba(52, 211, 153, 0.5);
     background: rgba(16, 185, 129, 0.16);
     color: rgb(209, 250, 229);
@@ -484,14 +704,55 @@
     cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease;
   }
-  .onboarding__sound:hover {
+  .settings__action:hover {
     background: rgba(16, 185, 129, 0.28);
     border-color: rgba(52, 211, 153, 0.8);
   }
-  .onboarding__sound-note {
+  /* «Очистить историю» — то же, но красным: действие необратимое */
+  .settings__clear {
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(248, 113, 113, 0.12);
+    color: rgb(254, 226, 226);
+  }
+  .settings__clear:hover {
+    background: rgba(248, 113, 113, 0.24);
+    border-color: rgba(248, 113, 113, 0.8);
+  }
+  .settings__hint,
+  .settings__result {
     margin: 0;
-    color: rgb(252, 211, 77);
-    text-align: center;
+    max-width: 24ch;
+    color: rgb(148, 163, 184);
+    font-size: 17px !important;
+    line-height: 1.35;
+  }
+  .settings__note {
+    margin: 2px 0 0;
+    max-width: 46ch;
+    color: rgb(148, 163, 184);
+    font-size: 17px !important;
+    line-height: 1.35;
+  }
+  @media (max-width: 767px) {
+    .settings__card {
+      grid-template-columns: 1fr;
+      padding: 0 26px;
+    }
+    .settings__about {
+      border-right: 0;
+      border-bottom: 1px solid rgba(71, 85, 105, 0.45);
+      padding: 104px 0 20px;
+    }
+    .settings__back {
+      top: 24px;
+      left: 26px;
+    }
+    .settings__side {
+      padding: 20px 0 28px;
+    }
+    .settings__title {
+      font-size: 40px !important;
+    }
   }
 
   /* ── Кольцо ладони ─────────────────────────────────────────────────────────── */

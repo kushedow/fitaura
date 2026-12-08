@@ -13,6 +13,10 @@ import { VISIBILITY_LINES, viewPhrase, visibilityLine } from './engine/pipeline.
 import { computeMetrics } from './engine/metrics.js';
 import { PoseSequenceCounter } from './engine/counter.js';
 import { poseHint } from './engine/figures.js';
+import {
+  buildRecord, clearRecords, elapsedMsOf, findRecord, forgetRecord, formatDate, formatDateTime,
+  formatDayMonth, formatDuration, formatTime, listRecords, rowsAccuracy, runRows, saveRecord,
+} from './history.js';
 import { armsCrossed, CROSSED_HOLD_MS } from './engine/gestures.js';
 import {
   accuracyFill, accuracyLabel, accuracyLevel, accuracyStyle, meanAccuracy, repScoreFromFrames,
@@ -1629,6 +1633,86 @@ for (const t of training.trainings) {
         kinds.length === t.items.length && !kinds.includes('нет пункта') && training.runDone === exercises,
         `сделано ${training.runDone} из ${exercises}`);
 }
+
+// 24. история прошедших тренировок: вечная ссылка по uuid и снимок итогов
+clearRecords();
+check('история: дата по-русски', formatDate('2026-06-12T18:40:00') === '12 июня 2026',
+      formatDate('2026-06-12T18:40:00'));
+check('история: день и месяц без года',
+      formatDayMonth('2026-06-12T18:40:00') === '12 июня', formatDayMonth('2026-06-12T18:40:00'));
+check('история: время с ведущим нулём', formatTime('2026-06-12T08:05:00') === '08:05',
+      formatTime('2026-06-12T08:05:00'));
+check('история: дата и время одной строкой',
+      formatDateTime('2026-06-12T18:40:00') === '12 июня 2026 в 18:40',
+      formatDateTime('2026-06-12T18:40:00'));
+check('история: битая дата — прочерк, а не «Invalid Date»',
+      formatDate('не дата') === '—' && formatDate(null) === '—', formatDate('не дата'));
+check('история: длительность словами', formatDuration(23 * 60 * 1000 + 5000) === '23 мин 5 сек',
+      formatDuration(23 * 60 * 1000 + 5000));
+check('история: нулевая длительность — прочерк', formatDuration(0) === '—', formatDuration(0));
+
+const ladderSpec = training.trainings.find((t) => t.id === 'pushup-ladder');
+const ladderDone = {};
+ladderSpec.items.forEach((item, i) => { if (item.kind === 'exercise') ladderDone[i] = item.reps || 1; });
+const historyRun = {
+  id: ladderSpec.id, uuid: ladderSpec.uuid, title: ladderSpec.title, index: 0,
+  startedAt: '2026-06-12T18:40:00', finishedAt: '2026-06-12T19:03:00', done: ladderDone,
+};
+training.entries = [{
+  exerciseId: 'pushup', name: 'Отжимания', unit: 'reps', active: false,
+  sets: [{ reps: 100 }],
+  tracked: { timeMs: 614000, poses: { 0: { sum: 91, count: 1 } }, repPoses: {},
+    repScores: [91], repTimes: [1800, 2600] },
+}];
+const ladderRecord = buildRecord({ training: ladderSpec, run: historyRun, store: training,
+  resolve: resolveSpec });
+check('история: снимок помнит uuid тренировки',
+      ladderRecord.uuid === ladderSpec.uuid, ladderRecord.uuid);
+check('история: снимок помнит дни начала и конца',
+      ladderRecord.startedAt === historyRun.startedAt && ladderRecord.finishedAt === historyRun.finishedAt,
+      `${ladderRecord.startedAt} → ${ladderRecord.finishedAt}`);
+check('история: длительность считается по датам',
+      Math.round(elapsedMsOf(ladderRecord) / 60000) === 23,
+      String(Math.round(elapsedMsOf(ladderRecord) / 60000)));
+check('история: в снимке одна строка на упражнение с суммой повторов',
+      ladderRecord.rows.length === 1 && ladderRecord.rows[0].done === 100,
+      `${ladderRecord.rows.length} строк, ${ladderRecord.rows[0] && ladderRecord.rows[0].done} повторов`);
+check('история: точность и нагрузка попали в снимок',
+      ladderRecord.accuracy === 91 && (ladderRecord.load.chest || 0) > 0,
+      `точность ${ladderRecord.accuracy}, грудь ${ladderRecord.load.chest}`);
+
+saveRecord(ladderRecord);
+check('история: ссылка находится по uuid',
+      Boolean(findRecord(ladderSpec.uuid)), 'uuid');
+check('история: ссылка находится и по id тренировки',
+      Boolean(findRecord(ladderSpec.id)), 'id');
+
+// повторный проход той же тренировки заменяет снимок: в списке одна карточка
+const secondRecord = { ...ladderRecord, finishedAt: '2026-06-13T09:00:00' };
+saveRecord(secondRecord);
+check('история: повторный проход заменяет прошлый снимок',
+      listRecords().filter((r) => r.uuid === ladderSpec.uuid).length === 1,
+      String(listRecords().length));
+check('история: свежий снимок первый в списке',
+      findRecord(ladderSpec.uuid).finishedAt === secondRecord.finishedAt,
+      findRecord(ladderSpec.uuid).finishedAt);
+
+const otherSpec = training.trainings.find((t) => t.id === 'morning');
+const otherRecord = buildRecord({
+  training: otherSpec,
+  run: { id: otherSpec.id, uuid: otherSpec.uuid, title: otherSpec.title,
+    startedAt: '2026-06-14T07:00:00', finishedAt: '2026-06-14T07:20:00', done: {} },
+  store: { trackedExercises: [] },
+  resolve: resolveSpec,
+});
+saveRecord(otherRecord);
+check('история: свежая тренировка стоит первой', listRecords()[0].uuid === otherSpec.uuid,
+      listRecords().map((r) => r.id).join(','));
+forgetRecord(otherSpec.uuid);
+check('история: забытая тренировка уходит из списка', findRecord(otherSpec.uuid) === null,
+      String(listRecords().length));
+check('история: пустая история не ломает список', (clearRecords(), listRecords().length === 0),
+      String(listRecords().length));
 
 const failed = results.filter((r) => !r.ok);
 print(`\nитог: ${results.length - failed.length} из ${results.length} проверок пройдено`);

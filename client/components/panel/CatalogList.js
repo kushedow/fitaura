@@ -46,11 +46,11 @@ export default defineComponent({
          :title="row.name"
          :data-uuid="row.uuid"
          :data-exercise-id="row.exerciseId"
-         class="catalog-list__row min-w-0 cursor-pointer text-left rounded-lg px-2 py-1.5 grid grid-cols-1 gap-1 border transition
- hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500"
+         class="catalog-list__row min-w-0 cursor-pointer text-left rounded-lg px-2 py-1.5 grid grid-cols-1 gap-1 transition
+ focus:outline-none"
          :class="row.active
- ? 'catalog-list__row--active bg-emerald-500/10 border-emerald-400/60'
- : 'bg-slate-900/60 border-transparent hover:bg-slate-900'">
+ ? 'catalog-list__row--active bg-emerald-500/15 hover:bg-emerald-500/20'
+ : 'bg-slate-900/60 hover:bg-slate-900'">
 
       <div class="flex items-baseline gap-2">
         <span class="catalog-list__index shrink-0 w-4 text-right tabular-nums font-semibold"

@@ -6,7 +6,7 @@
    `computed`) и `ensureFigures()` — загрузку, которую можно звать сколько угодно:
    второй и следующие вызовы вернут тот же промис. */
 import { ref } from 'vue';
-
+import { reportError } from './diagnostics.js';
 
 /**
  * Спрайт-лист поз: статика, не API — работает без всякого сервера.
@@ -46,8 +46,9 @@ export function ensureFigures() {
       pending = null;
       return figures.value;
     },
-    () => {
+    (err) => {
       pending = null;                     // сервер не ответил — попробуем в следующий раз
+      reportError('фигурки поз', err || 'figures.json не загрузился');
       return null;
     },
   );

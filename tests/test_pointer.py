@@ -215,20 +215,21 @@ class Pointer:
 def test_auto_scroll(report):
     """Рука в верхней или нижней пятой части экрана листает страницу.
 
-    Жеста скролла у указателя нет, а экран настроек длиннее окна. Проверяем оба края и
-    одно исключение: если круг стоит на кликабельной цели, страница не едет — человек
-    прицеливается, а не листает.
+    Жеста скролла у указателя нет, поэтому у краёв окна страница едет сама. Длинный экран
+    для проверки — лента тренировок: она намеренно длиннее окна. (Раньше здесь были
+    настройки, но они теперь карточкой в окно.) Отдельно проверяется исключение: если
+    круг стоит на кликабельной цели, страница не едет — человек прицеливается, а не листает.
     """
     p = Pointer(report)
     try:
-        p.b.open(BASE + "/settings")          # длинный экран: есть куда листать
-        if not p.b.wait_js("!!document.querySelector('.settings__replays')", 25):
-            cdp.check(report, 'экран настроек открылся', False)
+        p.b.open(BASE + "/workouts")
+        if not p.b.wait_js("!!document.querySelector('.workout-card')", 25):
+            cdp.check(report, 'лента тренировок открылась', False)
             return
         p.calibrate()
         H = p.b.js("window.innerHeight")
         doc = p.b.js("document.documentElement.scrollHeight")
-        cdp.check(report, 'экран настроек длиннее окна', doc > H + 200, f'документ {doc} при окне {H}')
+        cdp.check(report, 'лента длиннее окна', doc > H + 200, f'документ {doc} при окне {H}')
 
         # низ экрана — листаем вниз
         p.aim_screen(1240, H - 20, 0.9)
@@ -244,25 +245,46 @@ def test_auto_scroll(report):
         cdp.check(report, 'рука в верхней 1/5 — страница листается вверх', bool(up),
                   f"прокрутка: {p.b.js('window.scrollY')}")
 
-        # круг на кнопке в нижней зоне: прицеливание, а не скролл
-        box = p.b.js("""(() => { const el = document.querySelector('.settings__clear');
-            const r = el.getBoundingClientRect();
-            return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()""")
-        p.b.js("window.scrollTo(0, 380)")     # кнопка «Очистить историю» уедет в нижнюю зону
+        # круг на карточке в нижней зоне: прицеливание, а не скролл.
+        # Ленту открываем заново: прицеливание у верхнего края могло попасть на кнопку
+        # (шестерёнка, ярлык панели) и увести с экрана.
+        p.b.open(BASE + "/workouts")
+        if not p.b.wait_js("!!document.querySelector('.workout-card')", 20):
+            cdp.check(report, 'лента открылась заново', False, str(p.b.js("location.pathname")))
+            return
+        p.calibrate()
+        # прокручиваем так, чтобы карточка начиналась в нижней пятой части окна,
+        # и целимся в её верхнюю кромку — она точно внутри кадра
+        box = p.b.js("""(() => {
+            const cards = [...document.querySelectorAll('.workout-card')];
+            const target = cards[1] || cards[0];
+            if (!target) return null;
+            const view = window.innerHeight;
+            const top = target.getBoundingClientRect().top + window.scrollY;
+            window.scrollTo(0, Math.max(0, top - view * 0.86));
+            const r = target.getBoundingClientRect();
+            return [Math.round(r.left + r.width / 2), Math.round(r.top + 40),
+                    Math.round(r.top)];
+        })()""")
         time.sleep(0.5)
-        box = p.b.js("""(() => { const el = document.querySelector('.settings__clear');
-            const r = el.getBoundingClientRect();
-            return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2),
-                    Math.round(r.top)]; })()""")
+        box = p.b.js("""(() => {
+            const cards = [...document.querySelectorAll('.workout-card')];
+            const target = cards[1] || cards[0];
+            if (!target) return null;
+            const r = target.getBoundingClientRect();
+            return [Math.round(r.left + r.width / 2), Math.round(r.top + 40),
+                    Math.round(r.top)];
+        })()""")
         if box and box[2] > H * 0.8:
             p.aim_screen(box[0], box[1], 0.9)
             y0 = p.b.js("window.scrollY")
             time.sleep(1.5)
             y1 = p.b.js("window.scrollY")
-            cdp.check(report, 'на кнопке в нижней зоне страница не едет', abs((y1 or 0) - (y0 or 0)) < 6,
-                      f'{y0} → {y1}')
+            cdp.check(report, 'на карточке в нижней зоне страница не едет',
+                      abs((y1 or 0) - (y0 or 0)) < 6, f'{y0} → {y1}')
         else:
-            cdp.check(report, 'кнопка попала в нижнюю зону', False, f'её верх {box[2] if box else "—"}')
+            cdp.check(report, 'карточка попала в нижнюю зону', False,
+                      f'её верх {box[2] if box else "—"}')
     finally:
         p.close()
 
@@ -731,20 +753,19 @@ def exercise_client(report):
                       local.js("(window.__frames || []).length") == 0,
                       f"кадров на сервер: {local.js('(window.__frames || []).length')}")
 
-            # Звук: браузер не даёт его до жеста — значит должна быть кнопка,
-            # а после нажатия подсказки обязаны зазвучать (проверяем подменой синтезатора).
-            cdp.check(report, 'пока жеста не было, видна кнопка включения звука',
-                      local.js("!!document.querySelector('.stage__sound')"))
-            # клик настоящий (Input.dispatchMouseEvent): только такие события браузер
-            # считает активацией и только после них даёт синтезатору говорить
-            box = local.js("""(() => { const el = document.querySelector('.stage__sound');
-                if (!el) return null; const b = el.getBoundingClientRect();
-                return [b.left + b.width / 2, b.top + b.height / 2]; })()""")
-            if box:
-                local.click(box[0], box[1])
-            time.sleep(0.6)
-            cdp.check(report, 'после настоящего клика кнопка убрана',
+            # Кнопки «включить звук и подсказки» на кадре больше нет: звук открывает любой
+            # настоящий жест. Проверяем, что кнопки нет, а после настоящего клика по кадру
+            # подсказки начинают звучать (проверяем подменой синтезатора).
+            cdp.check(report, 'кнопки включения звука на кадре нет',
                       not local.js("!!document.querySelector('.stage__sound')"))
+            # клик настоящий (Input.dispatchMouseEvent): только такие события браузер
+            # считает активацией, и только после них звук открывается
+            stage = local.js("""(() => { const el = document.querySelector('.stage');
+                if (!el) return null; const b = el.getBoundingClientRect();
+                return [b.left + b.width / 2, b.top + b.height * 0.4]; })()""")
+            if stage:
+                local.click(stage[0], stage[1])
+            time.sleep(0.6)
             # Подсказка — инструкция к текущей позе («Встаньте прямо, руки свободно»),
             # а не координата сустава вроде «Сдвиньте точку левого колена левее».
             local.js("window.__body = 'squat'")
@@ -1131,14 +1152,14 @@ def hint_stops(report):
             cdp.check(report, 'найдены «Приседания» (подсказки)', False)
             return
         browser.open(BASE + f"/exercise?exercise={uuid}")
-        if not browser.wait_js("!!document.querySelector('.stage__sound')", 25):
-            cdp.check(report, 'кнопка включения звука на месте', False)
+        if not browser.wait_js("!!document.querySelector('.stage')", 25):
+            cdp.check(report, 'экран упражнения открылся (подсказки)', False)
             return
-        box = browser.js("""(() => { const el = document.querySelector('.stage__sound');
-            if (!el) return null; const b = el.getBoundingClientRect();
-            return [b.left + b.width / 2, b.top + b.height / 2]; })()""")
+        box = browser.js("""(() => { const el = document.querySelector('.stage');
+            const b = el.getBoundingClientRect();
+            return [b.left + b.width / 2, b.top + b.height * 0.4]; })()""")
         if box:
-            browser.click(box[0], box[1])          # только настоящий клик открывает звук
+            browser.click(box[0], box[1])          # настоящий клик открывает звук
         time.sleep(0.8)
 
         store = ("document.querySelector('#app').__vue_app__"

@@ -11,9 +11,11 @@
    там, где Web Audio работает исправно.
 
    Браузер не даёт звук до первого действия пользователя: `AudioContext` висит в
-   `suspended`. Камера поднимается сама, поэтому жест ловит `watchFirstGesture()`, а экран
-   упражнения, если звук ещё закрыт, показывает крупную кнопку «включить звук». */
-import { computed, ref } from 'vue';
+   `suspended`. Камера поднимается сама, поэтому первое настоящее действие ловит
+   `watchFirstGesture()`. Отдельной кнопки «включить звук» в интерфейсе нет: звук
+   открывает любой настоящий клик или клавиша, в том числе «Продолжить» на знакомстве. */
+import { computed, ref, watch } from 'vue';
+import { reportError } from './diagnostics.js';
 import { DEFAULT_VOICE, loadVoice, speakSentences, voiceState } from './voice/index.js';
 import { useSettingsStore } from './stores/settings.js';
 
@@ -23,18 +25,23 @@ let enabled = true;
 /** Звук разблокирован: контекст запущен, жест был. */
 export const soundUnlocked = ref(false);
 /* Настоящий жест уже случился (`pointerdown`/`keydown`/`touchstart` где угодно в
-   приложении) — значит браузер звук больше не блокирует. Кнопка «включить звук» нужна
-   только тому, кто совсем не касается мыши и клавиатуры: указатель рукой живёт на
-   синтетических событиях, а они активации не дают. */
+   приложении) — значит браузер звук больше не блокирует. Человеку, который управляет
+   только рукой, звук не откроется никогда: указатель живёт на синтетических событиях, а
+   они активации не дают. */
 export const gestureSeen = ref(false);
 /* Речь действительно зазвучала: фраза сыграла при запущенном `AudioContext`. Жест — не
    гарантия: без него браузер держит контекст в `suspended`, буферы ставятся в очередь и
-   молчат. Пока это false, экраны показывают кнопку «включить звук». */
+   молчат. Пока это false, экраны объясняют, почему речи нет. */
 export const speechWorked = ref(false);
-/** Речь пытались включить, но браузер молчит — покажем причину рядом с кнопкой. */
+/** Речь пытались включить, но браузер молчит — экран покажет причину. */
 export const speechBlocked = ref(false);
 /** Почему молчит: '' — не знаем, 'no-gesture' — нажали рукой, 'model' — модель не ответила. */
 export const speechProblem = ref('');
+
+/* Модель речи перешла в ошибку — это тоже пойманный сбой, его видно в диагностике. */
+watch(voiceState, (state) => {
+  if (state && state.stage === 'error') reportError('голос', state.text || 'модель речи не загрузилась');
+}, { deep: true });
 
 export function setSoundEnabled(on) {
   enabled = on;
@@ -73,8 +80,7 @@ export function unlockAudio({ gesture = false } = {}) {
  *
  * Слушаем то, что считается активацией пользователя (`pointerdown`, `keydown`,
  * `touchstart`), один раз: дальше контекст остаётся запущенным на всю сессию.
- * Синтетические клики указателя рукой сюда не относятся — они не дают активации,
- * поэтому на экране упражнения есть ещё и кнопка.
+ * Синтетические клики указателя рукой сюда не относятся — они не дают активации.
  */
 /** Был ли настоящий жест: мышь, клавиатура, палец.
 
@@ -97,8 +103,7 @@ export function watchFirstGesture() {
   const handler = () => {
     unlockAudio({ gesture: true });
     // Жест был — дальше браузер звук не блокирует. Даже если контекст ещё не в running
-    // (нет звукового устройства, тихий режим), подсказки уже разблокированы жестом:
-    // второй раз кнопку не показываем.
+    // (нет звукового устройства, тихий режим), подсказки уже разблокированы жестом.
     soundUnlocked.value = true;
     gestureSeen.value = true;
     for (const name of events) window.removeEventListener(name, handler, true);
@@ -106,7 +111,7 @@ export function watchFirstGesture() {
   for (const name of events) window.addEventListener(name, handler, true);
 }
 
-/** Разблокировать по нажатию кнопки: то же самое, но по явному действию.
+/** Разблокировать по явному действию (`unlockByButton` сохранён для экранов и тестов).
 
     Возвращает `false`, если нажатие было ненастоящим (указатель рукой): тогда звук не
     откроется, и экран должен сказать, что нажать надо мышью или клавишей, а не молчать.
@@ -325,7 +330,10 @@ function say(text) {
     if (status === 'ok' || token !== voiceToken) return;
     speechBlocked.value = true;
     // 'closed' разобрался внутри: причина «нет жеста», а не «модель не ответила»
-    if (status !== 'closed') speechProblem.value = 'model';
+    if (status !== 'closed') {
+      speechProblem.value = 'model';
+      reportError('голос', `фраза не прозвучала: ${text.slice(0, 60)}`);
+    }
   });
 }
 
@@ -386,6 +394,7 @@ export function testSpeech() {
     if (path !== 'local') {
       speechBlocked.value = true;
       speechProblem.value = 'model';
+      reportError('голос', 'модель речи не загрузилась');
       return;
     }
     setTimeout(() => say('Проверка звука. Один, два, три.'), 620);
